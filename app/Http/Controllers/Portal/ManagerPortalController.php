@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
 use App\Models\LeaveRequest;
-use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,9 +11,16 @@ use Inertia\Response;
 
 class ManagerPortalController extends Controller
 {
-    public function dashboard(): View
+    public function dashboard(): Response
     {
-        return view('dashboard');
+        return Inertia::render('Manager/TeamDashboard', [
+            'stats' => [
+                'present' => 0,
+                'pending_leaves' => 0,
+                'pending_reimbursements' => 0,
+                'total_team' => 0,
+            ],
+        ]);
     }
 
     public function leaveApprovals(): Response

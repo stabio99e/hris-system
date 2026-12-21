@@ -11,6 +11,18 @@ use Inertia\Response;
 
 class FinancePortalController extends Controller
 {
+    public function dashboard(): Response
+    {
+        return Inertia::render('Finance/FinanceDashboard', [
+            'stats' => [
+                'pending_reimbursements' => 0,
+                'pending_payrolls' => PayrollRun::where('status', 'pending_finance')->count(),
+                'total_expenses' => 0,
+                'completed_payments' => 0,
+            ],
+        ]);
+    }
+
     public function payrollVerification(): Response
     {
         return Inertia::render('Finance/PayrollVerification', [
