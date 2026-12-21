@@ -1,0 +1,68 @@
+<?php
+
+use App\Http\Controllers\Api\Mobile\AttendanceController;
+use App\Http\Controllers\Api\Mobile\AuthController;
+use App\Http\Controllers\Api\Mobile\DashboardController;
+use App\Http\Controllers\Api\Mobile\LeaveController;
+use App\Http\Controllers\Api\Mobile\MobilePortalController;
+use App\Http\Controllers\Api\Mobile\PayrollController;
+use App\Http\Controllers\Api\Mobile\ProfileController;
+use App\Http\Controllers\Api\Mobile\ReimbursementController;
+use App\Http\Middleware\ResolveWorkspaceContext;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1/mobile')->group(function () {
+    // 1. Authentication (Public)
+    Route::post('auth/login', [AuthController::class, 'login']);
+
+    // Authenticated Mobile Routes
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::post('auth/logout', [AuthController::class, 'logout']);
+        Route::get('auth/me', [AuthController::class, 'me']);
+        Route::post('auth/switch-workspace', [AuthController::class, 'switchWorkspace']);
+
+        // Workspace-scoped Routes (requires X-Company-ID & optional X-Branch-ID)
+        Route::middleware(ResolveWorkspaceContext::class)->group(function () {
+            // 2. Home Dashboard
+            Route::get('dashboard', [DashboardController::class, 'index']);
+
+            // 3. Personal Profile & Employment Data
+            Route::get('profile', [ProfileController::class, 'show']);
+            Route::put('profile', [ProfileController::class, 'update']);
+
+            // 4. Attendance & Timesheet
+            Route::get('attendances', [AttendanceController::class, 'index']);
+            Route::post('attendances/clock-in', [AttendanceController::class, 'clockIn']);
+            Route::post('attendances/clock-out', [AttendanceController::class, 'clockOut']);
+
+            // 5. Leave & Permission
+            Route::get('leaves', [LeaveController::class, 'index']);
+            Route::get('leaves/balances', [LeaveController::class, 'balances']);
+            Route::post('leaves', [LeaveController::class, 'store']);
+
+            // 6. Reimbursement
+            Route::get('reimbursements', [ReimbursementController::class, 'index']);
+            Route::post('reimbursements', [ReimbursementController::class, 'store']);
+
+            // 7. Payroll & Payslip
+            Route::get('payslips', [PayrollController::class, 'index']);
+            Route::get('payslips/{id}', [PayrollController::class, 'show']);
+
+            // 8. Training & Certification
+            Route::get('trainings', [MobilePortalController::class, 'trainings']);
+
+            // 9. Performance & KPI
+            Route::get('performance', [MobilePortalController::class, 'performance']);
+
+            // 10. Company Announcement
+            Route::get('announcements', [MobilePortalController::class, 'announcements']);
+
+            // 11. Documents & Employment Contract
+            Route::get('documents', [MobilePortalController::class, 'documents']);
+
+            // 12. Notification & Settings
+            Route::get('notifications', [MobilePortalController::class, 'notifications']);
+            Route::post('notifications/{id}/read', [MobilePortalController::class, 'markNotificationRead']);
+        });
+    });
+});
