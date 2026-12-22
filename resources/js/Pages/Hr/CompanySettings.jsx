@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
 
-export default function CompanySettings({ company, branches = [], limits = {} }) {
+export default function CompanySettings({ company, branches = [], limits = {}, activeEmployees = 0, nextRenewalAmount = 0 }) {
     const { flash = {}, workspaces = [] } = usePage().props;
     const [showCompanyModal, setShowCompanyModal] = useState(false);
     const [showBranchModal, setShowBranchModal] = useState(false);
@@ -64,10 +64,30 @@ export default function CompanySettings({ company, branches = [], limits = {} })
 
             {/* Plan & Limits Summary */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs">
-                    <div className="text-xs text-slate-500">Paket Langganan</div>
-                    <div className="text-xl font-bold text-slate-900 capitalize mt-1">{company?.subscription_plan}</div>
-                    <div className="text-[11px] text-emerald-600 mt-1 capitalize">Status: {company?.subscription_status}</div>
+                <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs flex flex-col justify-between">
+                    <div>
+                        <div className="flex items-center justify-between">
+                            <span className="text-xs text-slate-500">Paket &amp; Masa Aktif</span>
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 uppercase">
+                                {company?.billing_type === 'flat' ? 'Flat Bulanan' : 'Per Karyawan'}
+                            </span>
+                        </div>
+                        <div className="text-xl font-bold text-slate-900 capitalize mt-1">{company?.subscription_plan}</div>
+                        <div className="text-[11px] text-slate-500 mt-1">
+                            Aktif: {company?.subscription_starts_at ? String(company.subscription_starts_at).slice(0, 10) : '-'} s/d{' '}
+                            <strong className="text-slate-800">{company?.subscription_ends_at ? String(company.subscription_ends_at).slice(0, 10) : '-'}</strong>
+                        </div>
+                        <div className="text-[11px] text-emerald-700 mt-1">
+                            Estimasi perpanjangan: <strong>Rp {Number(nextRenewalAmount).toLocaleString('id-ID')}</strong>/bln ({activeEmployees} karyawan aktif{limits.max_employees ? ` / maks ${limits.max_employees}` : ''})
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => router.post('/portal/hr/subscription/renew', { months: 1 }, { preserveScroll: true })}
+                        className="mt-3 w-full py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-lg hover:bg-emerald-700"
+                    >
+                        Perpanjang +1 Bulan
+                    </button>
                 </div>
                 <div className="bg-white p-5 rounded-xl border border-slate-200/80 shadow-xs flex items-center justify-between">
                     <div>

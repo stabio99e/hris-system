@@ -12,13 +12,16 @@ class Company extends Model
 
     protected $fillable = [
         'name', 'slug', 'logo_url', 'industry', 'tax_id',
-        'timezone', 'currency', 'subscription_plan', 'subscription_status',
-        'trial_ends_at', 'settings',
+        'timezone', 'currency', 'subscription_plan', 'billing_type',
+        'max_employees', 'subscription_status',
+        'trial_ends_at', 'subscription_starts_at', 'subscription_ends_at', 'settings',
     ];
 
     protected $casts = [
         'settings' => 'array',
         'trial_ends_at' => 'datetime',
+        'subscription_starts_at' => 'datetime',
+        'subscription_ends_at' => 'datetime',
         'tax_id' => 'encrypted',
     ];
 

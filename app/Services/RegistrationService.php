@@ -29,6 +29,8 @@ class RegistrationService
             'phone' => $data['phone'] ?? null,
             'password_hash' => Hash::make($data['password']),
             'subscription_plan' => $plan,
+            'billing_type' => $billingType,
+            'employee_count' => $employeeCount,
             'amount' => $amount,
             'payment_status' => 'pending',
         ]);
@@ -45,12 +47,21 @@ class RegistrationService
 
             $slug = Str::slug($order->company_name) . '-' . Str::lower(Str::random(4));
 
+            $limits = app(PricingService::class)->getLimits(
+                $order->subscription_plan,
+                $order->billing_type ?? 'per_employee'
+            );
+
             $company = Company::create([
                 'name' => $order->company_name,
                 'slug' => $slug,
                 'subscription_plan' => $order->subscription_plan,
+                'billing_type' => $order->billing_type ?? 'per_employee',
+                'max_employees' => $limits['max_employees'],
                 'subscription_status' => 'active',
                 'trial_ends_at' => now()->addDays(14),
+                'subscription_starts_at' => now(),
+                'subscription_ends_at' => now()->addMonth(),
             ]);
 
             $branch = Branch::create([
@@ -70,13 +81,19 @@ class RegistrationService
                 'last_switched_at' => now(),
             ]);
 
-            $roleId = DB::table('roles')->insertGetId([
-                'company_id' => $company->id,
-                'name' => 'hr_admin',
-                'guard_name' => 'web',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            $roleId = null;
+            foreach (['hr_admin', 'manager', 'finance', 'employee'] as $rName) {
+                $id = DB::table('roles')->insertGetId([
+                    'company_id' => $company->id,
+                    'name' => $rName,
+                    'guard_name' => 'web',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                if ($rName === 'hr_admin') {
+                    $roleId = $id;
+                }
+            }
 
             DB::table('model_has_roles')->insert([
                 'role_id' => $roleId,

@@ -4,13 +4,21 @@ namespace App\Services;
 
 class PricingService
 {
-    public function getLimits(string $plan): array
+    public function getLimits(string $plan, string $billingType = 'per_employee'): array
     {
+        $maxEmployees = $billingType === 'flat'
+            ? match ($plan) {
+                'starter' => 20,
+                'business' => 60,
+                default => null,
+            }
+            : null;
+
         return match ($plan) {
-            'starter' => ['max_companies' => 1, 'max_branches' => 1],
-            'business' => ['max_companies' => 3, 'max_branches' => null],
-            'enterprise' => ['max_companies' => null, 'max_branches' => null],
-            default => ['max_companies' => 1, 'max_branches' => 1],
+            'starter' => ['max_companies' => 1, 'max_branches' => 1, 'max_employees' => $maxEmployees],
+            'business' => ['max_companies' => 3, 'max_branches' => null, 'max_employees' => $maxEmployees],
+            'enterprise' => ['max_companies' => null, 'max_branches' => null, 'max_employees' => null],
+            default => ['max_companies' => 1, 'max_branches' => 1, 'max_employees' => $maxEmployees],
         };
     }
 

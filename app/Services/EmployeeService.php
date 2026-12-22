@@ -19,7 +19,7 @@ class EmployeeService
 {
     public const PTKP_OPTIONS = ['TK/0', 'TK/1', 'TK/2', 'TK/3', 'K/0', 'K/1', 'K/2', 'K/3'];
 
-    public const STATUS_OPTIONS = ['probation', 'permanent', 'contract', 'internship', 'resigned'];
+    public const STATUS_OPTIONS = ['probation', 'permanent', 'contract', 'internship', 'freelance', 'resigned'];
 
     public const TEMPLATE_COLUMNS = [
         'employee_code', 'full_name', 'department_code', 'branch_code', 'email', 'phone',

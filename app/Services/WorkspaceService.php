@@ -90,13 +90,19 @@ class WorkspaceService
                 'last_switched_at' => now(),
             ]);
 
-            $roleId = DB::table('roles')->insertGetId([
-                'company_id' => $company->id,
-                'name' => 'hr_admin',
-                'guard_name' => 'web',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            $roleId = null;
+            foreach (['hr_admin', 'manager', 'finance', 'employee'] as $rName) {
+                $id = DB::table('roles')->insertGetId([
+                    'company_id' => $company->id,
+                    'name' => $rName,
+                    'guard_name' => 'web',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                if ($rName === 'hr_admin') {
+                    $roleId = $id;
+                }
+            }
 
             DB::table('model_has_roles')->insert([
                 'role_id' => $roleId,

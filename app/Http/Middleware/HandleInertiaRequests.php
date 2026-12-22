@@ -12,10 +12,16 @@ class HandleInertiaRequests extends Middleware
 
     public function share(Request $request): array
     {
-        $user = $request->user();
+        // Semua prop di bawah memakai closure (lazy) karena share() dijalankan SEBELUM
+        // middleware route (ResolveWorkspaceContext). Closure baru dievaluasi saat render,
+        // sehingga currentCompanyId/currentBranchId sudah terisi dengan benar.
+        $workspaces = function () use ($request) {
+            $user = $request->user();
+            if (! $user) {
+                return [];
+            }
 
-        $workspaces = $user
-            ? CompanyUser::with(['company.branches'])
+            return CompanyUser::with(['company.branches'])
                 ->where('user_id', $user->id)
                 ->where('status', 'active')
                 ->get()
@@ -27,19 +33,20 @@ class HandleInertiaRequests extends Middleware
                         'name' => $b->name,
                     ]),
                 ])
-            : [];
+                ->values();
+        };
 
         return array_merge(parent::share($request), [
             'auth' => [
-                'user' => $user ? [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'email' => $user->email,
+                'user' => fn () => $request->user() ? [
+                    'id' => $request->user()->id,
+                    'name' => $request->user()->name,
+                    'email' => $request->user()->email,
                 ] : null,
             ],
             'workspaces' => $workspaces,
-            'currentCompanyId' => app()->bound('currentCompanyId') ? app('currentCompanyId') : (collect($workspaces)->first()['id'] ?? null),
-            'currentBranchId' => app()->bound('currentBranchId') ? app('currentBranchId') : null,
+            'currentCompanyId' => fn () => app()->bound('currentCompanyId') ? app('currentCompanyId') : null,
+            'currentBranchId' => fn () => app()->bound('currentBranchId') ? app('currentBranchId') : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'import_errors' => fn () => $request->session()->get('import_errors', []),

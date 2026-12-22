@@ -37,6 +37,7 @@ export default function Recruitment({ jobs = [] }) {
                         <option value="part_time">Part Time</option>
                         <option value="contract">Contract</option>
                         <option value="internship">Internship</option>
+                        <option value="freelance">Freelance</option>
                     </select>
                     <select value={data.status} onChange={(e) => setData('status', e.target.value)} className="border border-slate-300 rounded-lg px-3 py-2 text-sm">
                         <option value="draft">Draft</option>

@@ -5,12 +5,17 @@ use App\Http\Controllers\Portal\FinancePortalController;
 use App\Http\Controllers\Portal\HrPortalController;
 use App\Http\Controllers\Portal\ManagerPortalController;
 use App\Http\Controllers\RegistrationOrderController;
+use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsurePortalRole;
 use App\Http\Middleware\ResolveWorkspaceContext;
+use App\Models\CompanyUser;
 use App\Services\PricingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 Route::get('/', function (PricingService $pricingService) {
@@ -29,14 +34,60 @@ Route::post('/login', function (Request $request) {
         'password' => 'required|string',
     ]);
 
-    if (Auth::attempt($credentials, $request->boolean('remember'))) {
-        $request->session()->regenerate();
-        return redirect()->intended('/portal/hr/dashboard');
+    // Anti brute-force: maks 5 percobaan per email+IP, lalu terkunci 1 menit.
+    $throttleKey = Str::lower($credentials['email']) . '|' . $request->ip();
+    if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+        $seconds = RateLimiter::availableIn($throttleKey);
+        return back()->withErrors([
+            'email' => "Terlalu banyak percobaan login. Coba lagi dalam {$seconds} detik.",
+        ]);
     }
 
-    return back()->withErrors([
-        'email' => 'Email atau kata sandi salah.',
-    ]);
+    if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        RateLimiter::hit($throttleKey, 60);
+        return back()->withErrors(['email' => 'Email atau kata sandi salah.']);
+    }
+
+    RateLimiter::clear($throttleKey);
+    $request->session()->regenerate();
+    $user = $request->user();
+
+    // Akun yang dinonaktifkan di semua workspace tidak boleh masuk.
+    $activeMemberships = CompanyUser::where('user_id', $user->id)->where('status', 'active')->get();
+    if ($activeMemberships->isEmpty()) {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+        return back()->withErrors(['email' => 'Akun Anda tidak aktif atau belum terdaftar pada workspace manapun.']);
+    }
+
+    // Arahkan ke portal sesuai role pada workspace aktif (bukan selalu HR).
+    $membership = $activeMemberships->sortByDesc('last_switched_at')->first();
+    $isOwner = $activeMemberships->contains('is_owner', true);
+    $role = DB::table('model_has_roles')
+        ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+        ->where('model_has_roles.company_id', $membership->company_id)
+        ->where('model_has_roles.model_type', get_class($user))
+        ->where('model_has_roles.model_id', $user->id)
+        ->value('roles.name');
+
+    $home = match (true) {
+        $isOwner || $role === 'hr_admin' => '/portal/hr/dashboard',
+        $role === 'manager' => '/portal/manager/dashboard',
+        $role === 'finance' => '/portal/finance/dashboard',
+        default => null,
+    };
+
+    if ($home === null) {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+        return back()->withErrors([
+            'email' => 'Role Employee hanya dapat mengakses aplikasi mobile, bukan portal web.',
+        ]);
+    }
+
+    return redirect()->intended($home);
 });
 
 Route::post('/logout', function (Request $request) {
@@ -49,9 +100,12 @@ Route::post('/logout', function (Request $request) {
 Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
 Route::post('/register', [RegisteredUserController::class, 'store']);
 
-Route::get('/registration-orders', [RegistrationOrderController::class, 'index']);
-Route::post('/registration-orders/{order}/approve', [RegistrationOrderController::class, 'approve']);
-Route::post('/registration-orders/{order}/reject', [RegistrationOrderController::class, 'reject']);
+// Halaman operator platform: terbuka di APP_ENV=local, wajib login + PLATFORM_ADMIN_EMAILS di production.
+Route::middleware(EnsurePlatformAdmin::class)->group(function () {
+    Route::get('/registration-orders', [RegistrationOrderController::class, 'index']);
+    Route::post('/registration-orders/{order}/approve', [RegistrationOrderController::class, 'approve']);
+    Route::post('/registration-orders/{order}/reject', [RegistrationOrderController::class, 'reject']);
+});
 
 Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->group(function () {
     // Manager Portal
@@ -124,6 +178,10 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
         Route::delete('roles/{id}', [HrPortalController::class, 'destroyRole'])->whereNumber('id');
         Route::post('company-users/{id}/toggle-status', [HrPortalController::class, 'toggleCompanyUserStatus'])->whereNumber('id');
         Route::get('settings', [HrPortalController::class, 'settings']);
+        Route::get('trash', [HrPortalController::class, 'trash']);
+        Route::post('trash/{type}/{id}/restore', [HrPortalController::class, 'restoreTrash'])->whereNumber('id');
+        Route::delete('trash/{type}/{id}/force', [HrPortalController::class, 'forceDeleteTrash'])->whereNumber('id');
+        Route::post('subscription/renew', [HrPortalController::class, 'renewSubscription']);
         Route::post('workspaces', [HrPortalController::class, 'storeCompany']);
         Route::post('branches', [HrPortalController::class, 'storeBranch']);
         Route::get('branches/template', [HrPortalController::class, 'downloadBranchTemplate']);

@@ -199,6 +199,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
             contract: 'bg-blue-50 text-blue-700 border-blue-200',
             probation: 'bg-amber-50 text-amber-700 border-amber-200',
             internship: 'bg-purple-50 text-purple-700 border-purple-200',
+            freelance: 'bg-cyan-50 text-cyan-700 border-cyan-200',
             resigned: 'bg-slate-100 text-slate-600 border-slate-200',
         };
         return map[status] || 'bg-slate-100 text-slate-600 border-slate-200';
@@ -285,6 +286,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                                 <option value="contract">Contract (PKWT)</option>
                                                 <option value="probation">Probation</option>
                                                 <option value="internship">Internship</option>
+                                                <option value="freelance">Freelance</option>
                                                 <option value="resigned">Resigned</option>
                                             </select>
                                         </Field>

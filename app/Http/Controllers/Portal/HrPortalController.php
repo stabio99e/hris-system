@@ -14,6 +14,7 @@ use App\Services\WorkspaceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -29,19 +30,74 @@ class HrPortalController extends Controller
 
     public function dashboard(): Response
     {
-        $branchId = app()->bound('currentBranchId') ? app('currentBranchId') : null;
+        $companyId = app('currentCompanyId');
+        $branchId = app()->bound('currentBranchId') ? (int) app('currentBranchId') : null;
+
+        $empQuery = Employee::where('employment_status', '!=', 'resigned')
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
+
+        $totalEmployees = (clone $empQuery)->count();
+        $presentToday = DB::table('attendances')
+            ->where('company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->whereDate('date', today())
+            ->count();
+
+        // 7-day attendance trend in 1 single grouped query (no loop queries)
+        $startDate = today()->subDays(6);
+        $rawTrend = DB::table('attendances')
+            ->where('company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->whereBetween('date', [$startDate->toDateString(), today()->toDateString()])
+            ->selectRaw('DATE(date) as att_date, status, COUNT(*) as total')
+            ->groupBy('att_date', 'status')
+            ->get()
+            ->groupBy('att_date');
+
+        $trend = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $d = today()->subDays($i);
+            $dayRows = ($rawTrend[$d->toDateString()] ?? collect())->pluck('total', 'status');
+
+            $trend[] = [
+                'label' => $d->format('d M'),
+                'present' => (int) ($dayRows['present'] ?? 0),
+                'late' => (int) ($dayRows['late'] ?? 0),
+                'wfh' => (int) ($dayRows['wfh'] ?? 0),
+            ];
+        }
+
+        // Employment status distribution
+        $statusCounts = (clone $empQuery)
+            ->selectRaw('employment_status, COUNT(*) as total')
+            ->groupBy('employment_status')
+            ->pluck('total', 'employment_status');
+
+        $recentAttendances = DB::table('attendances')
+            ->join('employees', 'employees.id', '=', 'attendances.employee_id')
+            ->where('attendances.company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('attendances.branch_id', $branchId))
+            ->whereDate('attendances.date', today())
+            ->orderByDesc('attendances.clock_in_at')
+            ->limit(5)
+            ->select('attendances.id', 'employees.full_name', 'employees.employee_code', 'attendances.clock_in_at', 'attendances.status')
+            ->get();
 
         return Inertia::render('Hr/HrDashboard', [
             'stats' => [
-                'total_employees' => Employee::when($branchId, fn ($q) => $q->where('branch_id', $branchId))->count(),
-                'present_today' => DB::table('attendances')
-                    ->where('company_id', app('currentCompanyId'))
-                    ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
-                    ->whereDate('date', today())
-                    ->count(),
-                'open_jobs' => DB::table('job_postings')->where('company_id', app('currentCompanyId'))->where('status', 'open')->count(),
+                'total_employees' => $totalEmployees,
+                'present_today' => $presentToday,
+                'open_jobs' => DB::table('job_postings')->where('company_id', $companyId)->where('status', 'open')->count(),
                 'payroll_status' => PayrollRun::latest()->value('status') ?? 'Draft',
             ],
+            'attendanceTrend' => $trend,
+            'statusDistribution' => [
+                'permanent' => (int) ($statusCounts['permanent'] ?? 0),
+                'contract' => (int) ($statusCounts['contract'] ?? 0),
+                'probation' => (int) ($statusCounts['probation'] ?? 0),
+                'internship' => (int) ($statusCounts['internship'] ?? 0),
+            ],
+            'recentAttendances' => $recentAttendances,
         ]);
     }
 
@@ -105,9 +161,17 @@ class HrPortalController extends Controller
 
     public function employees(Request $request): Response
     {
+        $companyId = app('currentCompanyId');
         $branchId = app()->bound('currentBranchId') ? (int) app('currentBranchId') : null;
         $search = $request->string('search')->toString() ?: null;
         $departmentId = $request->integer('department_id') ?: null;
+
+        foreach (['hr_admin', 'manager', 'finance', 'employee'] as $defaultRole) {
+            DB::table('roles')->updateOrInsert(
+                ['company_id' => $companyId, 'name' => $defaultRole, 'guard_name' => 'web'],
+                ['updated_at' => now(), 'created_at' => now()]
+            );
+        }
 
         return Inertia::render('Hr/EmployeeDatabase', [
             'employees' => $this->employeeService->list($branchId, $search, $departmentId, 15),
@@ -117,12 +181,12 @@ class HrPortalController extends Controller
             ],
             'branches' => Branch::select('id', 'code', 'name')->get(),
             'departments' => DB::table('departments')
-                ->where('company_id', app('currentCompanyId'))
+                ->where('company_id', $companyId)
                 ->whereNull('deleted_at')
                 ->select('id', 'code', 'name')
                 ->get(),
             'roles' => DB::table('roles')
-                ->where('company_id', app('currentCompanyId'))
+                ->where('company_id', $companyId)
                 ->pluck('name'),
             'ptkpOptions' => EmployeeService::PTKP_OPTIONS,
         ]);
@@ -223,7 +287,7 @@ class HrPortalController extends Controller
 
     public function recruitment(): Response
     {
-        $jobs = DB::table('job_postings')->where('company_id', app('currentCompanyId'))->latest()->get();
+        $jobs = DB::table('job_postings')->where('company_id', app('currentCompanyId'))->whereNull('deleted_at')->latest()->get();
         return Inertia::render('Hr/Recruitment', ['jobs' => $jobs]);
     }
 
@@ -231,7 +295,7 @@ class HrPortalController extends Controller
     {
         $data = $request->validate([
             'title' => 'required|string|max:255',
-            'employment_type' => 'required|in:full_time,part_time,contract,internship',
+            'employment_type' => 'required|in:full_time,part_time,contract,internship,freelance',
             'status' => 'required|in:draft,open,closed',
         ]);
 
@@ -248,7 +312,7 @@ class HrPortalController extends Controller
     {
         $data = $request->validate([
             'title' => 'required|string|max:255',
-            'employment_type' => 'required|in:full_time,part_time,contract,internship',
+            'employment_type' => 'required|in:full_time,part_time,contract,internship,freelance',
             'status' => 'required|in:draft,open,closed',
         ]);
 
@@ -265,9 +329,9 @@ class HrPortalController extends Controller
         DB::table('job_postings')
             ->where('id', $id)
             ->where('company_id', app('currentCompanyId'))
-            ->delete();
+            ->update(['deleted_at' => now()]);
 
-        return back();
+        return back()->with('success', 'Lowongan dipindahkan ke Sampah.');
     }
 
     public function organization(): Response
@@ -409,7 +473,7 @@ class HrPortalController extends Controller
             ->get();
 
         return Inertia::render('Hr/Shifts', [
-            'shifts' => DB::table('shifts')->where('company_id', $companyId)->get(),
+            'shifts' => DB::table('shifts')->where('company_id', $companyId)->whereNull('deleted_at')->get(),
             'departments' => DB::table('departments')->where('company_id', $companyId)->whereNull('deleted_at')->select('id', 'name')->get(),
             'branches' => Branch::select('id', 'name')->get(),
             'employees' => Employee::where('employment_status', '!=', 'resigned')
@@ -464,9 +528,9 @@ class HrPortalController extends Controller
         DB::table('shifts')
             ->where('id', $id)
             ->where('company_id', app('currentCompanyId'))
-            ->delete();
+            ->update(['deleted_at' => now()]);
 
-        return back()->with('success', 'Shift berhasil dihapus.');
+        return back()->with('success', 'Shift dipindahkan ke Sampah.');
     }
 
     public function downloadShiftTemplate()
@@ -574,7 +638,7 @@ class HrPortalController extends Controller
         $companyId = app('currentCompanyId');
         $branchId = app()->bound('currentBranchId') ? app('currentBranchId') : null;
 
-        $types = DB::table('leave_types')->where('company_id', $companyId)->get();
+        $types = DB::table('leave_types')->where('company_id', $companyId)->whereNull('deleted_at')->get();
         $balances = DB::table('leave_balances')
             ->join('employees', 'employees.id', '=', 'leave_balances.employee_id')
             ->join('leave_types', 'leave_types.id', '=', 'leave_balances.leave_type_id')
@@ -643,9 +707,9 @@ class HrPortalController extends Controller
         DB::table('leave_types')
             ->where('id', $id)
             ->where('company_id', app('currentCompanyId'))
-            ->delete();
+            ->update(['deleted_at' => now()]);
 
-        return back()->with('success', 'Jenis cuti berhasil dihapus.');
+        return back()->with('success', 'Jenis cuti dipindahkan ke Sampah.');
     }
 
     public function downloadLeavePolicyTemplate()
@@ -801,7 +865,7 @@ class HrPortalController extends Controller
         $companyId = app('currentCompanyId');
         $branchId = app()->bound('currentBranchId') ? (int) app('currentBranchId') : null;
 
-        $cycles = DB::table('kpi_cycles')->where('company_id', $companyId)->latest()->get();
+        $cycles = DB::table('kpi_cycles')->where('company_id', $companyId)->whereNull('deleted_at')->latest()->get();
         $employees = Employee::where('employment_status', '!=', 'resigned')
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->select('id', 'employee_code', 'full_name')
@@ -874,9 +938,9 @@ class HrPortalController extends Controller
         DB::table('kpi_cycles')
             ->where('id', $id)
             ->where('company_id', app('currentCompanyId'))
-            ->delete();
+            ->update(['deleted_at' => now()]);
 
-        return back()->with('success', 'Periode KPI berhasil dihapus.');
+        return back()->with('success', 'Periode KPI dipindahkan ke Sampah.');
     }
 
     public function storeEmployeeKpi(Request $request): RedirectResponse
@@ -1133,12 +1197,96 @@ class HrPortalController extends Controller
     public function settings(): Response
     {
         $company = Company::findOrFail(app('currentCompanyId'));
+        $activeEmployees = Employee::where('employment_status', '!=', 'resigned')->count();
+        $billingType = $company->billing_type ?? 'per_employee';
+        $nextRenewalAmount = $this->pricingService->calculateOrderAmount(
+            $company->subscription_plan ?? 'business',
+            $billingType,
+            max(1, $activeEmployees)
+        );
 
         return Inertia::render('Hr/CompanySettings', [
             'company' => $company,
             'branches' => Branch::latest()->get(),
-            'limits' => $this->pricingService->getLimits($company->subscription_plan ?? 'starter'),
+            'limits' => $this->pricingService->getLimits($company->subscription_plan ?? 'starter', $billingType),
+            'activeEmployees' => $activeEmployees,
+            'nextRenewalAmount' => $nextRenewalAmount,
         ]);
+    }
+
+    public function renewSubscription(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['months' => 'nullable|integer|min:1|max:12']);
+        $months = (int) ($data['months'] ?? 1);
+
+        $company = Company::findOrFail(app('currentCompanyId'));
+        $baseDate = $company->subscription_ends_at && $company->subscription_ends_at->isFuture()
+            ? $company->subscription_ends_at
+            : now();
+
+        $company->update([
+            'subscription_status' => 'active',
+            'subscription_starts_at' => $company->subscription_starts_at ?? now(),
+            'subscription_ends_at' => $baseDate->copy()->addMonths($months),
+        ]);
+
+        return back()->with('success', "Langganan berhasil diperpanjang {$months} bulan hingga " . $company->subscription_ends_at->format('d M Y') . '.');
+    }
+
+    public function trash(): Response
+    {
+        $companyId = app('currentCompanyId');
+
+        return Inertia::render('Hr/Trash', [
+            'employees' => Employee::onlyTrashed()->select('id', 'employee_code', 'full_name', 'deleted_at')->latest('deleted_at')->get(),
+            'departments' => DB::table('departments')->where('company_id', $companyId)->whereNotNull('deleted_at')->select('id', 'code', 'name', 'deleted_at')->get(),
+            'shifts' => DB::table('shifts')->where('company_id', $companyId)->whereNotNull('deleted_at')->select('id', 'name', 'start_time', 'end_time', 'deleted_at')->get(),
+            'leaveTypes' => DB::table('leave_types')->where('company_id', $companyId)->whereNotNull('deleted_at')->select('id', 'code', 'name', 'deleted_at')->get(),
+            'jobs' => DB::table('job_postings')->where('company_id', $companyId)->whereNotNull('deleted_at')->select('id', 'title', 'deleted_at')->get(),
+            'kpiCycles' => DB::table('kpi_cycles')->where('company_id', $companyId)->whereNotNull('deleted_at')->select('id', 'name', 'deleted_at')->get(),
+        ]);
+    }
+
+    public function restoreTrash(string $type, int $id): RedirectResponse
+    {
+        $table = $this->resolveTrashTable($type);
+        DB::table($table)
+            ->where('id', $id)
+            ->where('company_id', app('currentCompanyId'))
+            ->update(['deleted_at' => null]);
+
+        return back()->with('success', 'Data berhasil dipulihkan dari Sampah.');
+    }
+
+    public function forceDeleteTrash(Request $request, string $type, int $id): RedirectResponse
+    {
+        $request->validate(['password' => 'required|string']);
+
+        if (! Hash::check($request->password, $request->user()->password)) {
+            return back()->withErrors(['password' => 'Kata sandi salah. Data tidak dihapus.']);
+        }
+
+        $table = $this->resolveTrashTable($type);
+        DB::table($table)
+            ->where('id', $id)
+            ->where('company_id', app('currentCompanyId'))
+            ->whereNotNull('deleted_at')
+            ->delete();
+
+        return back()->with('success', 'Data berhasil dihapus secara permanen dari database.');
+    }
+
+    private function resolveTrashTable(string $type): string
+    {
+        return match ($type) {
+            'employees' => 'employees',
+            'departments' => 'departments',
+            'shifts' => 'shifts',
+            'leave_types' => 'leave_types',
+            'jobs' => 'job_postings',
+            'kpi_cycles' => 'kpi_cycles',
+            default => abort(404),
+        };
     }
 
     public function storeCompany(Request $request): RedirectResponse

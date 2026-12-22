@@ -14,11 +14,12 @@ const ICON_PATHS = {
     chart: 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z',
     shield: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z',
     settings: 'M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z',
+    trash: 'M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0',
 };
 
 const MenuIcon = ({ name, active }) => (
     <svg
-        className={`w-4 h-4 shrink-0 ${active ? 'text-emerald-400' : 'text-slate-500'}`}
+        className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`}
         fill="none"
         viewBox="0 0 24 24"
         stroke="currentColor"
@@ -31,60 +32,86 @@ const MenuIcon = ({ name, active }) => (
 const PORTAL_MENUS = {
     manager: [
         {
-            group: 'Menu Utama',
+            group: 'Overview',
             items: [
                 { label: 'Team Dashboard', href: '/portal/manager/dashboard', icon: 'dashboard' },
+                { label: 'Team Directory', href: '/portal/manager/directory', icon: 'users' },
+            ],
+        },
+        {
+            group: 'Approvals & Time',
+            items: [
                 { label: 'Team Attendance', href: '/portal/manager/attendance', icon: 'clock' },
                 { label: 'Leave Approval', href: '/portal/manager/leave-approvals', icon: 'calendar' },
                 { label: 'Reimbursement Approval', href: '/portal/manager/reimbursements', icon: 'wallet' },
                 { label: 'Performance Review', href: '/portal/manager/performance', icon: 'award' },
-                { label: 'Team Directory', href: '/portal/manager/directory', icon: 'users' },
             ],
         },
     ],
     hr: [
         {
-            group: 'Menu Utama',
+            group: 'Overview',
             items: [
                 { label: 'Ringkasan & Analitik', href: '/portal/hr/dashboard', icon: 'dashboard' },
-                { label: 'Employee Database', href: '/portal/hr/employees', icon: 'users' },
-                { label: 'Monitoring Absensi', href: '/portal/hr/attendances', icon: 'clock' },
-                { label: 'Recruitment', href: '/portal/hr/recruitment', icon: 'briefcase' },
-                { label: 'Organization Structure', href: '/portal/hr/organization', icon: 'network' },
-                { label: 'Attendance Configuration', href: '/portal/hr/attendance-config', icon: 'clock' },
-                { label: 'Shift & Work Schedule', href: '/portal/hr/shifts', icon: 'calendar' },
-                { label: 'Leave Policy', href: '/portal/hr/leave-policies', icon: 'shield' },
+                { label: 'Reports & Analytics', href: '/portal/hr/reports', icon: 'chart' },
             ],
         },
         {
-            group: 'Payroll & Pengaturan',
+            group: 'People',
             items: [
+                { label: 'Employee Database', href: '/portal/hr/employees', icon: 'users' },
+                { label: 'Organization Structure', href: '/portal/hr/organization', icon: 'network' },
+                { label: 'Recruitment', href: '/portal/hr/recruitment', icon: 'briefcase' },
+            ],
+        },
+        {
+            group: 'Time & Payroll',
+            items: [
+                { label: 'Monitoring Absensi', href: '/portal/hr/attendances', icon: 'clock' },
+                { label: 'Attendance Config', href: '/portal/hr/attendance-config', icon: 'settings' },
+                { label: 'Shift & Work Schedule', href: '/portal/hr/shifts', icon: 'calendar' },
+                { label: 'Leave Policy', href: '/portal/hr/leave-policies', icon: 'shield' },
                 { label: 'Payroll Processing', href: '/portal/hr/payroll', icon: 'wallet' },
+            ],
+        },
+        {
+            group: 'Growth & Docs',
+            items: [
                 { label: 'Performance Management', href: '/portal/hr/performance', icon: 'award' },
                 { label: 'Training Management', href: '/portal/hr/trainings', icon: 'award' },
                 { label: 'Document Management', href: '/portal/hr/documents', icon: 'document' },
-                { label: 'Reports & Analytics', href: '/portal/hr/reports', icon: 'chart' },
+            ],
+        },
+        {
+            group: 'System',
+            items: [
                 { label: 'User Roles & Permissions', href: '/portal/hr/roles', icon: 'shield' },
                 { label: 'Company Settings', href: '/portal/hr/settings', icon: 'settings' },
+                { label: 'Sampah (Trash)', href: '/portal/hr/trash', icon: 'trash' },
             ],
         },
     ],
     finance: [
         {
-            group: 'Finance & Payroll',
+            group: 'Overview',
             items: [
                 { label: 'Finance Dashboard', href: '/portal/finance/dashboard', icon: 'dashboard' },
+                { label: 'Financial Reports', href: '/portal/finance/reports', icon: 'chart' },
+            ],
+        },
+        {
+            group: 'Transactions',
+            items: [
                 { label: 'Reimbursement Verification', href: '/portal/finance/reimbursements', icon: 'shield' },
                 { label: 'Expense Management', href: '/portal/finance/expenses', icon: 'wallet' },
                 { label: 'Payroll Verification', href: '/portal/finance/payroll-verification', icon: 'document' },
                 { label: 'Payment Status', href: '/portal/finance/payments', icon: 'clock' },
-                { label: 'Financial Reports', href: '/portal/finance/reports', icon: 'chart' },
             ],
         },
     ],
 };
 
-export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Analitik', subtitle = 'Siklus Payroll Berjalan', children }) {
+export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subtitle = '', children }) {
     const { url, props } = usePage();
     const user = props.auth?.user;
     const workspaces = props.workspaces?.length ? props.workspaces : [{ id: 1, name: 'Workspace', branches: [] }];
@@ -94,11 +121,37 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [wsModalOpen, setWsModalOpen] = useState(false);
+    const [wsTab, setWsTab] = useState('company');
+    const [wsName, setWsName] = useState('');
+    const [wsIndustry, setWsIndustry] = useState('');
+    const [brName, setBrName] = useState('');
+    const [brCode, setBrCode] = useState('');
+    const [brCity, setBrCity] = useState('');
+    const [brRadius, setBrRadius] = useState(100);
+    const [wsSubmitting, setWsSubmitting] = useState(false);
+
+    const groups = PORTAL_MENUS[portal] || PORTAL_MENUS.hr;
+
+    // Auto-open the group containing the active URL + Overview
+    const [openGroups, setOpenGroups] = useState(() => {
+        const initial = {};
+        groups.forEach((g) => {
+            if (g.group === 'Overview' || g.items.some((i) => url.startsWith(i.href))) {
+                initial[g.group] = true;
+            }
+        });
+        return initial;
+    });
+
+    const toggleGroup = (name) => {
+        setOpenGroups((prev) => ({ ...prev, [name]: !prev[name] }));
+    };
 
     const currentCompany = workspaces.find((w) => w.id === Number(selectedCompany)) || workspaces[0];
-    const groups = PORTAL_MENUS[portal] || PORTAL_MENUS.hr;
     const allMenus = groups.flatMap((g) => g.items.map((item) => ({ ...item, group: g.group })));
     const filteredMenus = allMenus.filter((m) => m.label.toLowerCase().includes(searchQuery.toLowerCase()));
+
     const initials = (user?.name || 'HR')
         .split(' ')
         .map((n) => n[0])
@@ -107,32 +160,33 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
         .toUpperCase();
 
     return (
-        <div className="h-screen overflow-hidden flex bg-[#F8FAFC] text-slate-900 font-sans antialiased">
+        <div className="h-screen overflow-hidden flex bg-[#FAFAFA] text-slate-900 font-sans antialiased">
             {sidebarOpen && (
-                <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 z-30 bg-slate-950/50 lg:hidden" />
+                <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden" />
             )}
 
-            {/* Dark Sidebar (#0B0F17) */}
-            <aside className={`fixed inset-y-0 left-0 z-40 w-[268px] h-screen bg-[#0B0F17] text-slate-300 flex flex-col justify-between border-r border-white/[0.06] shrink-0 transition-transform duration-200 lg:static lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-                <div className="flex-1 overflow-y-auto min-h-0">
-                    <div className="h-16 px-5 flex items-center justify-between border-b border-white/[0.06]">
+            {/* Clean Monochrome White Sidebar */}
+            <aside className={`fixed inset-y-0 left-0 z-40 w-[256px] h-screen bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 transition-transform duration-200 lg:static lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+                <div className="flex-1 flex flex-col min-h-0">
+                    {/* Brand */}
+                    <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100 shrink-0">
                         <Link href="/" className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center text-white shadow-sm font-bold text-sm">
+                            <div className="w-7 h-7 rounded-lg bg-[#0B0F17] flex items-center justify-center text-white font-bold text-xs">
                                 T
                             </div>
-                            <div className="flex items-center gap-2">
-                                <span className="font-bold text-[15px] text-white tracking-tight">TepatHR</span>
-                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white/[0.08] text-slate-300">Cloud</span>
-                            </div>
+                            <span className="font-bold text-[15px] text-slate-900 tracking-tight">TepatHR</span>
                         </Link>
+                        <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                            {portal}
+                        </span>
                     </div>
 
-                    {/* Company Workspace Card */}
-                    <div className="p-4 border-b border-white/[0.06] space-y-2">
-                        <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 font-bold text-xs flex items-center justify-center shrink-0">
+                    {/* Workspace Switcher */}
+                    <div className="px-4 py-3 border-b border-slate-100 space-y-2 shrink-0">
+                        <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-2">
+                            <span className="w-5 h-5 rounded bg-[#0B0F17] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                                 {currentCompany?.name?.slice(0, 2).toUpperCase()}
-                            </div>
+                            </span>
                             <select
                                 value={selectedCompany}
                                 onChange={(e) => {
@@ -140,60 +194,73 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
                                     setSelectedCompany(cid);
                                     router.post('/portal/hr/switch-workspace', { company_id: cid });
                                 }}
-                                className="w-full bg-transparent text-xs font-semibold text-white focus:outline-none"
+                                className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
                             >
                                 {workspaces.map((w) => (
-                                    <option key={w.id} value={w.id} className="bg-[#0B0F17]">{w.name}</option>
+                                    <option key={w.id} value={w.id}>{w.name}</option>
                                 ))}
                             </select>
                         </div>
-                        <Link
-                            href="/portal/hr/settings"
-                            className="block w-full text-center py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-[11px] font-medium text-emerald-400 border border-emerald-500/20 transition"
+                        <button
+                            type="button"
+                            onClick={() => setWsModalOpen(true)}
+                            className="block w-full text-center py-1 rounded-lg text-[11px] font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 transition"
                         >
-                            + Buat Workspace / Cabang
-                        </Link>
+                            + Workspace / Cabang
+                        </button>
                     </div>
 
-                    {/* Role-based Grouped Navigation */}
-                    <nav className="p-3 space-y-5">
-                        {groups.map((grp) => (
-                            <div key={grp.group}>
-                                <div className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                                    {grp.group}
+                    {/* Collapsible Grouped Navigation */}
+                    <nav className="flex-1 overflow-y-auto p-3 space-y-2">
+                        {groups.map((grp) => {
+                            const isOpen = !!openGroups[grp.group];
+                            return (
+                                <div key={grp.group}>
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleGroup(grp.group)}
+                                        className="w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-700"
+                                    >
+                                        <span>{grp.group}</span>
+                                        <svg className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                                        </svg>
+                                    </button>
+                                    {isOpen && (
+                                        <div className="mt-0.5 space-y-0.5">
+                                            {grp.items.map((item) => {
+                                                const isActive = url.startsWith(item.href);
+                                                return (
+                                                    <Link
+                                                        key={item.href}
+                                                        href={item.href}
+                                                        className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition ${
+                                                            isActive
+                                                                ? 'bg-[#0B0F17] text-white font-medium'
+                                                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                                        }`}
+                                                    >
+                                                        <MenuIcon name={item.icon} active={isActive} />
+                                                        <span className="truncate">{item.label}</span>
+                                                    </Link>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                 </div>
-                                <div className="space-y-0.5">
-                                    {grp.items.map((item) => {
-                                        const isActive = url.startsWith(item.href);
-                                        return (
-                                            <Link
-                                                key={item.href}
-                                                href={item.href}
-                                                className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition ${
-                                                    isActive
-                                                        ? 'bg-white/[0.08] text-white font-medium'
-                                                        : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
-                                                }`}
-                                            >
-                                                <MenuIcon name={item.icon} active={isActive} />
-                                                <span>{item.label}</span>
-                                            </Link>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        ))}
+                            );
+                        })}
                     </nav>
                 </div>
 
-                {/* Bottom User Card (Dynamic from Auth Session) */}
-                <div className="p-4 border-t border-white/[0.06] space-y-2">
-                    <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-slate-700 text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                {/* Bottom User Card */}
+                <div className="p-3 border-t border-slate-100 space-y-2 shrink-0">
+                    <div className="flex items-center gap-2.5 px-1">
+                        <div className="w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center justify-center shrink-0">
                             {initials}
                         </div>
                         <div className="min-w-0">
-                            <div className="text-xs font-semibold text-white truncate">{user?.name || 'User'}</div>
+                            <div className="text-xs font-semibold text-slate-900 truncate">{user?.name || 'User'}</div>
                             <div className="text-[11px] text-slate-400 truncate">{user?.email || ''}</div>
                         </div>
                     </div>
@@ -201,7 +268,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
                         href="/logout"
                         method="post"
                         as="button"
-                        className="block w-full text-center py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs text-slate-300 border border-white/[0.06] transition"
+                        className="block w-full text-center py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 transition"
                     >
                         Keluar Sesi
                     </Link>
@@ -210,7 +277,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
 
             {/* Main Content */}
             <div className="flex-1 flex flex-col min-w-0">
-                <header className="h-16 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
+                <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
                     <div className="flex items-center gap-3 min-w-0">
                         <button
                             type="button"
@@ -223,18 +290,24 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
                             </svg>
                         </button>
                         <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-sm font-bold text-slate-900 truncate">{title}</h1>
-                                <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 shrink-0">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                    {currentCompany?.name}
-                                </span>
+                            <div className="flex items-center gap-2 text-xs text-slate-400">
+                                <span className="uppercase font-medium">{portal}</span>
+                                <span>/</span>
+                                <span className="text-slate-900 font-semibold truncate">{title}</span>
                             </div>
-                            <div className="text-[11px] text-slate-400 truncate">{subtitle}</div>
+                            {subtitle && <div className="text-[11px] text-slate-400 truncate">{subtitle}</div>}
                         </div>
                     </div>
 
                     <div className="flex items-center gap-2.5">
+                        <button
+                            type="button"
+                            onClick={() => { setSearchQuery(''); setSearchOpen(true); }}
+                            className="hidden md:flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-400 w-56 hover:border-slate-300 transition text-left"
+                        >
+                            <span>Cari menu atau karyawan...</span>
+                            <kbd className="px-1.5 py-0.5 text-[10px] bg-white border border-slate-200 rounded text-slate-400">⌘K</kbd>
+                        </button>
                         <select
                             value={selectedBranch}
                             onChange={(e) => {
@@ -249,23 +322,116 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
                                 <option key={b.id} value={b.id}>{b.name}</option>
                             ))}
                         </select>
-                        <button
-                            type="button"
-                            onClick={() => { setSearchQuery(''); setSearchOpen(true); }}
-                            className="hidden md:flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-400 w-56 hover:border-slate-300 transition text-left"
-                        >
-                            <span>Cari menu atau karyawan...</span>
-                            <kbd className="px-1.5 py-0.5 text-[10px] bg-white border border-slate-200 rounded text-slate-400">⌘K</kbd>
-                        </button>
                     </div>
                 </header>
 
                 <main className="flex-1 p-6 overflow-y-auto">{children}</main>
             </div>
 
+            {/* Global Modal Buat Workspace / Cabang */}
+            {wsModalOpen && (
+                <div onClick={() => setWsModalOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
+                    <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+                        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                            <h3 className="text-sm font-bold text-slate-900">Kelola Workspace &amp; Cabang</h3>
+                            <button type="button" onClick={() => setWsModalOpen(false)} className="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+                        </div>
+
+                        <div className="px-6 pt-3 border-b border-slate-100 flex gap-2 text-xs font-semibold">
+                            <button
+                                type="button"
+                                onClick={() => setWsTab('company')}
+                                className={`pb-2.5 border-b-2 transition ${wsTab === 'company' ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-400 hover:text-slate-700'}`}
+                            >
+                                + Workspace Perusahaan
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setWsTab('branch')}
+                                className={`pb-2.5 border-b-2 transition ${wsTab === 'branch' ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-400 hover:text-slate-700'}`}
+                            >
+                                + Cabang ({currentCompany?.name})
+                            </button>
+                        </div>
+
+                        {wsTab === 'company' ? (
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    setWsSubmitting(true);
+                                    router.post('/portal/hr/workspaces', { name: wsName, industry: wsIndustry }, {
+                                        preserveScroll: true,
+                                        onFinish: () => setWsSubmitting(false),
+                                        onSuccess: () => { setWsName(''); setWsIndustry(''); setWsModalOpen(false); },
+                                    });
+                                }}
+                                className="p-6 space-y-4"
+                            >
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">Nama Perusahaan *</label>
+                                    <input type="text" required value={wsName} onChange={(e) => setWsName(e.target.value)} placeholder="PT Anak Perusahaan" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">Industri</label>
+                                    <input type="text" value={wsIndustry} onChange={(e) => setWsIndustry(e.target.value)} placeholder="Teknologi, Retail, Logistik..." className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                                </div>
+                                {props.errors?.name && <p className="text-xs text-rose-600">{props.errors.name}</p>}
+                                <div className="flex justify-end gap-2 pt-2">
+                                    <button type="button" onClick={() => setWsModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-xs">Batal</button>
+                                    <button type="submit" disabled={wsSubmitting} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 disabled:opacity-50">
+                                        {wsSubmitting ? 'Menyimpan...' : 'Buat Workspace'}
+                                    </button>
+                                </div>
+                            </form>
+                        ) : (
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    setWsSubmitting(true);
+                                    router.post('/portal/hr/branches', { name: brName, code: brCode, city: brCity, radius_meters: brRadius }, {
+                                        preserveScroll: true,
+                                        onFinish: () => setWsSubmitting(false),
+                                        onSuccess: () => { setBrName(''); setBrCode(''); setBrCity(''); setWsModalOpen(false); },
+                                    });
+                                }}
+                                className="p-6 space-y-4"
+                            >
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-600 mb-1">Nama Cabang *</label>
+                                        <input type="text" required value={brName} onChange={(e) => setBrName(e.target.value)} placeholder="Cabang Surabaya" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-600 mb-1">Kode Cabang</label>
+                                        <input type="text" value={brCode} onChange={(e) => setBrCode(e.target.value.toUpperCase())} placeholder="SBY" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono" />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-600 mb-1">Kota</label>
+                                        <input type="text" value={brCity} onChange={(e) => setBrCity(e.target.value)} placeholder="Surabaya" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-600 mb-1">Radius GPS (m)</label>
+                                        <input type="number" min="10" value={brRadius} onChange={(e) => setBrRadius(e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                                    </div>
+                                </div>
+                                {props.errors?.name && <p className="text-xs text-rose-600">{props.errors.name}</p>}
+                                <div className="flex justify-end gap-2 pt-2">
+                                    <button type="button" onClick={() => setWsModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-xs">Batal</button>
+                                    <button type="submit" disabled={wsSubmitting} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 disabled:opacity-50">
+                                        {wsSubmitting ? 'Menyimpan...' : 'Simpan Cabang'}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+                    </div>
+                </div>
+            )}
+
             {/* Modal Search / Command Palette */}
             {searchOpen && (
-                <div onClick={() => setSearchOpen(false)} className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-slate-900/50 backdrop-blur-xs p-4">
+                <div onClick={() => setSearchOpen(false)} className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-slate-900/40 backdrop-blur-xs p-4">
                     <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
                         <div className="p-3 border-b border-slate-200 flex items-center gap-2.5">
                             <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -291,7 +457,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
                                         setSearchOpen(false);
                                         router.get('/portal/hr/employees', { search: searchQuery });
                                     }}
-                                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs bg-emerald-50/70 text-emerald-800 hover:bg-emerald-50 text-left"
+                                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs bg-slate-100 text-slate-900 hover:bg-slate-200 text-left"
                                 >
                                     <span>Cari karyawan: <strong>"{searchQuery}"</strong> di Employee Database</span>
                                     <span className="text-[11px] font-medium">Enter &rarr;</span>
@@ -308,7 +474,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
                                     className="flex items-center justify-between px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 transition"
                                 >
                                     <div className="flex items-center gap-2.5">
-                                        <MenuIcon name={item.icon} active={url.startsWith(item.href)} />
+                                        <MenuIcon name={item.icon} active={false} />
                                         <span className="font-medium">{item.label}</span>
                                     </div>
                                     <span className="text-[11px] text-slate-400">{item.group}</span>
