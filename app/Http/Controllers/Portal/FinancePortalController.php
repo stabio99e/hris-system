@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -36,7 +37,9 @@ class FinancePortalController extends Controller
         ]);
 
         if (! Hash::check($request->input('password'), $request->user()->password)) {
-            abort(back()->withErrors(['password' => 'Kata sandi konfirmasi tidak sesuai.']));
+            throw ValidationException::withMessages([
+                'password' => 'Kata sandi konfirmasi tidak sesuai.',
+            ]);
         }
     }
 
