@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
+import ConfirmModal from '../../Components/ConfirmModal';
 
 export default function Organization({ departments = [] }) {
     const [showModal, setShowModal] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    const [deleteTarget, setDeleteTarget] = useState(null);
 
     const { data, setData, post, put, processing, reset } = useForm({ code: '', name: '' });
     const importForm = useForm({ file: null });
@@ -39,12 +41,24 @@ export default function Organization({ departments = [] }) {
         setShowModal(true);
     };
 
-    const destroy = (id) => {
-        if (confirm('Hapus departemen ini?')) router.delete(`/portal/hr/organization/${id}`);
+    const confirmDestroy = () => {
+        router.delete(`/portal/hr/organization/${deleteTarget.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setDeleteTarget(null),
+        });
     };
 
     return (
         <PortalLayout portal="hr" title="Organization Structure" subtitle="Kelola departemen & divisi">
+            <ConfirmModal
+                open={!!deleteTarget}
+                title="Hapus Departemen"
+                description={<>Departemen <strong>{deleteTarget?.name}</strong> akan dipindahkan ke Sampah (Trash) dan dapat dipulihkan kembali.</>}
+                confirmLabel="Pindahkan ke Sampah"
+                onClose={() => setDeleteTarget(null)}
+                onConfirm={confirmDestroy}
+            />
+
             {/* Modal CRUD */}
             {showModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
@@ -151,7 +165,7 @@ export default function Organization({ departments = [] }) {
                                 <td className="px-4 py-3 font-medium">{d.name}</td>
                                 <td className="px-4 py-3 text-right space-x-2">
                                     <button onClick={() => startEdit(d)} className="text-xs text-emerald-600 font-medium hover:underline">Edit</button>
-                                    <button onClick={() => destroy(d.id)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
+                                    <button onClick={() => setDeleteTarget(d)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
                                 </td>
                             </tr>
                         ))}

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Branch;
+use App\Models\Company;
 use App\Models\CompanyUser;
 use App\Models\Department;
 use App\Models\Employee;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeService
 {
@@ -48,9 +50,17 @@ class EmployeeService
             ->withQueryString();
 
         $salaries = $this->basicSalaryMap($paginator->getCollection()->pluck('id')->all());
+        $userIds = $paginator->getCollection()->pluck('user_id')->filter()->unique()->values()->all();
+        $accounts = $this->accountMetaMap(
+            app()->bound('currentCompanyId') ? (int) app('currentCompanyId') : 0,
+            $userIds
+        );
 
-        return $paginator->through(function (Employee $e) use ($salaries) {
+        return $paginator->through(function (Employee $e) use ($salaries, $accounts) {
             $e->setAttribute('basic_salary', (float) ($salaries[$e->id] ?? 0));
+            $meta = $e->user_id ? ($accounts[$e->user_id] ?? null) : null;
+            $e->setAttribute('account_role', $meta['role'] ?? null);
+            $e->setAttribute('account_email', $meta['email'] ?? null);
 
             return $e;
         });
@@ -97,6 +107,8 @@ class EmployeeService
 
     public function create(int $companyId, array $data): Employee
     {
+        $this->assertEmployeeQuota($companyId);
+
         return DB::transaction(function () use ($companyId, $data) {
             $salary = $data['basic_salary'] ?? 0;
             $photo = $data['photo'] ?? null;
@@ -151,16 +163,29 @@ class EmployeeService
     public function provisionAccount(Employee $employee, array $data): User
     {
         return DB::transaction(function () use ($employee, $data) {
-            $user = User::firstOrCreate(
-                ['email' => $data['email']],
-                [
-                    'name' => $employee->full_name,
-                    'password' => Hash::make($data['password']),
-                ]
-            );
+            $user = $employee->user_id ? User::find($employee->user_id) : null;
 
-            if (! empty($data['password']) && ! $user->wasRecentlyCreated) {
-                $user->update(['password' => Hash::make($data['password'])]);
+            if ($user) {
+                $updates = [
+                    'name' => $employee->full_name,
+                    'email' => $data['email'],
+                ];
+                if (! empty($data['password'])) {
+                    $updates['password'] = Hash::make($data['password']);
+                }
+                $user->update($updates);
+            } else {
+                $user = User::firstOrCreate(
+                    ['email' => $data['email']],
+                    [
+                        'name' => $employee->full_name,
+                        'password' => Hash::make($data['password']),
+                    ]
+                );
+
+                if (! empty($data['password']) && ! $user->wasRecentlyCreated) {
+                    $user->update(['password' => Hash::make($data['password'])]);
+                }
             }
 
             $employee->update([
@@ -392,5 +417,53 @@ class EmployeeService
             ->where('salary_components.code', 'BASIC')
             ->pluck('employee_salaries.amount', 'employee_salaries.employee_id')
             ->all();
+    }
+
+    private function accountMetaMap(int $companyId, array $userIds): array
+    {
+        if (empty($userIds) || ! $companyId) {
+            return [];
+        }
+
+        $rows = DB::table('users')
+            ->leftJoin('model_has_roles', function ($join) use ($companyId) {
+                $join->on('model_has_roles.model_id', '=', 'users.id')
+                    ->where('model_has_roles.company_id', $companyId)
+                    ->where('model_has_roles.model_type', User::class);
+            })
+            ->leftJoin('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->whereIn('users.id', $userIds)
+            ->select('users.id', 'users.email', 'roles.name as role_name')
+            ->get();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[$row->id] = [
+                'email' => $row->email,
+                'role' => $row->role_name,
+            ];
+        }
+
+        return $map;
+    }
+
+    private function assertEmployeeQuota(int $companyId): void
+    {
+        $company = Company::find($companyId);
+        if (! $company || $company->billing_type !== 'flat' || $company->max_employees === null) {
+            return;
+        }
+
+        $activeCount = Employee::withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->where('employment_status', '!=', 'resigned')
+            ->count();
+
+        if ($activeCount >= $company->max_employees) {
+            throw ValidationException::withMessages([
+                'employee_code' => ["Kuota karyawan paket Flat ({$company->max_employees} karyawan) sudah penuh. Upgrade paket untuk menambah karyawan."],
+            ]);
+        }
     }
 }

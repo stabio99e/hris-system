@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
+import ConfirmModal from '../../Components/ConfirmModal';
 
 export default function Performance({ cycles = [], employees = [], kpis = { data: [], links: [] } }) {
-    const { flash = {} } = usePage().props;
+    const { flash = {}, errors: pageErrors = {} } = usePage().props;
     const kpiRows = kpis.data || [];
     const [showCycleModal, setShowCycleModal] = useState(false);
     const [showKpiModal, setShowKpiModal] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
     const [editingCycleId, setEditingCycleId] = useState(null);
+    const [deleteTarget, setDeleteTarget] = useState(null);
 
     const cycleForm = useForm({ name: '', start_date: '', end_date: '', status: 'active' });
     const importForm = useForm({ file: null });
@@ -50,8 +52,11 @@ export default function Performance({ cycles = [], employees = [], kpis = { data
         setShowCycleModal(true);
     };
 
-    const destroyCycle = (id) => {
-        if (confirm('Hapus periode KPI ini?')) router.delete(`/portal/hr/performance/cycles/${id}`, { preserveScroll: true });
+    const confirmDestroyCycle = () => {
+        router.delete(`/portal/hr/performance/cycles/${deleteTarget.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setDeleteTarget(null),
+        });
     };
 
     return (
@@ -61,6 +66,20 @@ export default function Performance({ cycles = [], employees = [], kpis = { data
                     {flash.success}
                 </div>
             )}
+            {Object.keys(pageErrors).length > 0 && (
+                <div className="mb-4 px-4 py-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+                    {Object.values(pageErrors)[0]}
+                </div>
+            )}
+
+            <ConfirmModal
+                open={!!deleteTarget}
+                title="Hapus Periode KPI"
+                description={<>Periode KPI <strong>{deleteTarget?.name}</strong> akan dipindahkan ke Sampah (Trash).</>}
+                confirmLabel="Pindahkan ke Sampah"
+                onClose={() => setDeleteTarget(null)}
+                onConfirm={confirmDestroyCycle}
+            />
 
             {/* Modal Periode KPI */}
             {showCycleModal && (
@@ -197,7 +216,7 @@ export default function Performance({ cycles = [], employees = [], kpis = { data
                                 <td className="px-4 py-3 capitalize">{c.status}</td>
                                 <td className="px-4 py-3 text-right space-x-2">
                                     <button onClick={() => editCycle(c)} className="text-xs text-emerald-600 font-medium hover:underline">Edit</button>
-                                    <button onClick={() => destroyCycle(c.id)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
+                                    <button onClick={() => setDeleteTarget(c)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
                                 </td>
                             </tr>
                         ))}

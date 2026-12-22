@@ -19,7 +19,7 @@ export default function Trash({
     jobs = [],
     kpiCycles = [],
 }) {
-    const { flash = {} } = usePage().props;
+    const { flash = {}, errors: pageErrors = {} } = usePage().props;
     const [activeTab, setActiveTab] = useState('employees');
     const [confirmTarget, setConfirmTarget] = useState(null);
 
@@ -56,6 +56,11 @@ export default function Trash({
             {flash.success && (
                 <div className="mb-4 px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
                     {flash.success}
+                </div>
+            )}
+            {pageErrors.force && (
+                <div className="mb-4 px-4 py-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+                    {pageErrors.force}
                 </div>
             )}
 

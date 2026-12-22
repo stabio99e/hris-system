@@ -37,8 +37,14 @@ class WorkspaceService
             ]);
         }
 
-        if ($branchId !== null && $membership->branches->isNotEmpty()) {
-            if (! $membership->branches->contains('id', $branchId)) {
+        if ($branchId !== null) {
+            $belongsToCompany = Branch::withoutGlobalScopes()
+                ->where('id', $branchId)
+                ->where('company_id', $companyId)
+                ->whereNull('deleted_at')
+                ->exists();
+
+            if (! $belongsToCompany || ($membership->branches->isNotEmpty() && ! $membership->branches->contains('id', $branchId))) {
                 throw ValidationException::withMessages([
                     'branch_id' => ['You do not have access to this branch.'],
                 ]);

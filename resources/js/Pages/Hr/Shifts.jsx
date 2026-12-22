@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
+import ConfirmModal from '../../Components/ConfirmModal';
 
 const DAYS = [
     { id: 1, label: 'Sen' },
@@ -13,12 +14,13 @@ const DAYS = [
 ];
 
 export default function Shifts({ shifts = [], departments = [], branches = [], employees = [], recentSchedules = { data: [], links: [] }, shiftTab = 'all', scheduleCounts = { all: 0, off: 0, by_shift: {} } }) {
-    const { flash = {} } = usePage().props;
+    const { flash = {}, errors: pageErrors = {} } = usePage().props;
     const scheduleRows = recentSchedules.data || [];
     const [showModal, setShowModal] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
     const [showScheduleModal, setShowScheduleModal] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    const [deleteTarget, setDeleteTarget] = useState(null);
 
     const changeTab = (tab) => {
         router.get('/portal/hr/shifts', { shift_tab: tab }, { preserveState: true, preserveScroll: true, replace: true });
@@ -74,8 +76,11 @@ export default function Shifts({ shifts = [], departments = [], branches = [], e
         setShowModal(true);
     };
 
-    const destroy = (id) => {
-        if (confirm('Hapus shift ini?')) router.delete(`/portal/hr/shifts/${id}`, { preserveScroll: true });
+    const confirmDestroy = () => {
+        router.delete(`/portal/hr/shifts/${deleteTarget.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setDeleteTarget(null),
+        });
     };
 
     return (
@@ -85,6 +90,20 @@ export default function Shifts({ shifts = [], departments = [], branches = [], e
                     {flash.success}
                 </div>
             )}
+            {Object.keys(pageErrors).length > 0 && (
+                <div className="mb-4 px-4 py-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+                    {Object.values(pageErrors)[0]}
+                </div>
+            )}
+
+            <ConfirmModal
+                open={!!deleteTarget}
+                title="Hapus Shift"
+                description={<>Shift <strong>{deleteTarget?.name}</strong> akan dipindahkan ke Sampah (Trash).</>}
+                confirmLabel="Pindahkan ke Sampah"
+                onClose={() => setDeleteTarget(null)}
+                onConfirm={confirmDestroy}
+            />
 
             {/* Modal CRUD Shift */}
             {showModal && (
@@ -264,7 +283,7 @@ export default function Shifts({ shifts = [], departments = [], branches = [], e
                                 <td className="px-4 py-3 font-mono text-xs">{s.end_time}</td>
                                 <td className="px-4 py-3 text-right space-x-2">
                                     <button onClick={() => startEdit(s)} className="text-xs text-emerald-600 font-medium hover:underline">Edit</button>
-                                    <button onClick={() => destroy(s.id)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
+                                    <button onClick={() => setDeleteTarget(s)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
                                 </td>
                             </tr>
                         ))}

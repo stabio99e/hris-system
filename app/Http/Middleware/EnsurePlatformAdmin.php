@@ -14,16 +14,23 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnsurePlatformAdmin
 {
-    public function handle(Request $request, Closure $next): Response
+    /**
+     * Apakah user boleh melakukan aksi operator platform (approve order, perpanjang langganan).
+     */
+    public static function allows(?object $user): bool
     {
         if (app()->environment('local')) {
-            return $next($request);
+            return true;
         }
 
-        $user = $request->user();
         $admins = array_filter(array_map('trim', explode(',', (string) env('PLATFORM_ADMIN_EMAILS', ''))));
 
-        if (! $user || ! in_array($user->email, $admins, true)) {
+        return $user !== null && in_array($user->email, $admins, true);
+    }
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        if (! self::allows($request->user())) {
             abort(403, 'Halaman ini hanya untuk operator platform.');
         }
 

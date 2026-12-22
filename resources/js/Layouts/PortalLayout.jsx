@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 
 const ICON_PATHS = {
@@ -118,6 +118,11 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
 
     const [selectedCompany, setSelectedCompany] = useState(props.currentCompanyId || workspaces[0]?.id || 1);
     const [selectedBranch, setSelectedBranch] = useState(props.currentBranchId || '');
+
+    useEffect(() => {
+        if (props.currentCompanyId) setSelectedCompany(props.currentCompanyId);
+        setSelectedBranch(props.currentBranchId || '');
+    }, [props.currentCompanyId, props.currentBranchId]);
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -192,7 +197,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                 onChange={(e) => {
                                     const cid = Number(e.target.value);
                                     setSelectedCompany(cid);
-                                    router.post('/portal/hr/switch-workspace', { company_id: cid });
+                                    router.post('/portal/switch-workspace', { company_id: cid });
                                 }}
                                 className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
                             >
@@ -201,13 +206,15 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                 ))}
                             </select>
                         </div>
-                        <button
-                            type="button"
-                            onClick={() => setWsModalOpen(true)}
-                            className="block w-full text-center py-1 rounded-lg text-[11px] font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 transition"
-                        >
-                            + Workspace / Cabang
-                        </button>
+                        {portal === 'hr' && (
+                            <button
+                                type="button"
+                                onClick={() => setWsModalOpen(true)}
+                                className="block w-full text-center py-1 rounded-lg text-[11px] font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 transition"
+                            >
+                                + Workspace / Cabang
+                            </button>
+                        )}
                     </div>
 
                     {/* Collapsible Grouped Navigation */}
@@ -305,7 +312,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                             onClick={() => { setSearchQuery(''); setSearchOpen(true); }}
                             className="hidden md:flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-400 w-56 hover:border-slate-300 transition text-left"
                         >
-                            <span>Cari menu atau karyawan...</span>
+                            <span>{portal === 'hr' ? 'Cari menu atau karyawan...' : 'Cari menu portal...'}</span>
                             <kbd className="px-1.5 py-0.5 text-[10px] bg-white border border-slate-200 rounded text-slate-400">⌘K</kbd>
                         </button>
                         <select
@@ -313,7 +320,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                             onChange={(e) => {
                                 const bid = e.target.value ? Number(e.target.value) : null;
                                 setSelectedBranch(bid || '');
-                                router.post('/portal/hr/switch-workspace', { company_id: selectedCompany, branch_id: bid });
+                                router.post('/portal/switch-workspace', { company_id: selectedCompany, branch_id: bid });
                             }}
                             className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 focus:outline-none"
                         >
@@ -329,7 +336,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
             </div>
 
             {/* Global Modal Buat Workspace / Cabang */}
-            {wsModalOpen && (
+            {portal === 'hr' && wsModalOpen && (
                 <div onClick={() => setWsModalOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
                     <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
                         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -442,7 +449,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                 autoFocus
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
-                                placeholder="Ketik nama menu atau nama karyawan..."
+                                placeholder={portal === 'hr' ? 'Ketik nama menu atau nama karyawan...' : 'Ketik nama menu...'}
                                 className="flex-1 text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
                             />
                             <button type="button" onClick={() => setSearchOpen(false)} className="text-xs text-slate-400 hover:text-slate-600 px-1.5 py-0.5 rounded border border-slate-200">
@@ -450,7 +457,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                             </button>
                         </div>
                         <div className="max-h-80 overflow-y-auto p-2 space-y-1">
-                            {searchQuery.trim() && (
+                            {portal === 'hr' && searchQuery.trim() && (
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -460,6 +467,19 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                     className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs bg-slate-100 text-slate-900 hover:bg-slate-200 text-left"
                                 >
                                     <span>Cari karyawan: <strong>"{searchQuery}"</strong> di Employee Database</span>
+                                    <span className="text-[11px] font-medium">Enter &rarr;</span>
+                                </button>
+                            )}
+                            {portal === 'finance' && searchQuery.trim() && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSearchOpen(false);
+                                        router.get('/portal/finance/expenses', { search: searchQuery });
+                                    }}
+                                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs bg-slate-100 text-slate-900 hover:bg-slate-200 text-left"
+                                >
+                                    <span>Cari pengeluaran: <strong>"{searchQuery}"</strong> di Expense Management</span>
                                     <span className="text-[11px] font-medium">Enter &rarr;</span>
                                 </button>
                             )}

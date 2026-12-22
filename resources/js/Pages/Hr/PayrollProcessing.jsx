@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
+import ConfirmModal from '../../Components/ConfirmModal';
 
 const rp = (n) => `Rp ${Number(n || 0).toLocaleString('id-ID')}`;
 
 export default function PayrollProcessing({ runs = [], config = null }) {
-    const { flash = {} } = usePage().props;
+    const { flash = {}, errors: pageErrors = {} } = usePage().props;
     const [showConfigModal, setShowConfigModal] = useState(false);
     const [detailRun, setDetailRun] = useState(null);
+    const [financeTarget, setFinanceTarget] = useState(null);
 
     const { data, setData, post, processing } = useForm({
         period_month: new Date().getMonth() + 1,
@@ -38,10 +40,11 @@ export default function PayrollProcessing({ runs = [], config = null }) {
         });
     };
 
-    const submitToFinance = (id) => {
-        if (confirm('Kirim batch payroll ini ke Finance Portal untuk verifikasi?')) {
-            router.post(`/portal/hr/payroll/${id}/submit-finance`, {}, { preserveScroll: true });
-        }
+    const confirmSubmitToFinance = () => {
+        router.post(`/portal/hr/payroll/${financeTarget.id}/submit-finance`, {}, {
+            preserveScroll: true,
+            onSuccess: () => setFinanceTarget(null),
+        });
     };
 
     return (
@@ -51,6 +54,25 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                     {flash.success}
                 </div>
             )}
+            {Object.keys(pageErrors).length > 0 && (
+                <div className="mb-4 px-4 py-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+                    {Object.values(pageErrors)[0]}
+                </div>
+            )}
+
+            <ConfirmModal
+                open={!!financeTarget}
+                title="Kirim Payroll ke Finance"
+                description={
+                    <>
+                        Batch payroll periode <strong>{financeTarget?.period_month}/{financeTarget?.period_year}</strong> sebesar <strong>{rp(financeTarget?.total_net)}</strong> akan dikirim ke Finance Portal untuk verifikasi pembayaran.
+                    </>
+                }
+                confirmLabel="Kirim ke Finance"
+                variant="primary"
+                onClose={() => setFinanceTarget(null)}
+                onConfirm={confirmSubmitToFinance}
+            />
 
             {/* Modal Konfigurasi Payroll */}
             {showConfigModal && (
@@ -230,7 +252,7 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                                         Lihat Detail
                                     </button>
                                     {run.status === 'draft' && (
-                                        <button onClick={() => submitToFinance(run.id)} className="px-2.5 py-1 rounded-md bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700">
+                                        <button onClick={() => setFinanceTarget(run)} className="px-2.5 py-1 rounded-md bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700">
                                             Kirim ke Finance
                                         </button>
                                     )}

@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
+import ConfirmModal from '../../Components/ConfirmModal';
 
 export default function Recruitment({ jobs = [] }) {
     const [showForm, setShowForm] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    const [deleteTarget, setDeleteTarget] = useState(null);
     const { data, setData, post, put, processing, reset } = useForm({
         title: '',
         employment_type: 'full_time',
@@ -23,12 +25,23 @@ export default function Recruitment({ jobs = [] }) {
         setShowForm(true);
     };
 
-    const destroy = (id) => {
-        if (confirm('Hapus lowongan ini?')) router.delete(`/portal/hr/recruitment/${id}`);
+    const confirmDestroy = () => {
+        router.delete(`/portal/hr/recruitment/${deleteTarget.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setDeleteTarget(null),
+        });
     };
 
     return (
         <PortalLayout portal="hr" title="Recruitment" subtitle="Kelola lowongan pekerjaan">
+            <ConfirmModal
+                open={!!deleteTarget}
+                title="Hapus Lowongan"
+                description={<>Lowongan <strong>{deleteTarget?.title}</strong> akan dipindahkan ke Sampah (Trash).</>}
+                confirmLabel="Pindahkan ke Sampah"
+                onClose={() => setDeleteTarget(null)}
+                onConfirm={confirmDestroy}
+            />
             {showForm && (
                 <form onSubmit={submit} className="bg-white p-5 rounded-xl border border-slate-200 mb-5 grid grid-cols-1 md:grid-cols-4 gap-4">
                     <input type="text" required placeholder="Judul Posisi" value={data.title} onChange={(e) => setData('title', e.target.value)} className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
@@ -69,7 +82,7 @@ export default function Recruitment({ jobs = [] }) {
                                 <td className="px-4 py-3 capitalize">{j.status}</td>
                                 <td className="px-4 py-3 text-right space-x-2">
                                     <button onClick={() => startEdit(j)} className="text-xs text-emerald-600 font-medium hover:underline">Edit</button>
-                                    <button onClick={() => destroy(j.id)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
+                                    <button onClick={() => setDeleteTarget(j)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
                                 </td>
                             </tr>
                         ))}

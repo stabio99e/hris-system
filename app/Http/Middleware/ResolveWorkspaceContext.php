@@ -30,8 +30,21 @@ class ResolveWorkspaceContext
             return response()->json(['message' => 'No active company workspace found.'], 403);
         }
 
+        $resolvedBranchId = $branchId ? (int) $branchId : $membership->default_branch_id;
+        if ($resolvedBranchId) {
+            $validBranch = \App\Models\Branch::withoutGlobalScopes()
+                ->where('id', $resolvedBranchId)
+                ->where('company_id', $membership->company_id)
+                ->whereNull('deleted_at')
+                ->exists();
+
+            if (! $validBranch) {
+                $resolvedBranchId = null;
+            }
+        }
+
         app()->instance('currentCompanyId', $membership->company_id);
-        app()->instance('currentBranchId', $branchId ? (int) $branchId : $membership->default_branch_id);
+        app()->instance('currentBranchId', $resolvedBranchId);
 
         $employee = Employee::where('company_id', $membership->company_id)
             ->where('user_id', $user->id)

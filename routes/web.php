@@ -108,6 +108,9 @@ Route::middleware(EnsurePlatformAdmin::class)->group(function () {
 });
 
 Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->group(function () {
+    // Shared Workspace & Branch Switcher (accessible by HR, Manager, and Finance portals)
+    Route::post('switch-workspace', [HrPortalController::class, 'switchWorkspace']);
+
     // Manager Portal
     Route::prefix('manager')->middleware(EnsurePortalRole::class . ':manager')->group(function () {
         Route::get('dashboard', [ManagerPortalController::class, 'dashboard']);
@@ -130,13 +133,13 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
 
         Route::get('recruitment', [HrPortalController::class, 'recruitment']);
         Route::post('recruitment', [HrPortalController::class, 'storeRecruitment']);
-        Route::put('recruitment/{id}', [HrPortalController::class, 'updateRecruitment']);
-        Route::delete('recruitment/{id}', [HrPortalController::class, 'destroyRecruitment']);
+        Route::put('recruitment/{id}', [HrPortalController::class, 'updateRecruitment'])->whereNumber('id');
+        Route::delete('recruitment/{id}', [HrPortalController::class, 'destroyRecruitment'])->whereNumber('id');
 
         Route::get('organization', [HrPortalController::class, 'organization']);
         Route::post('organization', [HrPortalController::class, 'storeOrganization']);
-        Route::put('organization/{id}', [HrPortalController::class, 'updateOrganization']);
-        Route::delete('organization/{id}', [HrPortalController::class, 'destroyOrganization']);
+        Route::put('organization/{id}', [HrPortalController::class, 'updateOrganization'])->whereNumber('id');
+        Route::delete('organization/{id}', [HrPortalController::class, 'destroyOrganization'])->whereNumber('id');
         Route::get('organization/template', [HrPortalController::class, 'downloadOrganizationTemplate']);
         Route::post('organization/import', [HrPortalController::class, 'importOrganization']);
 
@@ -145,16 +148,16 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
 
         Route::get('shifts', [HrPortalController::class, 'shifts']);
         Route::post('shifts', [HrPortalController::class, 'storeShift']);
-        Route::put('shifts/{id}', [HrPortalController::class, 'updateShift']);
-        Route::delete('shifts/{id}', [HrPortalController::class, 'destroyShift']);
+        Route::put('shifts/{id}', [HrPortalController::class, 'updateShift'])->whereNumber('id');
+        Route::delete('shifts/{id}', [HrPortalController::class, 'destroyShift'])->whereNumber('id');
         Route::get('shifts/template', [HrPortalController::class, 'downloadShiftTemplate']);
         Route::post('shifts/import', [HrPortalController::class, 'importShifts']);
         Route::post('shifts/auto-schedule', [HrPortalController::class, 'autoScheduleShifts']);
 
         Route::get('leave-policies', [HrPortalController::class, 'leavePolicies']);
         Route::post('leave-policies', [HrPortalController::class, 'storeLeavePolicy']);
-        Route::put('leave-policies/{id}', [HrPortalController::class, 'updateLeavePolicy']);
-        Route::delete('leave-policies/{id}', [HrPortalController::class, 'destroyLeavePolicy']);
+        Route::put('leave-policies/{id}', [HrPortalController::class, 'updateLeavePolicy'])->whereNumber('id');
+        Route::delete('leave-policies/{id}', [HrPortalController::class, 'destroyLeavePolicy'])->whereNumber('id');
         Route::get('leave-policies/template', [HrPortalController::class, 'downloadLeavePolicyTemplate']);
         Route::post('leave-policies/import', [HrPortalController::class, 'importLeavePolicies']);
         Route::post('leave-policies/generate-balances', [HrPortalController::class, 'generateLeaveBalances']);
@@ -177,6 +180,7 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
         Route::post('roles/{id}/permissions', [HrPortalController::class, 'updateRolePermissions'])->whereNumber('id');
         Route::delete('roles/{id}', [HrPortalController::class, 'destroyRole'])->whereNumber('id');
         Route::post('company-users/{id}/toggle-status', [HrPortalController::class, 'toggleCompanyUserStatus'])->whereNumber('id');
+        Route::post('company-users/{id}/role', [HrPortalController::class, 'changeCompanyUserRole'])->whereNumber('id');
         Route::get('settings', [HrPortalController::class, 'settings']);
         Route::get('trash', [HrPortalController::class, 'trash']);
         Route::post('trash/{type}/{id}/restore', [HrPortalController::class, 'restoreTrash'])->whereNumber('id');
@@ -192,7 +196,34 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
     // Finance Portal
     Route::prefix('finance')->middleware(EnsurePortalRole::class . ':finance')->group(function () {
         Route::get('dashboard', [FinancePortalController::class, 'dashboard']);
+
+        Route::get('reimbursements', [FinancePortalController::class, 'reimbursements']);
+        Route::post('reimbursements', [FinancePortalController::class, 'storeReimbursement']);
+        Route::post('reimbursements/{id}/verify', [FinancePortalController::class, 'verifyReimbursement'])->whereNumber('id');
+        Route::post('reimbursements/{id}/pay', [FinancePortalController::class, 'payReimbursement'])->whereNumber('id');
+        Route::post('reimbursements/categories', [FinancePortalController::class, 'storeReimbursementCategory']);
+        Route::delete('reimbursements/categories/{id}', [FinancePortalController::class, 'destroyReimbursementCategory'])->whereNumber('id');
+
+        Route::get('expenses', [FinancePortalController::class, 'expenses']);
+        Route::get('expenses/template', [FinancePortalController::class, 'downloadExpenseTemplate']);
+        Route::post('expenses/import', [FinancePortalController::class, 'importExpenses']);
+        Route::post('expenses', [FinancePortalController::class, 'storeExpense']);
+        Route::post('expenses/{id}/update', [FinancePortalController::class, 'updateExpense'])->whereNumber('id');
+        Route::post('expenses/{id}/reconcile', [FinancePortalController::class, 'toggleReconcileExpense'])->whereNumber('id');
+        Route::delete('expenses/{id}', [FinancePortalController::class, 'destroyExpense'])->whereNumber('id');
+        Route::post('expenses/{id}/restore', [FinancePortalController::class, 'restoreExpense'])->whereNumber('id');
+        Route::delete('expenses/{id}/force', [FinancePortalController::class, 'forceDeleteExpense'])->whereNumber('id');
+
         Route::get('payroll-verification', [FinancePortalController::class, 'payrollVerification']);
-        Route::post('payroll-verification/{payrollRun}/verify', [FinancePortalController::class, 'verifyPayroll']);
+        Route::post('payroll-verification/{id}/verify', [FinancePortalController::class, 'verifyPayroll'])->whereNumber('id');
+        Route::post('payroll-verification/{id}/reject', [FinancePortalController::class, 'rejectPayroll'])->whereNumber('id');
+
+        Route::get('payments', [FinancePortalController::class, 'payments']);
+        Route::post('payments', [FinancePortalController::class, 'storePaymentBatch']);
+        Route::post('payments/{id}/status', [FinancePortalController::class, 'updatePaymentStatus'])->whereNumber('id');
+        Route::get('payments/{id}/export-csv', [FinancePortalController::class, 'exportPaymentBatchCsv'])->whereNumber('id');
+
+        Route::get('reports', [FinancePortalController::class, 'reports']);
+        Route::get('reports/export', [FinancePortalController::class, 'exportFinancialReportCsv']);
     });
 });

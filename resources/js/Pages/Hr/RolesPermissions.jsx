@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
+import ConfirmModal from '../../Components/ConfirmModal';
 
 export default function RolesPermissions({ roles = [], permissions = [], companyUsers = [] }) {
     const { flash = {}, errors = {} } = usePage().props;
     const [showRoleModal, setShowRoleModal] = useState(false);
     const [permRole, setPermRole] = useState(null);
     const [selectedPerms, setSelectedPerms] = useState([]);
+    const [deleteRole, setDeleteRole] = useState(null);
+    const [deleting, setDeleting] = useState(false);
 
     const roleForm = useForm({ name: '' });
 
@@ -38,10 +41,14 @@ export default function RolesPermissions({ roles = [], permissions = [], company
         });
     };
 
-    const destroyRole = (id) => {
-        if (confirm('Hapus role ini?')) {
-            router.delete(`/portal/hr/roles/${id}`, { preserveScroll: true });
-        }
+    const confirmDestroyRole = (password) => {
+        setDeleting(true);
+        router.delete(`/portal/hr/roles/${deleteRole.id}`, {
+            data: { password },
+            preserveScroll: true,
+            onFinish: () => setDeleting(false),
+            onSuccess: () => setDeleteRole(null),
+        });
     };
 
     const toggleUserStatus = (id) => {
@@ -60,6 +67,22 @@ export default function RolesPermissions({ roles = [], permissions = [], company
                     {Object.values(errors)[0]}
                 </div>
             )}
+
+            <ConfirmModal
+                open={!!deleteRole}
+                title="Hapus Role"
+                description={
+                    <>
+                        Role <strong>{deleteRole?.name}</strong> akan dihapus permanen. Masukkan kata sandi akun Anda untuk melanjutkan:
+                    </>
+                }
+                confirmLabel="Hapus Role"
+                requirePassword
+                processing={deleting}
+                error={errors.delete_password || errors.password || errors.role}
+                onClose={() => setDeleteRole(null)}
+                onConfirm={confirmDestroyRole}
+            />
 
             {/* Modal Tambah Role */}
             {showRoleModal && (
@@ -147,8 +170,8 @@ export default function RolesPermissions({ roles = [], permissions = [], company
                                     <button onClick={() => openPermModal(r)} className="px-2.5 py-1 rounded-md border border-indigo-200 text-indigo-700 bg-indigo-50/50 text-xs font-medium hover:bg-indigo-50">
                                         Permissions
                                     </button>
-                                    {r.name !== 'hr_admin' && (
-                                        <button onClick={() => destroyRole(r.id)} className="px-2.5 py-1 rounded-md border border-rose-200 text-rose-700 bg-rose-50/50 text-xs font-medium hover:bg-rose-50">
+                                    {!['hr_admin', 'manager', 'finance', 'employee'].includes(r.name) && (
+                                        <button onClick={() => setDeleteRole(r)} className="px-2.5 py-1 rounded-md border border-rose-200 text-rose-700 bg-rose-50/50 text-xs font-medium hover:bg-rose-50">
                                             Hapus
                                         </button>
                                     )}
@@ -180,7 +203,26 @@ export default function RolesPermissions({ roles = [], permissions = [], company
                                     <div className="font-semibold text-slate-900">{u.name}</div>
                                     <div className="text-slate-400">{u.email}</div>
                                 </td>
-                                <td className="px-4 py-3 font-mono">{u.role_name || (u.is_owner ? 'hr_admin' : '-')}</td>
+                                <td className="px-4 py-3 font-mono">
+                                    {u.is_owner ? (
+                                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">hr_admin (Owner)</span>
+                                    ) : (
+                                        <select
+                                            value={roles.find((r) => r.name === u.role_name)?.id || ''}
+                                            onChange={(e) => {
+                                                if (e.target.value) {
+                                                    router.post(`/portal/hr/company-users/${u.id}/role`, { role_id: Number(e.target.value) }, { preserveScroll: true });
+                                                }
+                                            }}
+                                            className="border border-slate-200 rounded-md px-2 py-1 text-xs bg-white font-mono focus:outline-none focus:border-slate-900"
+                                        >
+                                            <option value="" disabled>-- pilih role --</option>
+                                            {roles.map((r) => (
+                                                <option key={r.id} value={r.id}>{r.name}</option>
+                                            ))}
+                                        </select>
+                                    )}
+                                </td>
                                 <td className="px-4 py-3">
                                     <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border capitalize ${u.status === 'active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'}`}>
                                         {u.status}

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Portal;
 
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Employee;
@@ -214,21 +215,30 @@ class HrPortalController extends Controller
         return back()->with('success', 'Data karyawan berhasil diperbarui.');
     }
 
-    public function destroyEmployee(int $id): RedirectResponse
+    public function destroyEmployee(Request $request, int $id): RedirectResponse
     {
+        $request->validate(['password' => 'required|string'], [
+            'password.required' => 'Masukkan kata sandi Anda untuk menghapus data karyawan.',
+        ]);
+
+        if (! Hash::check($request->password, $request->user()->password)) {
+            return back()->withErrors(['delete_password' => 'Kata sandi salah. Karyawan tidak dihapus.']);
+        }
+
         $this->employeeService->delete(Employee::findOrFail($id));
 
-        return back()->with('success', 'Karyawan berhasil dihapus.');
+        return back()->with('success', 'Karyawan dipindahkan ke Sampah.');
     }
 
     public function transferBranch(Request $request, int $id): RedirectResponse
     {
+        $companyId = app('currentCompanyId');
         $employee = Employee::findOrFail($id);
         $data = $request->validate([
-            'branch_id' => 'required|integer|exists:branches,id',
+            'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
         ]);
 
-        $branch = Branch::where('company_id', app('currentCompanyId'))->findOrFail($data['branch_id']);
+        $branch = Branch::where('company_id', $companyId)->findOrFail($data['branch_id']);
         $employee->update(['branch_id' => $branch->id]);
 
         if ($employee->user_id) {
@@ -251,7 +261,7 @@ class HrPortalController extends Controller
                 'max:255',
                 Rule::unique('users', 'email')->ignore($employee->user_id),
             ],
-            'password' => 'required|string|min:6',
+            'password' => $employee->user_id ? 'nullable|string|min:6' : 'required|string|min:6',
             'role' => [
                 'required',
                 'string',
@@ -259,11 +269,13 @@ class HrPortalController extends Controller
             ],
         ], [
             'email.unique' => 'Email ini sudah digunakan oleh akun lain.',
+            'password.required' => 'Password wajib diisi saat membuat akun baru.',
+            'password.min' => 'Password minimal 6 karakter.',
         ]);
 
         $this->employeeService->provisionAccount($employee, $data);
 
-        return back()->with('success', "Akun login untuk {$employee->full_name} berhasil dibuat/diperbarui.");
+        return back()->with('success', "Akun login untuk {$employee->full_name} berhasil disimpan (role: {$data['role']}).");
     }
 
     public function downloadEmployeeTemplate()
@@ -381,7 +393,7 @@ class HrPortalController extends Controller
             ->where('company_id', app('currentCompanyId'))
             ->update(['deleted_at' => now()]);
 
-        return back();
+        return back()->with('success', 'Departemen dipindahkan ke Sampah.');
     }
 
     public function downloadOrganizationTemplate()
@@ -579,12 +591,20 @@ class HrPortalController extends Controller
     {
         $data = $request->validate([
             'mode' => 'required|in:specific,auto_rotate',
-            'shift_id' => 'required_if:mode,specific|nullable|integer|exists:shifts,id',
+            'shift_id' => ['required_if:mode,specific', 'nullable', 'integer', Rule::exists('shifts', 'id')->where('company_id', app('currentCompanyId'))->whereNull('deleted_at')],
             'employee_id' => 'nullable|integer',
             'department_id' => 'nullable|integer',
             'branch_id' => 'nullable|integer',
             'start_date' => 'required|date',
-            'end_date' => 'required|date|after_or_equal:start_date',
+            'end_date' => ['bail', 'required', 'date', 'after_or_equal:start_date', function ($attribute, $value, $fail) use ($request) {
+                try {
+                    if (\Carbon\Carbon::parse($request->input('start_date'))->diffInDays(\Carbon\Carbon::parse($value)) > 62) {
+                        $fail('Rentang jadwal maksimal 62 hari per proses.');
+                    }
+                } catch (\Throwable $e) {
+                    $fail('Tanggal tidak valid.');
+                }
+            }],
             'work_days' => 'required|array|min:1',
         ]);
 
@@ -596,7 +616,7 @@ class HrPortalController extends Controller
             ->when(! empty($data['branch_id']), fn ($q) => $q->where('branch_id', $data['branch_id']))
             ->pluck('id');
 
-        $shiftIds = DB::table('shifts')->where('company_id', $companyId)->pluck('id')->all();
+        $shiftIds = DB::table('shifts')->where('company_id', $companyId)->whereNull('deleted_at')->pluck('id')->all();
         if ($data['mode'] === 'auto_rotate' && empty($shiftIds)) {
             return back()->withErrors(['shift_id' => 'Buat minimal 1 shift terlebih dahulu.']);
         }
@@ -836,6 +856,11 @@ class HrPortalController extends Controller
     public function submitPayrollToFinance(int $id): RedirectResponse
     {
         $run = PayrollRun::findOrFail($id);
+
+        if ($run->status !== 'draft') {
+            return back()->withErrors(['payroll' => 'Hanya payroll berstatus draft yang dapat dikirim ke Finance.']);
+        }
+
         $run->update(['status' => 'pending_finance']);
 
         return back()->with('success', 'Payroll berhasil dikirim ke Finance Portal untuk verifikasi.');
@@ -850,9 +875,23 @@ class HrPortalController extends Controller
             'cutoff_end' => 'required|date|after_or_equal:cutoff_start',
         ]);
 
+        $branchScope = app()->bound('currentBranchId') ? app('currentBranchId') : null;
+
+        $duplicate = PayrollRun::where('period_month', $data['period_month'])
+            ->where('period_year', $data['period_year'])
+            ->where('status', '!=', 'cancelled')
+            ->when($branchScope, fn ($q) => $q->where('branch_id', $branchScope), fn ($q) => $q->whereNull('branch_id'))
+            ->exists();
+
+        if ($duplicate) {
+            return back()->withErrors([
+                'period_month' => "Payroll periode {$data['period_month']}/{$data['period_year']} untuk cakupan ini sudah pernah diproses.",
+            ]);
+        }
+
         $this->payrollService->runPayroll(
             app('currentCompanyId'),
-            app()->bound('currentBranchId') ? app('currentBranchId') : null,
+            $branchScope,
             $data,
             $request->user()->id
         );
@@ -946,13 +985,24 @@ class HrPortalController extends Controller
     public function storeEmployeeKpi(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'kpi_cycle_id' => 'required|integer|exists:kpi_cycles,id',
-            'employee_id' => 'required|integer|exists:employees,id',
+            'kpi_cycle_id' => ['required', 'integer', Rule::exists('kpi_cycles', 'id')->where('company_id', app('currentCompanyId'))->whereNull('deleted_at')],
+            'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')->where('company_id', app('currentCompanyId'))->whereNull('deleted_at')],
             'title' => 'required|string|max:255',
             'weight_percentage' => 'required|numeric|min:1|max:100',
             'target_value' => 'required|numeric|min:0',
             'actual_value' => 'nullable|numeric|min:0',
         ]);
+
+        $usedWeight = (float) DB::table('employee_kpis')
+            ->where('company_id', app('currentCompanyId'))
+            ->where('kpi_cycle_id', $data['kpi_cycle_id'])
+            ->where('employee_id', $data['employee_id'])
+            ->sum('weight_percentage');
+
+        if ($usedWeight + (float) $data['weight_percentage'] > 100) {
+            $remaining = max(0, 100 - $usedWeight);
+            return back()->withErrors(['weight_percentage' => "Total bobot KPI karyawan pada periode ini melebihi 100%. Sisa bobot tersedia: {$remaining}%."]);
+        }
 
         $actual = (float) ($data['actual_value'] ?? 0);
         $target = (float) $data['target_value'];
@@ -1085,6 +1135,13 @@ class HrPortalController extends Controller
             );
         }
 
+        foreach (['hr_admin', 'manager', 'finance', 'employee'] as $sysRole) {
+            DB::table('roles')->updateOrInsert(
+                ['company_id' => $companyId, 'name' => $sysRole, 'guard_name' => 'web'],
+                ['updated_at' => now(), 'created_at' => now()]
+            );
+        }
+
         $roles = DB::table('roles')
             ->where('company_id', $companyId)
             ->get()
@@ -1152,6 +1209,7 @@ class HrPortalController extends Controller
     {
         $data = $request->validate([
             'permission_ids' => 'array',
+            'permission_ids.*' => 'integer|exists:permissions,id',
         ]);
 
         $role = DB::table('roles')->where('id', $id)->where('company_id', app('currentCompanyId'))->firstOrFail();
@@ -1169,11 +1227,24 @@ class HrPortalController extends Controller
         return back()->with('success', "Permissions untuk role '{$role->name}' berhasil diperbarui.");
     }
 
-    public function destroyRole(int $id): RedirectResponse
+    public function destroyRole(Request $request, int $id): RedirectResponse
     {
+        $request->validate(['password' => 'required|string'], [
+            'password.required' => 'Masukkan kata sandi Anda untuk menghapus role.',
+        ]);
+
+        if (! Hash::check($request->password, $request->user()->password)) {
+            return back()->withErrors(['delete_password' => 'Kata sandi salah. Role tidak dihapus.']);
+        }
+
         $role = DB::table('roles')->where('id', $id)->where('company_id', app('currentCompanyId'))->firstOrFail();
-        if ($role->name === 'hr_admin') {
-            return back()->withErrors(['role' => 'Role hr_admin tidak dapat dihapus.']);
+        if (in_array($role->name, ['hr_admin', 'manager', 'finance', 'employee'], true)) {
+            return back()->withErrors(['role' => "Role sistem '{$role->name}' tidak dapat dihapus."]);
+        }
+
+        $inUse = DB::table('model_has_roles')->where('role_id', $id)->count();
+        if ($inUse > 0) {
+            return back()->withErrors(['role' => "Role '{$role->name}' masih dipakai {$inUse} akun. Pindahkan akun tersebut ke role lain terlebih dahulu."]);
         }
 
         DB::table('roles')->where('id', $id)->delete();
@@ -1181,11 +1252,14 @@ class HrPortalController extends Controller
         return back()->with('success', "Role '{$role->name}' berhasil dihapus.");
     }
 
-    public function toggleCompanyUserStatus(int $id): RedirectResponse
+    public function toggleCompanyUserStatus(Request $request, int $id): RedirectResponse
     {
         $cu = DB::table('company_users')->where('id', $id)->where('company_id', app('currentCompanyId'))->firstOrFail();
         if ($cu->is_owner) {
             return back()->withErrors(['status' => 'Akun Owner perusahaan tidak dapat dinonaktifkan.']);
+        }
+        if ((int) $cu->user_id === (int) $request->user()->id) {
+            return back()->withErrors(['status' => 'Anda tidak dapat menonaktifkan akun Anda sendiri.']);
         }
 
         $nextStatus = $cu->status === 'active' ? 'suspended' : 'active';
@@ -1194,7 +1268,41 @@ class HrPortalController extends Controller
         return back()->with('success', "Status akun berhasil diubah menjadi {$nextStatus}.");
     }
 
-    public function settings(): Response
+    public function changeCompanyUserRole(Request $request, int $id): RedirectResponse
+    {
+        $companyId = app('currentCompanyId');
+        $cu = DB::table('company_users')->where('id', $id)->where('company_id', $companyId)->firstOrFail();
+
+        if ($cu->is_owner) {
+            return back()->withErrors(['role' => 'Role Owner perusahaan selalu hr_admin dan tidak dapat diubah.']);
+        }
+        if ((int) $cu->user_id === (int) $request->user()->id) {
+            return back()->withErrors(['role' => 'Anda tidak dapat mengubah role akun Anda sendiri.']);
+        }
+
+        $data = $request->validate([
+            'role_id' => ['required', 'integer', Rule::exists('roles', 'id')->where('company_id', $companyId)],
+        ]);
+
+        DB::transaction(function () use ($companyId, $cu, $data) {
+            DB::table('model_has_roles')
+                ->where('company_id', $companyId)
+                ->where('model_type', \App\Models\User::class)
+                ->where('model_id', $cu->user_id)
+                ->delete();
+
+            DB::table('model_has_roles')->insert([
+                'role_id' => (int) $data['role_id'],
+                'company_id' => $companyId,
+                'model_type' => \App\Models\User::class,
+                'model_id' => $cu->user_id,
+            ]);
+        });
+
+        return back()->with('success', 'Role akun berhasil diperbarui.');
+    }
+
+    public function settings(Request $request): Response
     {
         $company = Company::findOrFail(app('currentCompanyId'));
         $activeEmployees = Employee::where('employment_status', '!=', 'resigned')->count();
@@ -1211,11 +1319,15 @@ class HrPortalController extends Controller
             'limits' => $this->pricingService->getLimits($company->subscription_plan ?? 'starter', $billingType),
             'activeEmployees' => $activeEmployees,
             'nextRenewalAmount' => $nextRenewalAmount,
+            'canRenew' => EnsurePlatformAdmin::allows($request->user()),
         ]);
     }
 
     public function renewSubscription(Request $request): RedirectResponse
     {
+        // Perpanjangan harus melalui pembayaran. Self-renew tanpa bayar hanya diizinkan untuk operator platform.
+        abort_unless(EnsurePlatformAdmin::allows($request->user()), 403, 'Perpanjangan langganan memerlukan konfirmasi pembayaran oleh operator platform.');
+
         $data = $request->validate(['months' => 'nullable|integer|min:1|max:12']);
         $months = (int) ($data['months'] ?? 1);
 
@@ -1250,6 +1362,7 @@ class HrPortalController extends Controller
     public function restoreTrash(string $type, int $id): RedirectResponse
     {
         $table = $this->resolveTrashTable($type);
+
         DB::table($table)
             ->where('id', $id)
             ->where('company_id', app('currentCompanyId'))
@@ -1267,6 +1380,22 @@ class HrPortalController extends Controller
         }
 
         $table = $this->resolveTrashTable($type);
+
+        // Jangan hapus permanen data yang sudah menjadi riwayat transaksi (payroll, cuti, KPI, pelamar).
+        $historyGuards = [
+            'employees' => ['payslips', 'employee_id', 'karyawan ini sudah memiliki riwayat slip gaji (wajib diarsipkan)'],
+            'leave_types' => ['leave_requests', 'leave_type_id', 'jenis cuti ini sudah dipakai pada pengajuan cuti'],
+            'kpi_cycles' => ['employee_kpis', 'kpi_cycle_id', 'periode ini sudah memiliki target KPI karyawan'],
+            'job_postings' => ['job_applications', 'job_posting_id', 'lowongan ini sudah memiliki data pelamar'],
+        ];
+
+        if (isset($historyGuards[$table])) {
+            [$relTable, $fk, $reason] = $historyGuards[$table];
+            if (DB::table($relTable)->where($fk, $id)->exists()) {
+                return back()->withErrors(['force' => "Tidak dapat dihapus permanen: {$reason}."]);
+            }
+        }
+
         DB::table($table)
             ->where('id', $id)
             ->where('company_id', app('currentCompanyId'))

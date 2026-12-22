@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
+import ConfirmModal from '../../Components/ConfirmModal';
 
 const TABS = [
     { id: 'job', label: 'Pekerjaan', fields: ['employee_code', 'full_name', 'department_id', 'branch_id', 'employment_status', 'join_date', 'email', 'phone'] },
@@ -53,13 +54,15 @@ function Field({ label, error, children, className = '' }) {
 }
 
 export default function EmployeeDatabase({ employees = { data: [], links: [], total: 0 }, filters = {}, branches = [], departments = [], roles = [], ptkpOptions = [] }) {
-    const { flash = {} } = usePage().props;
+    const { flash = {}, errors: pageErrors = {} } = usePage().props;
     const rows = employees.data || [];
     const [showModal, setShowModal] = useState(false);
     const [showImport, setShowImport] = useState(false);
     const [detailEmp, setDetailEmp] = useState(null);
     const [transferEmp, setTransferEmp] = useState(null);
     const [accountEmp, setAccountEmp] = useState(null);
+    const [deleteEmp, setDeleteEmp] = useState(null);
+    const [deleting, setDeleting] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [activeTab, setActiveTab] = useState('job');
     const [search, setSearch] = useState(filters.search || '');
@@ -154,9 +157,17 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
     };
 
     const destroy = (emp) => {
-        if (confirm(`Hapus karyawan ${emp.full_name}?`)) {
-            router.delete(`/portal/hr/employees/${emp.id}`, { preserveScroll: true });
-        }
+        setDeleteEmp(emp);
+    };
+
+    const confirmDestroy = (password) => {
+        setDeleting(true);
+        router.delete(`/portal/hr/employees/${deleteEmp.id}`, {
+            data: { password },
+            preserveScroll: true,
+            onFinish: () => setDeleting(false),
+            onSuccess: () => setDeleteEmp(null),
+        });
     };
 
     const openTransferModal = (emp) => {
@@ -174,7 +185,11 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
 
     const openAccountModal = (emp) => {
         setAccountEmp(emp);
-        accountForm.setData({ email: emp.email || '', password: '', role: 'employee' });
+        accountForm.setData({
+            email: emp.account_email || emp.email || '',
+            password: '',
+            role: emp.account_role || 'employee',
+        });
         accountForm.clearErrors();
     };
 
@@ -221,6 +236,22 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                     {flash.import_errors.map((err, i) => <div key={i}>{err}</div>)}
                 </div>
             )}
+
+            <ConfirmModal
+                open={!!deleteEmp}
+                title="Hapus Karyawan"
+                description={
+                    <>
+                        Data karyawan <strong>{deleteEmp?.full_name}</strong> ({deleteEmp?.employee_code}) akan dipindahkan ke <strong>Sampah (Trash)</strong>. Masukkan kata sandi akun Anda untuk melanjutkan:
+                    </>
+                }
+                confirmLabel="Hapus Karyawan"
+                requirePassword
+                processing={deleting}
+                error={pageErrors.delete_password || pageErrors.password}
+                onClose={() => setDeleteEmp(null)}
+                onConfirm={confirmDestroy}
+            />
 
             {/* Modal Tambah / Edit */}
             {showModal && (
@@ -557,14 +588,14 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                     className={inputCls}
                                 />
                             </Field>
-                            <Field label="Password *">
+                            <Field label={accountEmp.user_id ? 'Password Baru (Opsional)' : 'Password *'}>
                                 <input
                                     type="password"
-                                    required
+                                    required={!accountEmp.user_id}
                                     minLength={6}
                                     value={accountForm.data.password}
                                     onChange={(e) => accountForm.setData('password', e.target.value)}
-                                    placeholder="Minimal 6 karakter"
+                                    placeholder={accountEmp.user_id ? 'Kosongkan jika hanya ubah role / email' : 'Minimal 6 karakter'}
                                     className={inputCls}
                                 />
                             </Field>
@@ -684,7 +715,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                                 Cabang
                                             </button>
                                             <button onClick={() => openAccountModal(emp)} className="px-2.5 py-1 rounded-md border border-indigo-200 text-indigo-700 bg-indigo-50/50 hover:bg-indigo-50 font-medium">
-                                                {emp.user_id ? 'Akun' : '+ Akun'}
+                                                {emp.user_id ? `Akun (${emp.account_role || 'employee'})` : '+ Akun'}
                                             </button>
                                             <button onClick={() => startEdit(emp)} className="px-2.5 py-1 rounded-md border border-emerald-200 text-emerald-700 bg-emerald-50/50 hover:bg-emerald-50 font-medium">
                                                 Edit

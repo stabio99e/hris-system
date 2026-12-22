@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
+import ConfirmModal from '../../Components/ConfirmModal';
 
 export default function LeavePolicies({ leaveTypes = [], leaveBalances = { data: [], links: [] } }) {
     const { flash = {} } = usePage().props;
@@ -8,6 +9,7 @@ export default function LeavePolicies({ leaveTypes = [], leaveBalances = { data:
     const [showModal, setShowModal] = useState(false);
     const [showImportModal, setShowImportModal] = useState(false);
     const [editingId, setEditingId] = useState(null);
+    const [deleteTarget, setDeleteTarget] = useState(null);
 
     const { data, setData, post, put, processing, reset } = useForm({
         code: '',
@@ -49,8 +51,11 @@ export default function LeavePolicies({ leaveTypes = [], leaveBalances = { data:
         setShowModal(true);
     };
 
-    const destroy = (id) => {
-        if (confirm('Hapus jenis cuti ini?')) router.delete(`/portal/hr/leave-policies/${id}`, { preserveScroll: true });
+    const confirmDestroy = () => {
+        router.delete(`/portal/hr/leave-policies/${deleteTarget.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setDeleteTarget(null),
+        });
     };
 
     return (
@@ -60,6 +65,15 @@ export default function LeavePolicies({ leaveTypes = [], leaveBalances = { data:
                     {flash.success}
                 </div>
             )}
+
+            <ConfirmModal
+                open={!!deleteTarget}
+                title="Hapus Jenis Cuti"
+                description={<>Jenis cuti <strong>{deleteTarget?.name}</strong> ({deleteTarget?.code}) akan dipindahkan ke Sampah (Trash).</>}
+                confirmLabel="Pindahkan ke Sampah"
+                onClose={() => setDeleteTarget(null)}
+                onConfirm={confirmDestroy}
+            />
 
             {/* Modal CRUD */}
             {showModal && (
@@ -161,7 +175,7 @@ export default function LeavePolicies({ leaveTypes = [], leaveBalances = { data:
                                 </td>
                                 <td className="px-4 py-3 text-right space-x-2">
                                     <button onClick={() => startEdit(lt)} className="text-xs text-emerald-600 font-medium hover:underline">Edit</button>
-                                    <button onClick={() => destroy(lt.id)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
+                                    <button onClick={() => setDeleteTarget(lt)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
                                 </td>
                             </tr>
                         ))}
