@@ -38,6 +38,8 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
             ],
             'workspaces' => $workspaces,
+            'currentCompanyId' => app()->bound('currentCompanyId') ? app('currentCompanyId') : (collect($workspaces)->first()['id'] ?? null),
+            'currentBranchId' => app()->bound('currentBranchId') ? app('currentBranchId') : null,
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'import_errors' => fn () => $request->session()->get('import_errors', []),

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useForm } from '@inertiajs/react';
 
-export default function Register({ selectedPlan = 'business' }) {
+export default function Register({ selectedPlan = 'business', selectedBilling = 'per_employee' }) {
     const { data, setData, post, processing, errors } = useForm({
         company_name: '',
         name: '',
@@ -10,6 +10,8 @@ export default function Register({ selectedPlan = 'business' }) {
         password: '',
         password_confirmation: '',
         subscription_plan: selectedPlan,
+        billing_type: selectedBilling,
+        employee_count: 10,
     });
 
     const submit = (e) => {
@@ -122,18 +124,44 @@ export default function Register({ selectedPlan = 'business' }) {
                             </div>
                         </div>
 
-                        <div>
-                            <label className="block text-sm font-medium text-slate-700">Pilih Paket</label>
-                            <select
-                                value={data.subscription_plan}
-                                onChange={(e) => setData('subscription_plan', e.target.value)}
-                                className="mt-1 block w-full rounded-lg border-0 py-2 px-3 text-sm ring-1 ring-inset ring-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                            >
-                                <option value="starter">Starter (1 Perusahaan, 1 Cabang)</option>
-                                <option value="business">Business (Multi-Cabang + Payroll &amp; Finance)</option>
-                                <option value="enterprise">Enterprise (Multi-Company + KPI &amp; Recruitment)</option>
-                            </select>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700">Pilih Paket</label>
+                                <select
+                                    value={data.subscription_plan}
+                                    onChange={(e) => setData('subscription_plan', e.target.value)}
+                                    className="mt-1 block w-full rounded-lg border-0 py-2 px-3 text-sm ring-1 ring-inset ring-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                >
+                                    <option value="starter">Starter</option>
+                                    <option value="business">Business</option>
+                                    <option value="enterprise">Enterprise</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700">Skema Tagihan</label>
+                                <select
+                                    value={data.billing_type}
+                                    onChange={(e) => setData('billing_type', e.target.value)}
+                                    className="mt-1 block w-full rounded-lg border-0 py-2 px-3 text-sm ring-1 ring-inset ring-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                >
+                                    <option value="per_employee">Per Karyawan / Bulan</option>
+                                    <option value="flat">Flat Bulanan (Kuota)</option>
+                                </select>
+                            </div>
                         </div>
+
+                        {data.billing_type === 'per_employee' && (
+                            <div>
+                                <label className="block text-sm font-medium text-slate-700">Estimasi Jumlah Karyawan</label>
+                                <input
+                                    type="number"
+                                    min="1"
+                                    value={data.employee_count}
+                                    onChange={(e) => setData('employee_count', e.target.value)}
+                                    className="mt-1 block w-full rounded-lg border-0 py-2 px-3 text-sm ring-1 ring-inset ring-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                                />
+                            </div>
+                        )}
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>

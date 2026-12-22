@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from '@inertiajs/react';
 
 const FEATURES = [
@@ -29,6 +29,7 @@ const FEATURES = [
 ];
 
 export default function Landing({ plans = [] }) {
+    const [billingMode, setBillingMode] = useState('per_employee');
     return (
         <div className="min-h-screen bg-white text-slate-900 font-sans">
             {/* Navbar */}
@@ -111,13 +112,35 @@ export default function Landing({ plans = [] }) {
             {/* Pricing */}
             <section id="pricing" className="py-20 px-4 sm:px-6 bg-slate-50 border-t border-slate-200/80">
                 <div className="max-w-6xl mx-auto">
-                    <div className="text-center max-w-2xl mx-auto mb-12">
+                    <div className="text-center max-w-2xl mx-auto mb-10">
                         <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
                             Harga Transparan Sesuai Skala Bisnis
                         </h2>
                         <p className="mt-3 text-sm sm:text-base text-slate-600">
-                            Bayar sesuai jumlah karyawan aktif. Bisa upgrade atau tambah cabang kapan saja.
+                            Pilih skema pembayaran per karyawan aktif atau paket flat bulanan. Bisa upgrade kapan saja.
                         </p>
+
+                        {/* Toggle Per Karyawan vs Flat Bulanan */}
+                        <div className="mt-6 inline-flex p-1 rounded-xl bg-white border border-slate-200 shadow-xs">
+                            <button
+                                type="button"
+                                onClick={() => setBillingMode('per_employee')}
+                                className={`px-4 py-2 rounded-lg text-xs font-semibold transition ${
+                                    billingMode === 'per_employee' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                Per Karyawan / Bulan
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setBillingMode('flat')}
+                                className={`px-4 py-2 rounded-lg text-xs font-semibold transition ${
+                                    billingMode === 'flat' ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                Flat Bulanan (Kuota)
+                            </button>
+                        </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
@@ -141,8 +164,12 @@ export default function Landing({ plans = [] }) {
                                     </div>
                                     <p className="mt-2 text-sm text-slate-500">{plan.desc}</p>
                                     <div className="mt-5 flex items-baseline gap-1">
-                                        <span className="text-3xl font-bold text-slate-900">{plan.price}</span>
-                                        <span className="text-xs text-slate-500">{plan.unit}</span>
+                                        <span className="text-3xl font-bold text-slate-900">
+                                            {billingMode === 'flat' ? plan.flat_price : plan.price}
+                                        </span>
+                                        <span className="text-xs text-slate-500">
+                                            {billingMode === 'flat' ? plan.flat_unit : plan.unit}
+                                        </span>
                                     </div>
                                     <ul className="mt-6 space-y-2.5 text-sm text-slate-600">
                                         {plan.included.map((feat) => (
@@ -160,7 +187,7 @@ export default function Landing({ plans = [] }) {
                                     </ul>
                                 </div>
                                 <Link
-                                    href={`/register?plan=${plan.id}`}
+                                    href={`/register?plan=${plan.id}&billing=${billingMode}`}
                                     className={`mt-8 block text-center py-2.5 px-4 rounded-lg text-sm font-semibold transition ${
                                         plan.highlighted
                                             ? 'bg-emerald-600 text-white hover:bg-emerald-700'

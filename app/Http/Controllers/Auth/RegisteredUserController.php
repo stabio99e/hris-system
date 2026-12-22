@@ -17,6 +17,7 @@ class RegisteredUserController extends Controller
     {
         return Inertia::render('Auth/Register', [
             'selectedPlan' => $request->query('plan', 'business'),
+            'selectedBilling' => $request->query('billing', 'per_employee'),
         ]);
     }
 
@@ -29,6 +30,8 @@ class RegisteredUserController extends Controller
             'phone' => 'nullable|string|max:30',
             'password' => 'required|string|min:8|confirmed',
             'subscription_plan' => 'nullable|in:starter,business,enterprise',
+            'billing_type' => 'nullable|in:per_employee,flat',
+            'employee_count' => 'nullable|integer|min:1',
         ]);
 
         $this->registrationService->createOrder($data);

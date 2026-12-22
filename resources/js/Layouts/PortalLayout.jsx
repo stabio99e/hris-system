@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 
 const ICON_PATHS = {
     dashboard: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z',
@@ -48,6 +48,7 @@ const PORTAL_MENUS = {
             items: [
                 { label: 'Ringkasan & Analitik', href: '/portal/hr/dashboard', icon: 'dashboard' },
                 { label: 'Employee Database', href: '/portal/hr/employees', icon: 'users' },
+                { label: 'Monitoring Absensi', href: '/portal/hr/attendances', icon: 'clock' },
                 { label: 'Recruitment', href: '/portal/hr/recruitment', icon: 'briefcase' },
                 { label: 'Organization Structure', href: '/portal/hr/organization', icon: 'network' },
                 { label: 'Attendance Configuration', href: '/portal/hr/attendance-config', icon: 'clock' },
@@ -88,11 +89,16 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
     const user = props.auth?.user;
     const workspaces = props.workspaces?.length ? props.workspaces : [{ id: 1, name: 'Workspace', branches: [] }];
 
-    const [selectedCompany, setSelectedCompany] = useState(workspaces[0]?.id || 1);
-    const [selectedBranch, setSelectedBranch] = useState('');
+    const [selectedCompany, setSelectedCompany] = useState(props.currentCompanyId || workspaces[0]?.id || 1);
+    const [selectedBranch, setSelectedBranch] = useState(props.currentBranchId || '');
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
 
     const currentCompany = workspaces.find((w) => w.id === Number(selectedCompany)) || workspaces[0];
     const groups = PORTAL_MENUS[portal] || PORTAL_MENUS.hr;
+    const allMenus = groups.flatMap((g) => g.items.map((item) => ({ ...item, group: g.group })));
+    const filteredMenus = allMenus.filter((m) => m.label.toLowerCase().includes(searchQuery.toLowerCase()));
     const initials = (user?.name || 'HR')
         .split(' ')
         .map((n) => n[0])
@@ -101,9 +107,13 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
         .toUpperCase();
 
     return (
-        <div className="min-h-screen flex bg-[#F8FAFC] text-slate-900 font-sans antialiased">
+        <div className="h-screen overflow-hidden flex bg-[#F8FAFC] text-slate-900 font-sans antialiased">
+            {sidebarOpen && (
+                <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 z-30 bg-slate-950/50 lg:hidden" />
+            )}
+
             {/* Dark Sidebar (#0B0F17) */}
-            <aside className="w-[268px] bg-[#0B0F17] text-slate-300 flex flex-col justify-between border-r border-white/[0.06] shrink-0">
+            <aside className={`fixed inset-y-0 left-0 z-40 w-[268px] h-screen bg-[#0B0F17] text-slate-300 flex flex-col justify-between border-r border-white/[0.06] shrink-0 transition-transform duration-200 lg:static lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
                 <div className="flex-1 overflow-y-auto min-h-0">
                     <div className="h-16 px-5 flex items-center justify-between border-b border-white/[0.06]">
                         <Link href="/" className="flex items-center gap-2.5">
@@ -118,14 +128,18 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
                     </div>
 
                     {/* Company Workspace Card */}
-                    <div className="p-4 border-b border-white/[0.06]">
+                    <div className="p-4 border-b border-white/[0.06] space-y-2">
                         <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/[0.06] flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 font-bold text-xs flex items-center justify-center shrink-0">
                                 {currentCompany?.name?.slice(0, 2).toUpperCase()}
                             </div>
                             <select
                                 value={selectedCompany}
-                                onChange={(e) => setSelectedCompany(Number(e.target.value))}
+                                onChange={(e) => {
+                                    const cid = Number(e.target.value);
+                                    setSelectedCompany(cid);
+                                    router.post('/portal/hr/switch-workspace', { company_id: cid });
+                                }}
                                 className="w-full bg-transparent text-xs font-semibold text-white focus:outline-none"
                             >
                                 {workspaces.map((w) => (
@@ -133,6 +147,12 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
                                 ))}
                             </select>
                         </div>
+                        <Link
+                            href="/portal/hr/settings"
+                            className="block w-full text-center py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-[11px] font-medium text-emerald-400 border border-emerald-500/20 transition"
+                        >
+                            + Buat Workspace / Cabang
+                        </Link>
                     </div>
 
                     {/* Role-based Grouped Navigation */}
@@ -190,22 +210,38 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
 
             {/* Main Content */}
             <div className="flex-1 flex flex-col min-w-0">
-                <header className="h-16 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between gap-4">
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h1 className="text-sm font-bold text-slate-900">{title}</h1>
-                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                {currentCompany?.name}
-                            </span>
+                <header className="h-16 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                        <button
+                            type="button"
+                            onClick={() => setSidebarOpen(true)}
+                            className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 hover:bg-slate-100"
+                            aria-label="Buka menu"
+                        >
+                            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+                            </svg>
+                        </button>
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                                <h1 className="text-sm font-bold text-slate-900 truncate">{title}</h1>
+                                <span className="hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-700 shrink-0">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                                    {currentCompany?.name}
+                                </span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate">{subtitle}</div>
                         </div>
-                        <div className="text-[11px] text-slate-400">{subtitle}</div>
                     </div>
 
                     <div className="flex items-center gap-2.5">
                         <select
                             value={selectedBranch}
-                            onChange={(e) => setSelectedBranch(e.target.value)}
+                            onChange={(e) => {
+                                const bid = e.target.value ? Number(e.target.value) : null;
+                                setSelectedBranch(bid || '');
+                                router.post('/portal/hr/switch-workspace', { company_id: selectedCompany, branch_id: bid });
+                            }}
                             className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 focus:outline-none"
                         >
                             <option value="">Semua Cabang ({currentCompany?.branches?.length || 0})</option>
@@ -213,19 +249,75 @@ export default function PortalLayout({ portal = 'hr', title = 'Ringkasan & Anali
                                 <option key={b.id} value={b.id}>{b.name}</option>
                             ))}
                         </select>
-                        <input
-                            type="text"
-                            placeholder="Cari karyawan atau NIP..."
-                            className="hidden md:block bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-48 focus:outline-none focus:border-emerald-500"
-                        />
-                        <button className="px-3.5 py-1.5 rounded-lg bg-[#0B0F17] text-white text-xs font-medium hover:bg-slate-800 transition">
-                            Ekspor Data
+                        <button
+                            type="button"
+                            onClick={() => { setSearchQuery(''); setSearchOpen(true); }}
+                            className="hidden md:flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-400 w-56 hover:border-slate-300 transition text-left"
+                        >
+                            <span>Cari menu atau karyawan...</span>
+                            <kbd className="px-1.5 py-0.5 text-[10px] bg-white border border-slate-200 rounded text-slate-400">⌘K</kbd>
                         </button>
                     </div>
                 </header>
 
                 <main className="flex-1 p-6 overflow-y-auto">{children}</main>
             </div>
+
+            {/* Modal Search / Command Palette */}
+            {searchOpen && (
+                <div onClick={() => setSearchOpen(false)} className="fixed inset-0 z-50 flex items-start justify-center pt-20 bg-slate-900/50 backdrop-blur-xs p-4">
+                    <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden">
+                        <div className="p-3 border-b border-slate-200 flex items-center gap-2.5">
+                            <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                            </svg>
+                            <input
+                                type="text"
+                                autoFocus
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="Ketik nama menu atau nama karyawan..."
+                                className="flex-1 text-sm text-slate-900 placeholder-slate-400 focus:outline-none"
+                            />
+                            <button type="button" onClick={() => setSearchOpen(false)} className="text-xs text-slate-400 hover:text-slate-600 px-1.5 py-0.5 rounded border border-slate-200">
+                                ESC
+                            </button>
+                        </div>
+                        <div className="max-h-80 overflow-y-auto p-2 space-y-1">
+                            {searchQuery.trim() && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSearchOpen(false);
+                                        router.get('/portal/hr/employees', { search: searchQuery });
+                                    }}
+                                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs bg-emerald-50/70 text-emerald-800 hover:bg-emerald-50 text-left"
+                                >
+                                    <span>Cari karyawan: <strong>"{searchQuery}"</strong> di Employee Database</span>
+                                    <span className="text-[11px] font-medium">Enter &rarr;</span>
+                                </button>
+                            )}
+                            {filteredMenus.length === 0 && (
+                                <div className="py-6 text-center text-xs text-slate-400">Menu tidak ditemukan.</div>
+                            )}
+                            {filteredMenus.map((item) => (
+                                <Link
+                                    key={item.href}
+                                    href={item.href}
+                                    onClick={() => setSearchOpen(false)}
+                                    className="flex items-center justify-between px-3 py-2 rounded-lg text-xs text-slate-700 hover:bg-slate-100 transition"
+                                >
+                                    <div className="flex items-center gap-2.5">
+                                        <MenuIcon name={item.icon} active={url.startsWith(item.href)} />
+                                        <span className="font-medium">{item.label}</span>
+                                    </div>
+                                    <span className="text-[11px] text-slate-400">{item.group}</span>
+                                </Link>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

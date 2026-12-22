@@ -1,9 +1,10 @@
 import React from 'react';
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
 
 export default function AttendanceConfig({ config = null }) {
-    const { data, setData, post, processing } = useForm({
+    const { flash = {} } = usePage().props;
+    const { data, setData, post, processing, errors } = useForm({
         require_selfie: config?.require_selfie ?? true,
         require_gps: config?.require_gps ?? true,
         allow_wfh: config?.allow_wfh ?? false,
@@ -18,6 +19,16 @@ export default function AttendanceConfig({ config = null }) {
 
     return (
         <PortalLayout portal="hr" title="Attendance Configuration" subtitle="Aturan absensi GPS & Selfie perusahaan">
+            {flash.success && (
+                <div className="max-w-xl mb-4 px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
+                    {flash.success}
+                </div>
+            )}
+            {Object.keys(errors).length > 0 && (
+                <div className="max-w-xl mb-4 px-4 py-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+                    {Object.values(errors)[0]}
+                </div>
+            )}
             <form onSubmit={submit} className="max-w-xl bg-white p-6 rounded-xl border border-slate-200/80 shadow-xs space-y-5">
                 <label className="flex items-center justify-between">
                     <div>

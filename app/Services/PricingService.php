@@ -4,6 +4,37 @@ namespace App\Services;
 
 class PricingService
 {
+    public function getLimits(string $plan): array
+    {
+        return match ($plan) {
+            'starter' => ['max_companies' => 1, 'max_branches' => 1],
+            'business' => ['max_companies' => 3, 'max_branches' => null],
+            'enterprise' => ['max_companies' => null, 'max_branches' => null],
+            default => ['max_companies' => 1, 'max_branches' => 1],
+        };
+    }
+
+    public function calculateOrderAmount(string $plan, string $billingType = 'flat', int $employeeCount = 10): int
+    {
+        if ($billingType === 'per_employee') {
+            $rate = match ($plan) {
+                'starter' => 15000,
+                'business' => 29000,
+                'enterprise' => 49000,
+                default => 29000,
+            };
+
+            return max(1, $employeeCount) * $rate;
+        }
+
+        return match ($plan) {
+            'starter' => 199000,
+            'business' => 499000,
+            'enterprise' => 990000,
+            default => 499000,
+        };
+    }
+
     public function getPlans(): array
     {
         return [
@@ -12,6 +43,8 @@ class PricingService
                 'name' => 'Starter',
                 'price' => 'Rp 15.000',
                 'unit' => '/ karyawan / bulan',
+                'flat_price' => 'Rp 199.000',
+                'flat_unit' => '/ bulan (maks. 20 karyawan)',
                 'desc' => 'Cocok untuk bisnis berkembang dengan 1 perusahaan & 1 cabang.',
                 'included' => [
                     '1 Workspace Perusahaan & 1 Cabang',
@@ -36,9 +69,11 @@ class PricingService
                 'name' => 'Business',
                 'price' => 'Rp 29.000',
                 'unit' => '/ karyawan / bulan',
+                'flat_price' => 'Rp 499.000',
+                'flat_unit' => '/ bulan (maks. 60 karyawan)',
                 'desc' => 'Lengkap dengan Payroll Indonesia, Finance Portal, dan Multi-Cabang.',
                 'included' => [
-                    '1 Perusahaan + Multi-Cabang Unlimited',
+                    'Maks. 3 Workspace Perusahaan + Multi-Cabang Unlimited',
                     'Semua fitur Starter',
                     'Payroll Otomatis (BPJS Kes, JHT, JKK, JKM, JP)',
                     'PPh 21 Skema TER (PP 58/2023) & Slip Gaji PDF',
@@ -59,6 +94,8 @@ class PricingService
                 'name' => 'Enterprise',
                 'price' => 'Custom',
                 'unit' => 'sesuai kebutuhan',
+                'flat_price' => 'Custom',
+                'flat_unit' => 'sesuai kebutuhan',
                 'desc' => 'Untuk grup perusahaan dengan banyak entitas & kebutuhan khusus.',
                 'included' => [
                     'Multi-Company & Multi-Branch Switcher',

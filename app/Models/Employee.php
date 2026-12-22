@@ -14,7 +14,7 @@ class Employee extends Model
 
     protected $fillable = [
         'company_id', 'branch_id', 'user_id', 'department_id', 'position_id', 'manager_id',
-        'employee_code', 'full_name', 'email', 'phone', 'nik_ktp', 'npwp', 'ptkp_status',
+        'employee_code', 'full_name', 'photo_url', 'email', 'phone', 'nik_ktp', 'npwp', 'ptkp_status',
         'bpjs_kes_number', 'bpjs_tk_number', 'is_bpjs_kes_active', 'is_bpjs_tk_active',
         'gender', 'birth_date', 'marital_status', 'address', 'employment_status',
         'join_date', 'resign_date', 'bank_name', 'bank_account_number', 'bank_account_holder',

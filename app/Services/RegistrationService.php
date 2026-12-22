@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\CompanyUser;
-use App\Models\Employee;
 use App\Models\RegistrationOrder;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -16,13 +15,11 @@ class RegistrationService
 {
     public function createOrder(array $data): RegistrationOrder
     {
-        $amounts = [
-            'starter' => 150000,
-            'business' => 290000,
-            'enterprise' => 990000,
-        ];
-
         $plan = $data['subscription_plan'] ?? 'business';
+        $billingType = $data['billing_type'] ?? 'per_employee';
+        $employeeCount = (int) ($data['employee_count'] ?? 10);
+
+        $amount = app(PricingService::class)->calculateOrderAmount($plan, $billingType, $employeeCount);
 
         return RegistrationOrder::create([
             'order_number' => 'ORD-' . strtoupper(Str::random(8)),
@@ -32,7 +29,7 @@ class RegistrationService
             'phone' => $data['phone'] ?? null,
             'password_hash' => Hash::make($data['password']),
             'subscription_plan' => $plan,
-            'amount' => $amounts[$plan] ?? 290000,
+            'amount' => $amount,
             'payment_status' => 'pending',
         ]);
     }
@@ -73,16 +70,19 @@ class RegistrationService
                 'last_switched_at' => now(),
             ]);
 
-            Employee::create([
+            $roleId = DB::table('roles')->insertGetId([
                 'company_id' => $company->id,
-                'branch_id' => $branch->id,
-                'user_id' => $user->id,
-                'employee_code' => 'EMP-001',
-                'full_name' => $order->name,
-                'email' => $order->email,
-                'phone' => $order->phone,
-                'employment_status' => 'permanent',
-                'join_date' => now()->toDateString(),
+                'name' => 'hr_admin',
+                'guard_name' => 'web',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            DB::table('model_has_roles')->insert([
+                'role_id' => $roleId,
+                'company_id' => $company->id,
+                'model_type' => User::class,
+                'model_id' => $user->id,
             ]);
 
             $order->update([

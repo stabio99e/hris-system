@@ -3,11 +3,15 @@
 namespace App\Services;
 
 use App\Models\Branch;
+use App\Models\CompanyUser;
 use App\Models\Department;
 use App\Models\Employee;
+use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -25,17 +29,27 @@ class EmployeeService
     ];
 
     /**
-     * Employees of the active company, with department, branch and current basic salary.
+     * Paginated employees of the active company, with department, branch and current basic salary.
      */
-    public function list(): Collection
+    public function list(?int $branchId = null, ?string $search = null, ?int $departmentId = null, int $perPage = 15)
     {
-        $employees = Employee::with(['branch:id,name', 'department:id,code,name'])
+        $paginator = Employee::with(['branch:id,name', 'department:id,code,name'])
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->when($departmentId, fn ($q) => $q->where('department_id', $departmentId))
+            ->when($search, function ($q, $term) {
+                $q->where(function ($sub) use ($term) {
+                    $sub->where('full_name', 'like', "%{$term}%")
+                        ->orWhere('employee_code', 'like', "%{$term}%")
+                        ->orWhere('email', 'like', "%{$term}%");
+                });
+            })
             ->latest()
-            ->get();
+            ->paginate($perPage)
+            ->withQueryString();
 
-        $salaries = $this->basicSalaryMap($employees->pluck('id')->all());
+        $salaries = $this->basicSalaryMap($paginator->getCollection()->pluck('id')->all());
 
-        return $employees->map(function (Employee $e) use ($salaries) {
+        return $paginator->through(function (Employee $e) use ($salaries) {
             $e->setAttribute('basic_salary', (float) ($salaries[$e->id] ?? 0));
 
             return $e;
@@ -52,6 +66,7 @@ class EmployeeService
                 Rule::unique('employees', 'employee_code')->where('company_id', $companyId)->whereNull('deleted_at')->ignore($ignoreId),
             ],
             'full_name' => ['required', 'string', 'max:255'],
+            'photo' => ['nullable', 'image', 'max:2048'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:30'],
             'employment_status' => ['required', Rule::in(self::STATUS_OPTIONS)],
@@ -84,7 +99,12 @@ class EmployeeService
     {
         return DB::transaction(function () use ($companyId, $data) {
             $salary = $data['basic_salary'] ?? 0;
-            unset($data['basic_salary']);
+            $photo = $data['photo'] ?? null;
+            unset($data['basic_salary'], $data['photo']);
+
+            if ($photo instanceof UploadedFile) {
+                $data['photo_url'] = '/storage/' . $photo->store("employees/{$companyId}", 'public');
+            }
 
             $employee = Employee::create(array_merge($data, ['company_id' => $companyId]));
             $this->setBasicSalary($employee, (float) $salary);
@@ -97,9 +117,23 @@ class EmployeeService
     {
         return DB::transaction(function () use ($employee, $data) {
             $salary = $data['basic_salary'] ?? null;
-            unset($data['basic_salary']);
+            $photo = $data['photo'] ?? null;
+            unset($data['basic_salary'], $data['photo']);
+
+            if ($photo instanceof UploadedFile) {
+                if ($employee->photo_url) {
+                    Storage::disk('public')->delete(str_replace('/storage/', '', $employee->photo_url));
+                }
+                $data['photo_url'] = '/storage/' . $photo->store("employees/{$employee->company_id}", 'public');
+            }
 
             $employee->update($data);
+
+            if ($employee->user_id && isset($data['branch_id'])) {
+                CompanyUser::where('company_id', $employee->company_id)
+                    ->where('user_id', $employee->user_id)
+                    ->update(['default_branch_id' => $data['branch_id']]);
+            }
 
             if ($salary !== null) {
                 $this->setBasicSalary($employee, (float) $salary);
@@ -112,6 +146,72 @@ class EmployeeService
     public function delete(Employee $employee): void
     {
         $employee->delete();
+    }
+
+    public function provisionAccount(Employee $employee, array $data): User
+    {
+        return DB::transaction(function () use ($employee, $data) {
+            $user = User::firstOrCreate(
+                ['email' => $data['email']],
+                [
+                    'name' => $employee->full_name,
+                    'password' => Hash::make($data['password']),
+                ]
+            );
+
+            if (! empty($data['password']) && ! $user->wasRecentlyCreated) {
+                $user->update(['password' => Hash::make($data['password'])]);
+            }
+
+            $employee->update([
+                'user_id' => $user->id,
+                'email' => $data['email'],
+            ]);
+
+            CompanyUser::updateOrCreate(
+                ['company_id' => $employee->company_id, 'user_id' => $user->id],
+                [
+                    'default_branch_id' => $employee->branch_id,
+                    'status' => 'active',
+                ]
+            );
+
+            $isOwner = CompanyUser::where('company_id', $employee->company_id)
+                ->where('user_id', $user->id)
+                ->where('is_owner', true)
+                ->exists();
+
+            $roleName = $isOwner ? 'hr_admin' : ($data['role'] ?? 'employee');
+            $roleId = DB::table('roles')
+                ->where('company_id', $employee->company_id)
+                ->where('name', $roleName)
+                ->value('id');
+
+            if (! $roleId) {
+                $roleId = DB::table('roles')->insertGetId([
+                    'company_id' => $employee->company_id,
+                    'name' => $roleName,
+                    'guard_name' => 'web',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            DB::table('model_has_roles')
+                ->where('company_id', $employee->company_id)
+                ->where('model_type', User::class)
+                ->where('model_id', $user->id)
+                ->delete();
+
+            DB::table('model_has_roles')->insert([
+                'role_id' => $roleId,
+                'company_id' => $employee->company_id,
+                'model_type' => User::class,
+                'model_id' => $user->id,
+            ]);
+
+            return $user;
+        });
     }
 
     public function templateCsv(): string

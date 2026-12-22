@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
 
 const TABS = [
@@ -14,6 +14,7 @@ const EMPTY = {
     department_id: '',
     employee_code: '',
     full_name: '',
+    photo: null,
     email: '',
     phone: '',
     employment_status: 'permanent',
@@ -51,19 +52,26 @@ function Field({ label, error, children, className = '' }) {
     );
 }
 
-export default function EmployeeDatabase({ employees = [], branches = [], departments = [], ptkpOptions = [] }) {
+export default function EmployeeDatabase({ employees = { data: [], links: [], total: 0 }, filters = {}, branches = [], departments = [], roles = [], ptkpOptions = [] }) {
     const { flash = {} } = usePage().props;
+    const rows = employees.data || [];
     const [showModal, setShowModal] = useState(false);
     const [showImport, setShowImport] = useState(false);
+    const [detailEmp, setDetailEmp] = useState(null);
+    const [transferEmp, setTransferEmp] = useState(null);
+    const [accountEmp, setAccountEmp] = useState(null);
     const [editingId, setEditingId] = useState(null);
     const [activeTab, setActiveTab] = useState('job');
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState(filters.search || '');
+    const [deptFilter, setDeptFilter] = useState(filters.department_id || '');
 
     const { data, setData, post, put, processing, reset, errors, clearErrors } = useForm({
         ...EMPTY,
         branch_id: branches[0]?.id || '',
     });
     const importForm = useForm({ file: null });
+    const accountForm = useForm({ email: '', password: '', role: 'employee' });
+    const transferForm = useForm({ branch_id: '' });
 
     // Lompat ke tab yang punya error validasi
     useEffect(() => {
@@ -76,7 +84,7 @@ export default function EmployeeDatabase({ employees = [], branches = [], depart
     const nextCode = (deptId) => {
         const dept = departments.find((d) => String(d.id) === String(deptId));
         const prefix = dept?.code ? `${dept.code.toUpperCase()}-` : 'EMP-';
-        const used = employees
+        const used = rows
             .map((e) => e.employee_code)
             .filter((c) => c?.toUpperCase().startsWith(prefix))
             .map((c) => parseInt(c.slice(prefix.length), 10))
@@ -125,8 +133,12 @@ export default function EmployeeDatabase({ employees = [], branches = [], depart
 
     const submit = (e) => {
         e.preventDefault();
-        const opts = { preserveScroll: true, onSuccess: () => closeModal() };
-        editingId ? put(`/portal/hr/employees/${editingId}`, opts) : post('/portal/hr/employees', opts);
+        const opts = { forceFormData: true, preserveScroll: true, onSuccess: () => closeModal() };
+        if (editingId) {
+            router.post(`/portal/hr/employees/${editingId}`, { ...data, _method: 'put' }, opts);
+        } else {
+            post('/portal/hr/employees', opts);
+        }
     };
 
     const submitImport = (e) => {
@@ -147,9 +159,50 @@ export default function EmployeeDatabase({ employees = [], branches = [], depart
         }
     };
 
-    const filtered = employees.filter((e) =>
-        `${e.employee_code} ${e.full_name} ${e.department?.name ?? ''}`.toLowerCase().includes(search.toLowerCase())
-    );
+    const openTransferModal = (emp) => {
+        setTransferEmp(emp);
+        transferForm.setData({ branch_id: emp.branch_id || branches[0]?.id || '' });
+    };
+
+    const submitTransfer = (e) => {
+        e.preventDefault();
+        transferForm.post(`/portal/hr/employees/${transferEmp.id}/transfer-branch`, {
+            preserveScroll: true,
+            onSuccess: () => setTransferEmp(null),
+        });
+    };
+
+    const openAccountModal = (emp) => {
+        setAccountEmp(emp);
+        accountForm.setData({ email: emp.email || '', password: '', role: 'employee' });
+        accountForm.clearErrors();
+    };
+
+    const submitAccount = (e) => {
+        e.preventDefault();
+        accountForm.post(`/portal/hr/employees/${accountEmp.id}/account`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setAccountEmp(null);
+                accountForm.reset();
+            },
+        });
+    };
+
+    const applyFilters = (nextSearch, nextDept) => {
+        router.get('/portal/hr/employees', { search: nextSearch, department_id: nextDept }, { preserveState: true, replace: true });
+    };
+
+    const statusBadge = (status) => {
+        const map = {
+            permanent: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            contract: 'bg-blue-50 text-blue-700 border-blue-200',
+            probation: 'bg-amber-50 text-amber-700 border-amber-200',
+            internship: 'bg-purple-50 text-purple-700 border-purple-200',
+            resigned: 'bg-slate-100 text-slate-600 border-slate-200',
+        };
+        return map[status] || 'bg-slate-100 text-slate-600 border-slate-200';
+    };
 
     const tabHasError = (tab) => tab.fields.some((f) => errors[f]);
 
@@ -212,6 +265,14 @@ export default function EmployeeDatabase({ employees = [], branches = [], depart
                                         </Field>
                                         <Field label="Nama Lengkap *" error={errors.full_name} className="sm:col-span-2">
                                             <input type="text" value={data.full_name} onChange={(e) => setData('full_name', e.target.value)} className={inputCls} />
+                                        </Field>
+                                        <Field label="Foto Karyawan (Opsional)" error={errors.photo} className="sm:col-span-2">
+                                            <input
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={(e) => setData('photo', e.target.files[0] || null)}
+                                                className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-700 file:font-semibold"
+                                            />
                                         </Field>
                                         <Field label="Cabang *" error={errors.branch_id}>
                                             <select value={data.branch_id} onChange={(e) => setData('branch_id', e.target.value)} className={inputCls}>
@@ -370,20 +431,193 @@ export default function EmployeeDatabase({ employees = [], branches = [], depart
                 </div>
             )}
 
+            {/* Modal Detail Karyawan */}
+            {detailEmp && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+                    <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+                        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                                {detailEmp.photo_url ? (
+                                    <img src={detailEmp.photo_url} alt={detailEmp.full_name} className="w-10 h-10 rounded-full object-cover border border-slate-200" />
+                                ) : (
+                                    <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 font-bold text-sm flex items-center justify-center">
+                                        {detailEmp.full_name?.slice(0, 2).toUpperCase()}
+                                    </div>
+                                )}
+                                <div>
+                                    <h3 className="text-base font-semibold text-slate-900">{detailEmp.full_name}</h3>
+                                    <p className="text-xs text-slate-500 font-mono">{detailEmp.employee_code} &bull; {detailEmp.department?.name || 'Tanpa Departemen'}</p>
+                                </div>
+                            </div>
+                            <button type="button" onClick={() => setDetailEmp(null)} className="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+                        </div>
+                        <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                                <div className="font-semibold text-slate-800 uppercase tracking-wider text-[11px]">Pekerjaan</div>
+                                <div className="flex justify-between"><span className="text-slate-500">Cabang</span><span className="font-medium">{detailEmp.branch?.name || '-'}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">Status</span><span className="font-medium capitalize">{detailEmp.employment_status}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">Tgl Bergabung</span><span className="font-medium">{toDateInput(detailEmp.join_date) || '-'}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">Email</span><span className="font-medium">{detailEmp.email || '-'}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">No. HP</span><span className="font-medium">{detailEmp.phone || '-'}</span></div>
+                            </div>
+                            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                                <div className="font-semibold text-slate-800 uppercase tracking-wider text-[11px]">Identitas</div>
+                                <div className="flex justify-between"><span className="text-slate-500">NIK KTP</span><span className="font-mono font-medium">{detailEmp.nik_ktp || '-'}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">Gender</span><span className="font-medium capitalize">{detailEmp.gender || '-'}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">Tgl Lahir</span><span className="font-medium">{toDateInput(detailEmp.birth_date) || '-'}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">Pernikahan</span><span className="font-medium capitalize">{detailEmp.marital_status || '-'}</span></div>
+                                <div><span className="text-slate-500 block">Alamat</span><span className="font-medium">{detailEmp.address || '-'}</span></div>
+                            </div>
+                            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                                <div className="font-semibold text-slate-800 uppercase tracking-wider text-[11px]">Pajak &amp; BPJS</div>
+                                <div className="flex justify-between"><span className="text-slate-500">NPWP</span><span className="font-mono font-medium">{detailEmp.npwp || '-'}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">PTKP</span><span className="font-mono font-medium">{detailEmp.ptkp_status}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">BPJS Kes</span><span className="font-mono font-medium">{detailEmp.bpjs_kes_number || '-'}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">BPJS TK</span><span className="font-mono font-medium">{detailEmp.bpjs_tk_number || '-'}</span></div>
+                            </div>
+                            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+                                <div className="font-semibold text-slate-800 uppercase tracking-wider text-[11px]">Gaji &amp; Bank</div>
+                                <div className="flex justify-between"><span className="text-slate-500">Gaji Pokok</span><span className="font-mono font-semibold text-emerald-700">{rupiah(detailEmp.basic_salary)}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">Bank</span><span className="font-medium">{detailEmp.bank_name || '-'}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">No. Rekening</span><span className="font-mono font-medium">{detailEmp.bank_account_number || '-'}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">Atas Nama</span><span className="font-medium">{detailEmp.bank_account_holder || '-'}</span></div>
+                            </div>
+                        </div>
+                        <div className="px-6 py-3 border-t border-slate-200 flex justify-end gap-2">
+                            <button type="button" onClick={() => { const e = detailEmp; setDetailEmp(null); startEdit(e); }} className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700">
+                                Edit Data
+                            </button>
+                            <button type="button" onClick={() => setDetailEmp(null)} className="px-4 py-1.5 border border-slate-300 rounded-lg text-xs">
+                                Tutup
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Pindah Cabang */}
+            {transferEmp && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+                    <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md">
+                        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                            <h3 className="text-base font-semibold text-slate-900">Pindah Cabang — {transferEmp.full_name}</h3>
+                            <button type="button" onClick={() => setTransferEmp(null)} className="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+                        </div>
+                        <form onSubmit={submitTransfer} className="p-6 space-y-4">
+                            <div className="text-xs text-slate-500">
+                                Cabang saat ini: <strong className="text-slate-800">{transferEmp.branch?.name || '-'}</strong>
+                            </div>
+                            <Field label="Pilih Cabang Tujuan *">
+                                <select
+                                    value={transferForm.data.branch_id}
+                                    onChange={(e) => transferForm.setData('branch_id', e.target.value)}
+                                    className={inputCls}
+                                >
+                                    {branches.map((b) => (
+                                        <option key={b.id} value={b.id}>{b.name}</option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button type="button" onClick={() => setTransferEmp(null)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
+                                <button type="submit" disabled={transferForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">
+                                    {transferForm.processing ? 'Memindahkan...' : 'Pindahkan Cabang'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Akun Login Mobile / Portal */}
+            {accountEmp && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+                    <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md">
+                        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                            <h3 className="text-base font-semibold text-slate-900">
+                                {accountEmp.user_id ? 'Reset Akun Login' : 'Buat Akun Login'} — {accountEmp.full_name}
+                            </h3>
+                            <button type="button" onClick={() => setAccountEmp(null)} className="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+                        </div>
+                        <form onSubmit={submitAccount} className="p-6 space-y-4">
+                            {(accountForm.errors.email || accountForm.errors.password || accountForm.errors.role) && (
+                                <div className="px-3.5 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                                    {accountForm.errors.email || accountForm.errors.password || accountForm.errors.role}
+                                </div>
+                            )}
+                            <Field label="Email Login *">
+                                <input
+                                    type="email"
+                                    required
+                                    value={accountForm.data.email}
+                                    onChange={(e) => accountForm.setData('email', e.target.value)}
+                                    placeholder="karyawan@perusahaan.co.id"
+                                    className={inputCls}
+                                />
+                            </Field>
+                            <Field label="Password *">
+                                <input
+                                    type="password"
+                                    required
+                                    minLength={6}
+                                    value={accountForm.data.password}
+                                    onChange={(e) => accountForm.setData('password', e.target.value)}
+                                    placeholder="Minimal 6 karakter"
+                                    className={inputCls}
+                                />
+                            </Field>
+                            <Field label="Role Akses *">
+                                <select
+                                    value={accountForm.data.role}
+                                    onChange={(e) => accountForm.setData('role', e.target.value)}
+                                    className={inputCls}
+                                >
+                                    {(roles.length ? roles : ['employee', 'manager', 'finance', 'hr_admin']).map((r) => (
+                                        <option key={r} value={r}>{r}</option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button type="button" onClick={() => setAccountEmp(null)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
+                                <button type="submit" disabled={accountForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">
+                                    {accountForm.processing ? 'Menyimpan...' : 'Simpan Akun'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
             {/* Tabel */}
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs overflow-hidden">
                 <div className="p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-3">
-                    <div className="flex items-center gap-3">
-                        <span className="text-sm font-medium text-slate-700">Daftar Karyawan ({employees.length})</span>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="text-sm font-semibold text-slate-800">Daftar Karyawan ({employees.total ?? rows.length})</span>
                         <input
                             type="text"
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Cari nama / NIK / departemen..."
-                            className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-56 focus:outline-none focus:border-emerald-500"
+                            onChange={(e) => {
+                                setSearch(e.target.value);
+                                applyFilters(e.target.value, deptFilter);
+                            }}
+                            placeholder="Cari nama / NIK..."
+                            className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-48 focus:outline-none focus:border-emerald-500"
                         />
+                        <select
+                            value={deptFilter}
+                            onChange={(e) => {
+                                setDeptFilter(e.target.value);
+                                applyFilters(search, e.target.value);
+                            }}
+                            className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 bg-white focus:outline-none focus:border-emerald-500"
+                        >
+                            <option value="">Semua Departemen</option>
+                            {departments.map((d) => (
+                                <option key={d.id} value={d.id}>{d.name}</option>
+                            ))}
+                        </select>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                         <a href="/portal/hr/employees/template" className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50">
                             Download Template
                         </a>
@@ -396,46 +630,95 @@ export default function EmployeeDatabase({ employees = [], branches = [], depart
                     </div>
                 </div>
                 <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left">
-                        <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <table className="w-full text-xs text-left">
+                        <thead className="bg-slate-50/80 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
                             <tr>
-                                <th className="px-4 py-3">NIK</th>
-                                <th className="px-4 py-3">Nama</th>
-                                <th className="px-4 py-3">Departemen</th>
-                                <th className="px-4 py-3">Cabang</th>
+                                <th className="px-4 py-3">Karyawan</th>
+                                <th className="px-4 py-3">Departemen &amp; Cabang</th>
                                 <th className="px-4 py-3">PTKP</th>
-                                <th className="px-4 py-3">KTP</th>
                                 <th className="px-4 py-3 text-right">Gaji Pokok</th>
                                 <th className="px-4 py-3">Status</th>
                                 <th className="px-4 py-3 text-right">Aksi</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                            {filtered.length === 0 && (
-                                <tr><td colSpan="9" className="px-4 py-8 text-center text-slate-400">Belum ada data karyawan.</td></tr>
+                            {rows.length === 0 && (
+                                <tr><td colSpan="6" className="px-4 py-10 text-center text-slate-400">Belum ada data karyawan.</td></tr>
                             )}
-                            {filtered.map((emp) => (
-                                <tr key={emp.id} className="hover:bg-slate-50/60">
-                                    <td className="px-4 py-3 font-mono text-xs">{emp.employee_code}</td>
-                                    <td className="px-4 py-3">
-                                        <div className="font-medium text-slate-900">{emp.full_name}</div>
-                                        <div className="text-[11px] text-slate-400">{emp.email || '-'}</div>
+                            {rows.map((emp) => (
+                                <tr key={emp.id} className="hover:bg-slate-50/70 transition">
+                                    <td className="px-4 py-3 whitespace-nowrap">
+                                        <div className="flex items-center gap-3">
+                                            {emp.photo_url ? (
+                                                <img src={emp.photo_url} alt={emp.full_name} className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0" />
+                                            ) : (
+                                                <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold flex items-center justify-center shrink-0">
+                                                    {emp.full_name?.slice(0, 2).toUpperCase()}
+                                                </div>
+                                            )}
+                                            <div>
+                                                <div className="font-semibold text-slate-900 text-sm">{emp.full_name}</div>
+                                                <div className="text-[11px] text-slate-500 font-mono">{emp.employee_code} &bull; {emp.email || '-'}</div>
+                                            </div>
+                                        </div>
                                     </td>
-                                    <td className="px-4 py-3">{emp.department?.name || '-'}</td>
-                                    <td className="px-4 py-3">{emp.branch?.name}</td>
-                                    <td className="px-4 py-3 font-mono text-xs">{emp.ptkp_status}</td>
-                                    <td className="px-4 py-3 font-mono text-xs text-slate-500">{mask(emp.nik_ktp)}</td>
-                                    <td className="px-4 py-3 text-right font-mono text-xs">{rupiah(emp.basic_salary)}</td>
-                                    <td className="px-4 py-3 capitalize">{emp.employment_status}</td>
-                                    <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                                        <button onClick={() => startEdit(emp)} className="text-xs text-emerald-600 font-medium hover:underline">Edit</button>
-                                        <button onClick={() => destroy(emp)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
+                                    <td className="px-4 py-3 whitespace-nowrap">
+                                        <div className="font-medium text-slate-800">{emp.department?.name || '-'}</div>
+                                        <div className="text-[11px] text-slate-400">{emp.branch?.name}</div>
+                                    </td>
+                                    <td className="px-4 py-3 font-mono whitespace-nowrap text-slate-700">{emp.ptkp_status}</td>
+                                    <td className="px-4 py-3 text-right font-mono font-medium whitespace-nowrap text-slate-800">{rupiah(emp.basic_salary)}</td>
+                                    <td className="px-4 py-3 whitespace-nowrap">
+                                        <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-medium border capitalize ${statusBadge(emp.employment_status)}`}>
+                                            {emp.employment_status}
+                                        </span>
+                                    </td>
+                                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                                        <div className="inline-flex items-center gap-1.5">
+                                            <button onClick={() => setDetailEmp(emp)} className="px-2.5 py-1 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100 font-medium">
+                                                Detail
+                                            </button>
+                                            <button onClick={() => openTransferModal(emp)} className="px-2.5 py-1 rounded-md border border-amber-200 text-amber-700 bg-amber-50/50 hover:bg-amber-50 font-medium">
+                                                Cabang
+                                            </button>
+                                            <button onClick={() => openAccountModal(emp)} className="px-2.5 py-1 rounded-md border border-indigo-200 text-indigo-700 bg-indigo-50/50 hover:bg-indigo-50 font-medium">
+                                                {emp.user_id ? 'Akun' : '+ Akun'}
+                                            </button>
+                                            <button onClick={() => startEdit(emp)} className="px-2.5 py-1 rounded-md border border-emerald-200 text-emerald-700 bg-emerald-50/50 hover:bg-emerald-50 font-medium">
+                                                Edit
+                                            </button>
+                                            <button onClick={() => destroy(emp)} className="px-2.5 py-1 rounded-md border border-rose-200 text-rose-700 bg-rose-50/50 hover:bg-rose-50 font-medium">
+                                                Hapus
+                                            </button>
+                                        </div>
                                     </td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
                 </div>
+                {employees.links?.length > 3 && (
+                    <div className="px-4 py-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                        <span>Menampilkan {employees.from}–{employees.to} dari {employees.total} karyawan</span>
+                        <div className="flex flex-wrap gap-1">
+                            {employees.links.map((link, idx) => (
+                                <Link
+                                    key={idx}
+                                    href={link.url || '#'}
+                                    preserveScroll
+                                    className={`px-2.5 py-1 rounded-md border ${
+                                        link.active
+                                            ? 'bg-emerald-600 text-white border-emerald-600 font-medium'
+                                            : link.url
+                                            ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                            : 'bg-slate-50 text-slate-300 border-slate-200 pointer-events-none'
+                                    }`}
+                                    dangerouslySetInnerHTML={{ __html: link.label }}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                )}
             </div>
         </PortalLayout>
     );

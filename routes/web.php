@@ -5,6 +5,7 @@ use App\Http\Controllers\Portal\FinancePortalController;
 use App\Http\Controllers\Portal\HrPortalController;
 use App\Http\Controllers\Portal\ManagerPortalController;
 use App\Http\Controllers\RegistrationOrderController;
+use App\Http\Middleware\EnsurePortalRole;
 use App\Http\Middleware\ResolveWorkspaceContext;
 use App\Services\PricingService;
 use Illuminate\Http\Request;
@@ -54,21 +55,24 @@ Route::post('/registration-orders/{order}/reject', [RegistrationOrderController:
 
 Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->group(function () {
     // Manager Portal
-    Route::prefix('manager')->group(function () {
+    Route::prefix('manager')->middleware(EnsurePortalRole::class . ':manager')->group(function () {
         Route::get('dashboard', [ManagerPortalController::class, 'dashboard']);
         Route::get('leave-approvals', [ManagerPortalController::class, 'leaveApprovals']);
         Route::post('leave-approvals/{leaveRequest}', [ManagerPortalController::class, 'updateLeaveApproval']);
     });
 
     // HR & Admin Portal
-    Route::prefix('hr')->group(function () {
+    Route::prefix('hr')->middleware(EnsurePortalRole::class . ':hr_admin')->group(function () {
         Route::get('dashboard', [HrPortalController::class, 'dashboard']);
+        Route::get('attendances', [HrPortalController::class, 'attendances']);
         Route::get('employees', [HrPortalController::class, 'employees']);
         Route::get('employees/template', [HrPortalController::class, 'downloadEmployeeTemplate']);
         Route::post('employees/import', [HrPortalController::class, 'importEmployees']);
         Route::post('employees', [HrPortalController::class, 'storeEmployee']);
         Route::put('employees/{id}', [HrPortalController::class, 'updateEmployee'])->whereNumber('id');
         Route::delete('employees/{id}', [HrPortalController::class, 'destroyEmployee'])->whereNumber('id');
+        Route::post('employees/{id}/transfer-branch', [HrPortalController::class, 'transferBranch'])->whereNumber('id');
+        Route::post('employees/{id}/account', [HrPortalController::class, 'provisionEmployeeAccount'])->whereNumber('id');
 
         Route::get('recruitment', [HrPortalController::class, 'recruitment']);
         Route::post('recruitment', [HrPortalController::class, 'storeRecruitment']);
@@ -89,23 +93,46 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
         Route::post('shifts', [HrPortalController::class, 'storeShift']);
         Route::put('shifts/{id}', [HrPortalController::class, 'updateShift']);
         Route::delete('shifts/{id}', [HrPortalController::class, 'destroyShift']);
+        Route::get('shifts/template', [HrPortalController::class, 'downloadShiftTemplate']);
+        Route::post('shifts/import', [HrPortalController::class, 'importShifts']);
+        Route::post('shifts/auto-schedule', [HrPortalController::class, 'autoScheduleShifts']);
 
         Route::get('leave-policies', [HrPortalController::class, 'leavePolicies']);
         Route::post('leave-policies', [HrPortalController::class, 'storeLeavePolicy']);
         Route::put('leave-policies/{id}', [HrPortalController::class, 'updateLeavePolicy']);
         Route::delete('leave-policies/{id}', [HrPortalController::class, 'destroyLeavePolicy']);
+        Route::get('leave-policies/template', [HrPortalController::class, 'downloadLeavePolicyTemplate']);
+        Route::post('leave-policies/import', [HrPortalController::class, 'importLeavePolicies']);
+        Route::post('leave-policies/generate-balances', [HrPortalController::class, 'generateLeaveBalances']);
         Route::get('payroll', [HrPortalController::class, 'payroll']);
         Route::post('payroll/run', [HrPortalController::class, 'runPayroll']);
+        Route::post('payroll/config', [HrPortalController::class, 'savePayrollConfig']);
+        Route::post('payroll/{id}/submit-finance', [HrPortalController::class, 'submitPayrollToFinance'])->whereNumber('id');
         Route::get('performance', [HrPortalController::class, 'performance']);
+        Route::post('performance/cycles', [HrPortalController::class, 'storeKpiCycle']);
+        Route::put('performance/cycles/{id}', [HrPortalController::class, 'updateKpiCycle'])->whereNumber('id');
+        Route::delete('performance/cycles/{id}', [HrPortalController::class, 'destroyKpiCycle'])->whereNumber('id');
+        Route::post('performance/kpis', [HrPortalController::class, 'storeEmployeeKpi']);
+        Route::get('performance/kpis/template', [HrPortalController::class, 'downloadKpiTemplate']);
+        Route::post('performance/kpis/import', [HrPortalController::class, 'importKpis']);
         Route::get('trainings', [HrPortalController::class, 'trainings']);
         Route::get('documents', [HrPortalController::class, 'documents']);
         Route::get('reports', [HrPortalController::class, 'reports']);
         Route::get('roles', [HrPortalController::class, 'roles']);
+        Route::post('roles', [HrPortalController::class, 'storeRole']);
+        Route::post('roles/{id}/permissions', [HrPortalController::class, 'updateRolePermissions'])->whereNumber('id');
+        Route::delete('roles/{id}', [HrPortalController::class, 'destroyRole'])->whereNumber('id');
+        Route::post('company-users/{id}/toggle-status', [HrPortalController::class, 'toggleCompanyUserStatus'])->whereNumber('id');
         Route::get('settings', [HrPortalController::class, 'settings']);
+        Route::post('workspaces', [HrPortalController::class, 'storeCompany']);
+        Route::post('branches', [HrPortalController::class, 'storeBranch']);
+        Route::get('branches/template', [HrPortalController::class, 'downloadBranchTemplate']);
+        Route::post('branches/import', [HrPortalController::class, 'importBranches']);
+        Route::post('switch-workspace', [HrPortalController::class, 'switchWorkspace']);
     });
 
     // Finance Portal
-    Route::prefix('finance')->group(function () {
+    Route::prefix('finance')->middleware(EnsurePortalRole::class . ':finance')->group(function () {
         Route::get('dashboard', [FinancePortalController::class, 'dashboard']);
         Route::get('payroll-verification', [FinancePortalController::class, 'payrollVerification']);
         Route::post('payroll-verification/{payrollRun}/verify', [FinancePortalController::class, 'verifyPayroll']);
