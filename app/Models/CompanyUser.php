@@ -30,11 +30,11 @@ class CompanyUser extends Model
 
     public function defaultBranch(): BelongsTo
     {
-        return $this->belongsTo(Branch::class, 'default_branch_id');
+        return $this->belongsTo(Branch::class, 'default_branch_id')->withoutGlobalScope('company');
     }
 
     public function branches(): BelongsToMany
     {
-        return $this->belongsToMany(Branch::class, 'branch_user');
+        return $this->belongsToMany(Branch::class, 'branch_user')->withoutGlobalScope('company');
     }
 }

@@ -242,13 +242,55 @@ class HrPortalController extends Controller
         $employee->update(['branch_id' => $branch->id]);
 
         if ($employee->user_id) {
-            DB::table('company_users')
-                ->where('company_id', $employee->company_id)
+            $cu = \App\Models\CompanyUser::where('company_id', $employee->company_id)
                 ->where('user_id', $employee->user_id)
-                ->update(['default_branch_id' => $branch->id, 'updated_at' => now()]);
+                ->first();
+
+            if ($cu) {
+                $cu->update(['default_branch_id' => $branch->id]);
+                if (! $cu->is_owner) {
+                    DB::table('branch_user')->where('company_user_id', $cu->id)->delete();
+                    DB::table('branch_user')->insert([
+                        'company_user_id' => $cu->id,
+                        'branch_id' => $branch->id,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
         }
 
         return back()->with('success', "{$employee->full_name} berhasil dipindahkan ke cabang {$branch->name}.");
+    }
+
+    public function bulkAssignEmployees(Request $request): RedirectResponse
+    {
+        $sourceCompanyId = (int) app('currentCompanyId');
+        $data = $request->validate([
+            'employee_ids' => 'required|array|min:1',
+            'employee_ids.*' => [
+                'integer',
+                Rule::exists('employees', 'id')->where('company_id', $sourceCompanyId)->whereNull('deleted_at'),
+            ],
+            'assignments' => 'required|array|min:1',
+            'assignments.*.company_id' => 'required|integer|exists:companies,id',
+            'assignments.*.branch_ids' => 'required|array|min:1',
+            'assignments.*.branch_ids.*' => 'integer|exists:branches,id',
+            'revoke_unchecked' => 'nullable|boolean',
+        ]);
+
+        $result = $this->employeeService->bulkAssignMultiWorkspaces(
+            $request->user(),
+            $sourceCompanyId,
+            $data['employee_ids'],
+            $data['assignments'],
+            (bool) ($data['revoke_unchecked'] ?? false)
+        );
+
+        return back()->with(
+            'success',
+            "{$result['employee_count']} karyawan berhasil ditetapkan ke {$result['workspace_count']} perusahaan ({$result['total_branches']} cabang aktif)."
+        );
     }
 
     public function provisionEmployeeAccount(Request $request, int $id): RedirectResponse
@@ -1116,43 +1158,49 @@ class HrPortalController extends Controller
 
     public function roles(): Response
     {
-        $companyId = app('currentCompanyId');
+        $companyId = (int) app('currentCompanyId');
+        $rbac = app(\App\Services\RbacService::class);
+        $rbac->syncPermissionsCatalog($companyId);
 
-        $defaultPerms = [
-            ['name' => 'employees.manage', 'module' => 'Employee'],
-            ['name' => 'attendances.view', 'module' => 'Attendance'],
-            ['name' => 'leaves.approve', 'module' => 'Leave'],
-            ['name' => 'reimbursements.approve', 'module' => 'Reimbursement'],
-            ['name' => 'payroll.run', 'module' => 'Payroll'],
-            ['name' => 'payroll.verify', 'module' => 'Finance'],
-            ['name' => 'settings.manage', 'module' => 'Settings'],
-        ];
+        $catalogByName = collect(\App\Services\RbacService::catalog())->keyBy('name');
+        $permissions = DB::table('permissions')
+            ->where('guard_name', 'web')
+            ->get()
+            ->map(function ($p) use ($catalogByName) {
+                $meta = $catalogByName[$p->name] ?? null;
+                return [
+                    'id' => $p->id,
+                    'name' => $p->name,
+                    'module' => $meta['module'] ?? $p->module,
+                    'portal' => $meta['portal'] ?? 'hr',
+                    'label' => $meta['label'] ?? $p->name,
+                    'desc' => $meta['desc'] ?? '',
+                ];
+            })
+            ->sortBy(fn ($p) => array_search($p['name'], $catalogByName->keys()->all(), true))
+            ->values();
 
-        foreach ($defaultPerms as $perm) {
-            DB::table('permissions')->updateOrInsert(
-                ['name' => $perm['name'], 'guard_name' => 'web'],
-                ['module' => $perm['module'], 'updated_at' => now(), 'created_at' => now()]
-            );
-        }
-
-        foreach (['hr_admin', 'manager', 'finance', 'employee'] as $sysRole) {
-            DB::table('roles')->updateOrInsert(
-                ['company_id' => $companyId, 'name' => $sysRole, 'guard_name' => 'web'],
-                ['updated_at' => now(), 'created_at' => now()]
-            );
-        }
+        $permNameById = $permissions->pluck('name', 'id');
 
         $roles = DB::table('roles')
             ->where('company_id', $companyId)
             ->get()
-            ->map(function ($role) {
-                $role->permission_ids = DB::table('role_has_permissions')
+            ->map(function ($role) use ($rbac, $permNameById) {
+                $permIds = DB::table('role_has_permissions')
                     ->where('role_id', $role->id)
-                    ->pluck('permission_id');
+                    ->pluck('permission_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->values()
+                    ->all();
+
+                $permNames = collect($permIds)->map(fn ($id) => $permNameById[$id] ?? null)->filter()->values()->all();
+                $role->permission_ids = $permIds;
+                $role->portal = $role->name === 'employee'
+                    ? 'mobile'
+                    : ($rbac->detectRolePortal($role->name, $permNames) ?? 'hr');
+
                 return $role;
             });
-
-        $permissions = DB::table('permissions')->orderBy('module')->get();
 
         $companyUsers = DB::table('company_users')
             ->join('users', 'users.id', '=', 'company_users.user_id')
@@ -1184,9 +1232,10 @@ class HrPortalController extends Controller
     {
         $data = $request->validate([
             'name' => 'required|string|max:50',
+            'portal' => 'required|in:hr,manager,finance',
         ]);
 
-        $companyId = app('currentCompanyId');
+        $companyId = (int) app('currentCompanyId');
         $name = strtolower(str_replace(' ', '_', trim($data['name'])));
 
         $exists = DB::table('roles')->where('company_id', $companyId)->where('name', $name)->exists();
@@ -1194,15 +1243,35 @@ class HrPortalController extends Controller
             return back()->withErrors(['name' => "Role '{$name}' sudah ada."]);
         }
 
-        DB::table('roles')->insert([
-            'company_id' => $companyId,
-            'name' => $name,
-            'guard_name' => 'web',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        app(\App\Services\RbacService::class)->syncPermissionsCatalog($companyId);
 
-        return back()->with('success', "Role '{$name}' berhasil ditambahkan.");
+        DB::transaction(function () use ($companyId, $name, $data) {
+            $roleId = DB::table('roles')->insertGetId([
+                'company_id' => $companyId,
+                'name' => $name,
+                'guard_name' => 'web',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $portalPermNames = collect(\App\Services\RbacService::catalog())
+                ->where('portal', $data['portal'])
+                ->pluck('name')
+                ->all();
+
+            $permIds = DB::table('permissions')
+                ->whereIn('name', $portalPermNames)
+                ->pluck('id');
+
+            foreach ($permIds as $pid) {
+                DB::table('role_has_permissions')->insert([
+                    'role_id' => $roleId,
+                    'permission_id' => (int) $pid,
+                ]);
+            }
+        });
+
+        return back()->with('success', "Role '{$name}' ({$data['portal']}) berhasil ditambahkan. Silakan sesuaikan modulnya pada tombol Permissions.");
     }
 
     public function updateRolePermissions(Request $request, int $id): RedirectResponse
@@ -1214,9 +1283,13 @@ class HrPortalController extends Controller
 
         $role = DB::table('roles')->where('id', $id)->where('company_id', app('currentCompanyId'))->firstOrFail();
 
+        if ($role->name === 'hr_admin') {
+            return back()->withErrors(['role' => 'Role sistem hr_admin memiliki akses penuh HR Portal dan tidak dapat dikurangi.']);
+        }
+
         DB::transaction(function () use ($role, $data) {
             DB::table('role_has_permissions')->where('role_id', $role->id)->delete();
-            foreach ($data['permission_ids'] ?? [] as $permId) {
+            foreach (array_unique($data['permission_ids'] ?? []) as $permId) {
                 DB::table('role_has_permissions')->insert([
                     'role_id' => $role->id,
                     'permission_id' => (int) $permId,
@@ -1496,7 +1569,39 @@ class HrPortalController extends Controller
             'branch_id' => 'nullable|integer|exists:branches,id',
         ]);
 
-        $this->workspaceService->switchWorkspace($request->user(), $data['company_id'], $data['branch_id'] ?? null);
+        $membership = $this->workspaceService->switchWorkspace(
+            $request->user(),
+            (int) $data['company_id'],
+            $data['branch_id'] ?? null,
+            $request->exists('branch_id')
+        );
+
+        /** @var \App\Services\RbacService $rbac */
+        $rbac = app(\App\Services\RbacService::class);
+        $isOwner = (bool) $membership->is_owner;
+        $home = $rbac->resolveHomePortal($request->user(), $membership, $isOwner);
+
+        if (! $home) {
+            return redirect('/');
+        }
+
+        $prevPath = trim((string) parse_url(url()->previous(), PHP_URL_PATH), '/');
+        $expectedPrefix = 'portal/' . $home['portal'] . '/';
+
+        // 1. Jika role user di perusahaan tujuan berada di portal yang berbeda (mis. Manager -> HR), arahkan langsung ke dashboard portal barunya
+        if ($prevPath === '' || ! str_starts_with($prevPath, $expectedPrefix)) {
+            return redirect($home['url']);
+        }
+
+        // 2. Jika portalnya sama tetapi role di perusahaan tujuan tidak memiliki permission untuk halaman saat ini, arahkan ke dashboard portalnya
+        $ctx = $rbac->getUserAccessContext($request->user(), (int) $membership->company_id, $isOwner);
+        if ($ctx['enforce_granular'] && ! in_array('*', $ctx['permissions'], true)) {
+            $simulatedReq = Request::create('/' . $prevPath, 'GET');
+            $requiredPerm = $rbac->requiredPermissionForRequest($simulatedReq, $home['portal']);
+            if ($requiredPerm !== null && ! in_array($requiredPerm, $ctx['permissions'], true)) {
+                return redirect($home['url']);
+            }
+        }
 
         return back();
     }

@@ -8,6 +8,7 @@ use App\Models\PayrollRun;
 use App\Models\Reimbursement;
 use App\Services\FinanceService;
 use App\Services\ReimbursementService;
+use App\Services\WorkspaceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -219,9 +220,19 @@ class FinancePortalController extends Controller
 
         $data = $this->financeService->listExpenses($companyId, $branchId, $filters);
 
+        $membership = \App\Models\CompanyUser::where('company_id', $companyId)
+            ->where('user_id', $request->user()->id)
+            ->where('status', 'active')
+            ->first();
+
+        $allowedIds = $membership
+            ? app(WorkspaceService::class)->resolveAllowedBranchIds($request->user(), $membership)
+            : ($branchId ? [$branchId] : []);
+
         $branches = DB::table('branches')
             ->where('company_id', $companyId)
             ->whereNull('deleted_at')
+            ->when($allowedIds !== null, fn ($q) => $q->whereIn('id', $allowedIds))
             ->orderBy('name')
             ->get(['id', 'name', 'code']);
 

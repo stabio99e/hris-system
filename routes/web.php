@@ -10,6 +10,7 @@ use App\Http\Middleware\EnsurePortalRole;
 use App\Http\Middleware\ResolveWorkspaceContext;
 use App\Models\CompanyUser;
 use App\Services\PricingService;
+use App\Services\RbacService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -61,24 +62,21 @@ Route::post('/login', function (Request $request) {
         return back()->withErrors(['email' => 'Akun Anda tidak aktif atau belum terdaftar pada workspace manapun.']);
     }
 
-    // Arahkan ke portal sesuai role pada workspace aktif (bukan selalu HR).
-    $membership = $activeMemberships->sortByDesc('last_switched_at')->first();
-    $isOwner = $activeMemberships->contains('is_owner', true);
-    $role = DB::table('model_has_roles')
-        ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
-        ->where('model_has_roles.company_id', $membership->company_id)
-        ->where('model_has_roles.model_type', get_class($user))
-        ->where('model_has_roles.model_id', $user->id)
-        ->value('roles.name');
+    // Arahkan ke portal sesuai role & permissions pada workspace aktif yang memiliki akses web portal
+    $rbac = app(RbacService::class);
+    $resolvedHome = null;
+    $chosenMembership = null;
 
-    $home = match (true) {
-        $isOwner || $role === 'hr_admin' => '/portal/hr/dashboard',
-        $role === 'manager' => '/portal/manager/dashboard',
-        $role === 'finance' => '/portal/finance/dashboard',
-        default => null,
-    };
+    foreach ($activeMemberships->sortByDesc('last_switched_at') as $cand) {
+        $homeCandidate = $rbac->resolveHomePortal($user, $cand, (bool) $cand->is_owner);
+        if ($homeCandidate !== null) {
+            $resolvedHome = $homeCandidate;
+            $chosenMembership = $cand;
+            break;
+        }
+    }
 
-    if ($home === null) {
+    if ($resolvedHome === null) {
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
@@ -87,7 +85,14 @@ Route::post('/login', function (Request $request) {
         ]);
     }
 
-    return redirect()->intended($home);
+    if ($chosenMembership) {
+        $chosenMembership->update(['last_switched_at' => now()]);
+    }
+
+    // Hindari redirect->intended() ke URL portal role akun sebelumnya yang menyebabkan 403
+    $request->session()->forget('url.intended');
+
+    return redirect($resolvedHome['url']);
 });
 
 Route::post('/logout', function (Request $request) {
@@ -114,8 +119,26 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
     // Manager Portal
     Route::prefix('manager')->middleware(EnsurePortalRole::class . ':manager')->group(function () {
         Route::get('dashboard', [ManagerPortalController::class, 'dashboard']);
+
+        Route::get('directory', [ManagerPortalController::class, 'directory']);
+        Route::post('directory/assign', [ManagerPortalController::class, 'assignTeamMember']);
+        Route::delete('directory/{id}/unassign', [ManagerPortalController::class, 'unassignTeamMember'])->whereNumber('id');
+
+        Route::get('attendance', [ManagerPortalController::class, 'attendance']);
+        Route::post('attendance/overtime', [ManagerPortalController::class, 'storeOvertime']);
+        Route::post('attendance/overtime/{id}/decide', [ManagerPortalController::class, 'decideOvertime'])->whereNumber('id');
+
         Route::get('leave-approvals', [ManagerPortalController::class, 'leaveApprovals']);
-        Route::post('leave-approvals/{leaveRequest}', [ManagerPortalController::class, 'updateLeaveApproval']);
+        Route::post('leave-approvals/{id}', [ManagerPortalController::class, 'updateLeaveApproval'])->whereNumber('id');
+
+        Route::get('reimbursements', [ManagerPortalController::class, 'reimbursements']);
+        Route::post('reimbursements/{id}/decide', [ManagerPortalController::class, 'decideReimbursement'])->whereNumber('id');
+
+        Route::get('performance', [ManagerPortalController::class, 'performance']);
+        Route::post('performance/kpis', [ManagerPortalController::class, 'storeTeamKpi']);
+        Route::put('performance/kpis/{id}', [ManagerPortalController::class, 'updateTeamKpi'])->whereNumber('id');
+        Route::delete('performance/kpis/{id}', [ManagerPortalController::class, 'destroyTeamKpi'])->whereNumber('id');
+        Route::post('performance/reviews', [ManagerPortalController::class, 'savePerformanceReview']);
     });
 
     // HR & Admin Portal
@@ -129,6 +152,7 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
         Route::put('employees/{id}', [HrPortalController::class, 'updateEmployee'])->whereNumber('id');
         Route::delete('employees/{id}', [HrPortalController::class, 'destroyEmployee'])->whereNumber('id');
         Route::post('employees/{id}/transfer-branch', [HrPortalController::class, 'transferBranch'])->whereNumber('id');
+        Route::post('employees/bulk-assign', [HrPortalController::class, 'bulkAssignEmployees']);
         Route::post('employees/{id}/account', [HrPortalController::class, 'provisionEmployeeAccount'])->whereNumber('id');
 
         Route::get('recruitment', [HrPortalController::class, 'recruitment']);
@@ -226,4 +250,9 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
         Route::get('reports', [FinancePortalController::class, 'reports']);
         Route::get('reports/export', [FinancePortalController::class, 'exportFinancialReportCsv']);
     });
+});
+
+// Fallback route agar semua URL 404 tetap melewati middleware session/auth web dan menampilkan ErrorPage sesuai sesi user
+Route::fallback(function () {
+    abort(404);
 });

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\CompanyUser;
+use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,62 @@ class WorkspaceService
             ->get();
     }
 
-    public function switchWorkspace(User $user, int $companyId, ?int $branchId = null): CompanyUser
+    /**
+     * Returns null if the user has full all-branch access (Owner or hr_admin) on this workspace,
+     * or an array of strictly allowed branch IDs for restricted roles (manager, finance, employee, etc.).
+     *
+     * @return array<int>|null
+     */
+    public function resolveAllowedBranchIds(User $user, CompanyUser $membership): ?array
+    {
+        if ($membership->is_owner) {
+            return null;
+        }
+
+        $role = DB::table('model_has_roles')
+            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->where('model_has_roles.company_id', $membership->company_id)
+            ->where('model_has_roles.model_type', User::class)
+            ->where('model_has_roles.model_id', $user->id)
+            ->value('roles.name');
+
+        if ($role === 'hr_admin') {
+            return null;
+        }
+
+        $activeCompanyBranchIds = Branch::withoutGlobalScopes()
+            ->where('company_id', $membership->company_id)
+            ->whereNull('deleted_at')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $pivotBranchIds = DB::table('branch_user')
+            ->where('company_user_id', $membership->id)
+            ->pluck('branch_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $validPivotIds = array_values(array_intersect($pivotBranchIds, $activeCompanyBranchIds));
+        if (! empty($validPivotIds)) {
+            return $validPivotIds;
+        }
+
+        $empBranchId = Employee::withoutGlobalScopes()
+            ->where('company_id', $membership->company_id)
+            ->where('user_id', $user->id)
+            ->whereNull('deleted_at')
+            ->value('branch_id');
+
+        $fallbackId = $empBranchId ? (int) $empBranchId : ($membership->default_branch_id ? (int) $membership->default_branch_id : null);
+        if ($fallbackId && in_array($fallbackId, $activeCompanyBranchIds, true)) {
+            return [$fallbackId];
+        }
+
+        return ! empty($activeCompanyBranchIds) ? [$activeCompanyBranchIds[0]] : [];
+    }
+
+    public function switchWorkspace(User $user, int $companyId, ?int $branchId = null, bool $branchExplicit = true): CompanyUser
     {
         $membership = CompanyUser::with(['company', 'branches'])
             ->where('user_id', $user->id)
@@ -33,26 +89,53 @@ class WorkspaceService
 
         if (! $membership) {
             throw ValidationException::withMessages([
-                'company_id' => ['You do not have access to this company workspace.'],
+                'company_id' => ['Anda tidak memiliki akses ke workspace perusahaan ini.'],
             ]);
         }
 
-        if ($branchId !== null) {
-            $belongsToCompany = Branch::withoutGlobalScopes()
-                ->where('id', $branchId)
-                ->where('company_id', $companyId)
-                ->whereNull('deleted_at')
-                ->exists();
+        $allowedBranchIds = $this->resolveAllowedBranchIds($user, $membership);
 
-            if (! $belongsToCompany || ($membership->branches->isNotEmpty() && ! $membership->branches->contains('id', $branchId))) {
-                throw ValidationException::withMessages([
-                    'branch_id' => ['You do not have access to this branch.'],
-                ]);
+        if ($allowedBranchIds === null) {
+            // Owner / HR Admin: boleh akses semua cabang (null) maupun cabang spesifik
+            if (! $branchExplicit) {
+                $nextBranchId = $membership->default_branch_id;
+                if ($nextBranchId && ! Branch::withoutGlobalScopes()->where('id', $nextBranchId)->where('company_id', $companyId)->whereNull('deleted_at')->exists()) {
+                    $nextBranchId = null;
+                }
+            } else {
+                if ($branchId !== null) {
+                    $belongsToCompany = Branch::withoutGlobalScopes()
+                        ->where('id', $branchId)
+                        ->where('company_id', $companyId)
+                        ->whereNull('deleted_at')
+                        ->exists();
+
+                    if (! $belongsToCompany) {
+                        throw ValidationException::withMessages([
+                            'branch_id' => ['Cabang tidak ditemukan pada workspace ini.'],
+                        ]);
+                    }
+                }
+                $nextBranchId = $branchId;
+            }
+        } else {
+            // Manager / Finance / Role terbatas: hanya boleh mengakses cabang yang ditetapkan
+            if (! $branchExplicit || $branchId === null) {
+                $nextBranchId = ($membership->default_branch_id && in_array((int) $membership->default_branch_id, $allowedBranchIds, true))
+                    ? (int) $membership->default_branch_id
+                    : ($allowedBranchIds[0] ?? null);
+            } else {
+                if (! in_array((int) $branchId, $allowedBranchIds, true)) {
+                    throw ValidationException::withMessages([
+                        'branch_id' => ['Anda tidak memiliki akses ke cabang tersebut.'],
+                    ]);
+                }
+                $nextBranchId = (int) $branchId;
             }
         }
 
         $membership->update([
-            'default_branch_id' => $branchId,
+            'default_branch_id' => $nextBranchId,
             'last_switched_at' => now(),
         ]);
 

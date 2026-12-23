@@ -55,12 +55,23 @@ class EmployeeService
             app()->bound('currentCompanyId') ? (int) app('currentCompanyId') : 0,
             $userIds
         );
+        $wsAssignmentsByUser = $this->workspaceAssignmentsMap($userIds);
 
-        return $paginator->through(function (Employee $e) use ($salaries, $accounts) {
+        return $paginator->through(function (Employee $e) use ($salaries, $accounts, $wsAssignmentsByUser) {
             $e->setAttribute('basic_salary', (float) ($salaries[$e->id] ?? 0));
             $meta = $e->user_id ? ($accounts[$e->user_id] ?? null) : null;
             $e->setAttribute('account_role', $meta['role'] ?? null);
             $e->setAttribute('account_email', $meta['email'] ?? null);
+
+            $assignments = ($e->user_id && ! empty($wsAssignmentsByUser[$e->user_id]))
+                ? $wsAssignmentsByUser[$e->user_id]
+                : [(string) $e->company_id => [(int) $e->branch_id]];
+
+            if (empty($assignments[(string) $e->company_id]) && $e->branch_id) {
+                $assignments[(string) $e->company_id] = [(int) $e->branch_id];
+            }
+
+            $e->setAttribute('workspace_assignments', $assignments);
 
             return $e;
         });
@@ -142,9 +153,16 @@ class EmployeeService
             $employee->update($data);
 
             if ($employee->user_id && isset($data['branch_id'])) {
-                CompanyUser::where('company_id', $employee->company_id)
+                $cu = CompanyUser::where('company_id', $employee->company_id)
                     ->where('user_id', $employee->user_id)
-                    ->update(['default_branch_id' => $data['branch_id']]);
+                    ->first();
+
+                if ($cu) {
+                    $cu->update(['default_branch_id' => $data['branch_id']]);
+                    if (! $cu->is_owner) {
+                        $this->syncAssignedBranches($cu->id, [(int) $data['branch_id']]);
+                    }
+                }
             }
 
             if ($salary !== null) {
@@ -193,7 +211,7 @@ class EmployeeService
                 'email' => $data['email'],
             ]);
 
-            CompanyUser::updateOrCreate(
+            $cu = CompanyUser::updateOrCreate(
                 ['company_id' => $employee->company_id, 'user_id' => $user->id],
                 [
                     'default_branch_id' => $employee->branch_id,
@@ -201,10 +219,12 @@ class EmployeeService
                 ]
             );
 
-            $isOwner = CompanyUser::where('company_id', $employee->company_id)
-                ->where('user_id', $user->id)
-                ->where('is_owner', true)
-                ->exists();
+            $isOwner = (bool) $cu->is_owner;
+            if (! $isOwner && ($data['role'] ?? 'employee') !== 'hr_admin' && $employee->branch_id) {
+                $this->syncAssignedBranches($cu->id, [(int) $employee->branch_id]);
+            } elseif ($isOwner || ($data['role'] ?? 'employee') === 'hr_admin') {
+                DB::table('branch_user')->where('company_user_id', $cu->id)->delete();
+            }
 
             $roleName = $isOwner ? 'hr_admin' : ($data['role'] ?? 'employee');
             $roleId = DB::table('roles')
@@ -445,6 +465,748 @@ class EmployeeService
         }
 
         return $map;
+    }
+
+    /**
+     * Batch-load active multi-workspace & multi-branch assignments for a list of user IDs (zero N+1).
+     *
+     * @param  array<int>  $userIds
+     * @return array<int, array<string, array<int>>>
+     */
+    private function workspaceAssignmentsMap(array $userIds): array
+    {
+        if (empty($userIds)) {
+            return [];
+        }
+
+        $companyUsers = DB::table('company_users')
+            ->join('companies', 'companies.id', '=', 'company_users.company_id')
+            ->whereIn('company_users.user_id', $userIds)
+            ->where('company_users.status', 'active')
+            ->whereNull('companies.deleted_at')
+            ->select('company_users.id', 'company_users.user_id', 'company_users.company_id', 'company_users.default_branch_id')
+            ->get();
+
+        if ($companyUsers->isEmpty()) {
+            return [];
+        }
+
+        $cuIds = $companyUsers->pluck('id')->all();
+        $pivots = DB::table('branch_user')
+            ->join('branches', 'branches.id', '=', 'branch_user.branch_id')
+            ->whereIn('branch_user.company_user_id', $cuIds)
+            ->whereNull('branches.deleted_at')
+            ->select('branch_user.company_user_id', 'branch_user.branch_id')
+            ->get()
+            ->groupBy('company_user_id');
+
+        $empBranches = DB::table('employees')
+            ->whereIn('user_id', $userIds)
+            ->whereNull('deleted_at')
+            ->where('employment_status', '!=', 'resigned')
+            ->select('user_id', 'company_id', 'branch_id')
+            ->get()
+            ->keyBy(fn ($r) => $r->user_id . ':' . $r->company_id);
+
+        $result = [];
+        foreach ($companyUsers as $cu) {
+            $branchIds = ($pivots[$cu->id] ?? collect())
+                ->pluck('branch_id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all();
+
+            if (empty($branchIds)) {
+                $empRow = $empBranches[$cu->user_id . ':' . $cu->company_id] ?? null;
+                $fallback = $empRow?->branch_id ?? $cu->default_branch_id;
+                if ($fallback) {
+                    $branchIds = [(int) $fallback];
+                }
+            }
+
+            if (! empty($branchIds)) {
+                $result[(int) $cu->user_id][(string) $cu->company_id] = $branchIds;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Assign multiple employees simultaneously across ONE OR MULTIPLE companies AND ONE OR MULTIPLE branches per company.
+     *
+     * @param  array<int>  $employeeIds
+     * @param  array<int, array{company_id: int, branch_ids: array<int>}>  $assignments
+     * @return array{employee_count: int, workspace_count: int, total_branches: int}
+     */
+    public function bulkAssignMultiWorkspaces(
+        User $actor,
+        int $sourceCompanyId,
+        array $employeeIds,
+        array $assignments,
+        bool $revokeUnchecked = false
+    ): array {
+        if (empty($assignments)) {
+            throw ValidationException::withMessages([
+                'assignments' => ['Pilih minimal 1 workspace perusahaan dan 1 cabang.'],
+            ]);
+        }
+
+        // All active workspaces where actor is Owner or hr_admin
+        $actorMemberships = CompanyUser::where('user_id', $actor->id)
+            ->where('status', 'active')
+            ->get()
+            ->keyBy('company_id');
+
+        $actorHrCompanyIds = [];
+        foreach ($actorMemberships as $cid => $m) {
+            $isHr = $m->is_owner || DB::table('model_has_roles')
+                ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+                ->where('model_has_roles.company_id', $cid)
+                ->where('model_has_roles.model_type', User::class)
+                ->where('model_has_roles.model_id', $actor->id)
+                ->where('roles.name', 'hr_admin')
+                ->exists();
+
+            if ($isHr) {
+                $actorHrCompanyIds[] = (int) $cid;
+            }
+        }
+
+        $validatedAssignments = [];
+        $totalBranchesCount = 0;
+
+        foreach ($assignments as $item) {
+            $cid = (int) ($item['company_id'] ?? 0);
+            $rawBranchIds = array_values(array_unique(array_map('intval', $item['branch_ids'] ?? [])));
+
+            if (! in_array($cid, $actorHrCompanyIds, true)) {
+                throw ValidationException::withMessages([
+                    'assignments' => ['Anda tidak memiliki akses HR Admin / Owner pada salah satu workspace tujuan.'],
+                ]);
+            }
+
+            $validBranches = Branch::withoutGlobalScopes()
+                ->where('company_id', $cid)
+                ->whereIn('id', $rawBranchIds)
+                ->whereNull('deleted_at')
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->values()
+                ->all();
+
+            if (empty($validBranches)) {
+                $compName = Company::withoutGlobalScopes()->where('id', $cid)->value('name') ?? "#{$cid}";
+                throw ValidationException::withMessages([
+                    'assignments' => ["Pilih minimal 1 cabang pada workspace {$compName}."],
+                ]);
+            }
+
+            $validatedAssignments[$cid] = $validBranches;
+            $totalBranchesCount += count($validBranches);
+        }
+
+        $employees = Employee::with('department')
+            ->where('company_id', $sourceCompanyId)
+            ->whereIn('id', $employeeIds)
+            ->get();
+
+        if ($employees->isEmpty()) {
+            throw ValidationException::withMessages([
+                'employee_ids' => ['Pilih minimal 1 karyawan terlebih dahulu.'],
+            ]);
+        }
+
+        $salaries = $this->basicSalaryMap($employees->pluck('id')->all());
+        $accountMeta = $this->accountMetaMap(
+            $sourceCompanyId,
+            $employees->pluck('user_id')->filter()->unique()->values()->all()
+        );
+
+        DB::transaction(function () use (
+            $employees,
+            $sourceCompanyId,
+            $validatedAssignments,
+            $revokeUnchecked,
+            $actorHrCompanyIds,
+            $salaries,
+            $accountMeta
+        ) {
+            $selectedCompanyIds = array_keys($validatedAssignments);
+
+            foreach ($employees as $emp) {
+                $roleName = ($emp->user_id && ! empty($accountMeta[$emp->user_id]['role']))
+                    ? $accountMeta[$emp->user_id]['role']
+                    : 'employee';
+                $salary = (float) ($salaries[$emp->id] ?? 0);
+
+                // 1. Grant / update every checked workspace + its checked branches
+                foreach ($validatedAssignments as $targetCompanyId => $validBranchIds) {
+                    $primaryBranchId = $validBranchIds[0];
+
+                    if ($targetCompanyId === $sourceCompanyId) {
+                        $emp->update(['branch_id' => $primaryBranchId]);
+
+                        if ($emp->user_id) {
+                            $this->grantWorkspaceMembership(
+                                $emp->user_id,
+                                $sourceCompanyId,
+                                $primaryBranchId,
+                                $validBranchIds,
+                                $roleName,
+                                $sourceCompanyId
+                            );
+                        }
+                    } else {
+                        $targetDeptId = $this->resolveTargetDepartmentId($targetCompanyId, $emp->department);
+
+                        $existingTarget = Employee::withoutGlobalScopes()
+                            ->where('company_id', $targetCompanyId)
+                            ->whereNull('deleted_at')
+                            ->where(function ($q) use ($emp) {
+                                if ($emp->user_id) {
+                                    $q->where('user_id', $emp->user_id);
+                                } elseif ($emp->email) {
+                                    $q->where('email', $emp->email);
+                                } else {
+                                    $q->where('employee_code', $emp->employee_code);
+                                }
+                            })
+                            ->first();
+
+                        if ($existingTarget) {
+                            Employee::withoutGlobalScopes()
+                                ->where('id', $existingTarget->id)
+                                ->update([
+                                    'branch_id' => $primaryBranchId,
+                                    'department_id' => $targetDeptId ?? $existingTarget->department_id,
+                                    'employment_status' => $existingTarget->employment_status === 'resigned' ? 'permanent' : $existingTarget->employment_status,
+                                    'resign_date' => null,
+                                    'updated_at' => now(),
+                                ]);
+                        } else {
+                            $this->assertEmployeeQuota($targetCompanyId);
+                            $newCode = $this->resolveUniqueEmployeeCode($targetCompanyId, $emp->employee_code);
+                            $this->cloneEmployeeToCompany($emp, $targetCompanyId, $primaryBranchId, $targetDeptId, $newCode, $salary);
+                        }
+
+                        if ($emp->user_id) {
+                            $this->grantWorkspaceMembership(
+                                $emp->user_id,
+                                $targetCompanyId,
+                                $primaryBranchId,
+                                $validBranchIds,
+                                $roleName,
+                                $sourceCompanyId
+                            );
+                        }
+                    }
+                }
+
+                // 2. Optionally revoke workspaces managed by actor that were unchecked
+                if ($revokeUnchecked) {
+                    $uncheckedCompanyIds = array_diff($actorHrCompanyIds, $selectedCompanyIds);
+                    foreach ($uncheckedCompanyIds as $unselectedCid) {
+                        if ($emp->user_id) {
+                            $isOwnerThere = CompanyUser::where('company_id', $unselectedCid)
+                                ->where('user_id', $emp->user_id)
+                                ->where('is_owner', true)
+                                ->exists();
+
+                            if ($isOwnerThere) {
+                                continue;
+                            }
+
+                            DB::table('model_has_roles')
+                                ->where('company_id', $unselectedCid)
+                                ->where('model_type', User::class)
+                                ->where('model_id', $emp->user_id)
+                                ->delete();
+
+                            CompanyUser::where('company_id', $unselectedCid)
+                                ->where('user_id', $emp->user_id)
+                                ->delete();
+                        }
+
+                        $empInUnchecked = Employee::withoutGlobalScopes()
+                            ->where('company_id', $unselectedCid)
+                            ->whereNull('deleted_at')
+                            ->where(function ($q) use ($emp) {
+                                if ($emp->user_id) {
+                                    $q->where('user_id', $emp->user_id);
+                                } else {
+                                    $q->where('id', $emp->id);
+                                }
+                            })
+                            ->first();
+
+                        if ($empInUnchecked) {
+                            $hasHistory = DB::table('payslips')->where('employee_id', $empInUnchecked->id)->exists()
+                                || DB::table('attendances')->where('employee_id', $empInUnchecked->id)->exists()
+                                || DB::table('leave_requests')->where('employee_id', $empInUnchecked->id)->exists()
+                                || DB::table('reimbursements')->where('employee_id', $empInUnchecked->id)->exists();
+
+                            if ($hasHistory) {
+                                Employee::withoutGlobalScopes()
+                                    ->where('id', $empInUnchecked->id)
+                                    ->update(['employment_status' => 'resigned', 'resign_date' => today(), 'updated_at' => now()]);
+                            } else {
+                                DB::table('employee_salaries')->where('employee_id', $empInUnchecked->id)->delete();
+                                Employee::withoutGlobalScopes()->where('id', $empInUnchecked->id)->forceDelete();
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        return [
+            'employee_count' => $employees->count(),
+            'workspace_count' => count($validatedAssignments),
+            'total_branches' => $totalBranchesCount,
+        ];
+    }
+
+    /**
+     * Bulk assign / transfer multiple employees to a target workspace (company) and one or more branches.
+     *
+     * @param  array<int>  $employeeIds
+     * @param  array<int>  $targetBranchIds
+     * @param  'copy'|'move'  $mode
+     * @return array{count:int, target_company:string, target_branch:string, same_company:bool, mode:string}
+     */
+    public function bulkAssignWorkspaceAndBranch(
+        User $actor,
+        int $sourceCompanyId,
+        array $employeeIds,
+        int $targetCompanyId,
+        array $targetBranchIds,
+        string $mode = 'copy'
+    ): array {
+        $targetCompany = Company::withoutGlobalScopes()->whereNull('deleted_at')->findOrFail($targetCompanyId);
+        $targetMembership = CompanyUser::where('user_id', $actor->id)
+            ->where('company_id', $targetCompanyId)
+            ->where('status', 'active')
+            ->first();
+
+        if (! $targetMembership) {
+            throw ValidationException::withMessages([
+                'target_company_id' => ['Anda tidak memiliki akses ke workspace tujuan.'],
+            ]);
+        }
+
+        $hasHrAccessOnTarget = $targetMembership->is_owner || DB::table('model_has_roles')
+            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->where('model_has_roles.company_id', $targetCompanyId)
+            ->where('model_has_roles.model_type', User::class)
+            ->where('model_has_roles.model_id', $actor->id)
+            ->where('roles.name', 'hr_admin')
+            ->exists();
+
+        if (! $hasHrAccessOnTarget) {
+            throw ValidationException::withMessages([
+                'target_company_id' => ['Anda memerlukan akses HR Admin / Owner pada workspace tujuan.'],
+            ]);
+        }
+
+        $targetBranches = Branch::withoutGlobalScopes()
+            ->where('company_id', $targetCompanyId)
+            ->whereIn('id', $targetBranchIds)
+            ->whereNull('deleted_at')
+            ->get();
+
+        if ($targetBranches->isEmpty()) {
+            throw ValidationException::withMessages([
+                'target_branch_ids' => ['Cabang tujuan tidak valid untuk workspace yang dipilih.'],
+            ]);
+        }
+
+        $primaryBranch = $targetBranches->first();
+        $validBranchIds = $targetBranches->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+        $branchSummaryName = $targetBranches->pluck('name')->implode(', ');
+
+        $employees = Employee::with('department')
+            ->where('company_id', $sourceCompanyId)
+            ->whereIn('id', $employeeIds)
+            ->get();
+
+        if ($employees->isEmpty()) {
+            throw ValidationException::withMessages([
+                'employee_ids' => ['Pilih minimal 1 karyawan terlebih dahulu.'],
+            ]);
+        }
+
+        $sameCompany = $sourceCompanyId === $targetCompanyId;
+
+        if ($sameCompany) {
+            DB::transaction(function () use ($sourceCompanyId, $employees, $primaryBranch, $validBranchIds) {
+                $ids = $employees->pluck('id')->all();
+                Employee::where('company_id', $sourceCompanyId)
+                    ->whereIn('id', $ids)
+                    ->update(['branch_id' => $primaryBranch->id, 'updated_at' => now()]);
+
+                $userIds = $employees->pluck('user_id')->filter()->unique()->values()->all();
+                if (! empty($userIds)) {
+                    $companyUsers = CompanyUser::where('company_id', $sourceCompanyId)
+                        ->whereIn('user_id', $userIds)
+                        ->get();
+
+                    foreach ($companyUsers as $cu) {
+                        $cu->update(['default_branch_id' => $primaryBranch->id]);
+                        if (! $cu->is_owner) {
+                            $this->syncAssignedBranches($cu->id, $validBranchIds);
+                        }
+                    }
+                }
+            });
+
+            return [
+                'count' => $employees->count(),
+                'target_company' => $targetCompany->name,
+                'target_branch' => $branchSummaryName,
+                'same_company' => true,
+                'mode' => 'branch',
+            ];
+        }
+
+        $salaries = $this->basicSalaryMap($employees->pluck('id')->all());
+        $accountMeta = $this->accountMetaMap(
+            $sourceCompanyId,
+            $employees->pluck('user_id')->filter()->unique()->values()->all()
+        );
+
+        DB::transaction(function () use ($employees, $sourceCompanyId, $targetCompanyId, $primaryBranch, $validBranchIds, $mode, $salaries, $accountMeta) {
+            foreach ($employees as $emp) {
+                $targetDeptId = $this->resolveTargetDepartmentId($targetCompanyId, $emp->department);
+                $roleName = ($emp->user_id && ! empty($accountMeta[$emp->user_id]['role']))
+                    ? $accountMeta[$emp->user_id]['role']
+                    : 'employee';
+                $salary = (float) ($salaries[$emp->id] ?? 0);
+
+                $existingTarget = Employee::withoutGlobalScopes()
+                    ->where('company_id', $targetCompanyId)
+                    ->whereNull('deleted_at')
+                    ->where(function ($q) use ($emp) {
+                        if ($emp->user_id) {
+                            $q->where('user_id', $emp->user_id);
+                        } elseif ($emp->email) {
+                            $q->where('email', $emp->email);
+                        } else {
+                            $q->where('employee_code', $emp->employee_code);
+                        }
+                    })
+                    ->first();
+
+                if ($mode === 'copy') {
+                    if ($existingTarget) {
+                        Employee::withoutGlobalScopes()
+                            ->where('id', $existingTarget->id)
+                            ->update([
+                                'branch_id' => $primaryBranch->id,
+                                'department_id' => $targetDeptId ?? $existingTarget->department_id,
+                                'updated_at' => now(),
+                            ]);
+                    } else {
+                        $this->assertEmployeeQuota($targetCompanyId);
+                        $newCode = $this->resolveUniqueEmployeeCode($targetCompanyId, $emp->employee_code);
+                        $this->cloneEmployeeToCompany($emp, $targetCompanyId, $primaryBranch->id, $targetDeptId, $newCode, $salary);
+                    }
+
+                    if ($emp->user_id) {
+                        $this->grantWorkspaceMembership($emp->user_id, $targetCompanyId, $primaryBranch->id, $validBranchIds, $roleName);
+                    }
+                } else {
+                    // Mode 'move' (Mutasi ke Workspace Tujuan)
+                    $hasHistory = DB::table('payslips')->where('employee_id', $emp->id)->exists()
+                        || DB::table('attendances')->where('employee_id', $emp->id)->exists()
+                        || DB::table('leave_requests')->where('employee_id', $emp->id)->exists()
+                        || DB::table('reimbursements')->where('employee_id', $emp->id)->exists();
+
+                    if ($existingTarget) {
+                        Employee::withoutGlobalScopes()
+                            ->where('id', $existingTarget->id)
+                            ->update([
+                                'branch_id' => $primaryBranch->id,
+                                'department_id' => $targetDeptId ?? $existingTarget->department_id,
+                                'employment_status' => $emp->employment_status === 'resigned' ? 'permanent' : $emp->employment_status,
+                                'updated_at' => now(),
+                            ]);
+
+                        if ($hasHistory) {
+                            $emp->update(['employment_status' => 'resigned', 'resign_date' => today()]);
+                        } else {
+                            DB::table('employee_salaries')->where('employee_id', $emp->id)->delete();
+                            $emp->forceDelete();
+                        }
+                    } elseif (! $hasHistory) {
+                        $this->assertEmployeeQuota($targetCompanyId);
+                        $newCode = $this->resolveUniqueEmployeeCode($targetCompanyId, $emp->employee_code);
+                        $targetCompId = $this->basicComponentId($targetCompanyId);
+
+                        Employee::withoutGlobalScopes()
+                            ->where('id', $emp->id)
+                            ->update([
+                                'company_id' => $targetCompanyId,
+                                'branch_id' => $primaryBranch->id,
+                                'department_id' => $targetDeptId,
+                                'manager_id' => null,
+                                'employee_code' => $newCode,
+                                'updated_at' => now(),
+                            ]);
+
+                        DB::table('employee_salaries')->updateOrInsert(
+                            ['employee_id' => $emp->id, 'salary_component_id' => $targetCompId],
+                            [
+                                'company_id' => $targetCompanyId,
+                                'amount' => $salary,
+                                'effective_date' => now()->toDateString(),
+                                'updated_at' => now(),
+                                'created_at' => now(),
+                            ]
+                        );
+                        DB::table('employee_salaries')
+                            ->where('employee_id', $emp->id)
+                            ->where('company_id', $sourceCompanyId)
+                            ->delete();
+                    } else {
+                        $this->assertEmployeeQuota($targetCompanyId);
+                        $newCode = $this->resolveUniqueEmployeeCode($targetCompanyId, $emp->employee_code);
+                        $this->cloneEmployeeToCompany($emp, $targetCompanyId, $primaryBranch->id, $targetDeptId, $newCode, $salary);
+                        $emp->update(['employment_status' => 'resigned', 'resign_date' => today()]);
+                    }
+
+                    if ($emp->user_id) {
+                        $this->grantWorkspaceMembership($emp->user_id, $targetCompanyId, $primaryBranch->id, $validBranchIds, $roleName);
+
+                        $isSourceOwner = CompanyUser::where('company_id', $sourceCompanyId)
+                            ->where('user_id', $emp->user_id)
+                            ->where('is_owner', true)
+                            ->exists();
+
+                        if (! $isSourceOwner) {
+                            DB::table('model_has_roles')
+                                ->where('company_id', $sourceCompanyId)
+                                ->where('model_type', User::class)
+                                ->where('model_id', $emp->user_id)
+                                ->delete();
+
+                            CompanyUser::where('company_id', $sourceCompanyId)
+                                ->where('user_id', $emp->user_id)
+                                ->delete();
+                        }
+                    }
+                }
+            }
+        });
+
+        return [
+            'count' => $employees->count(),
+            'target_company' => $targetCompany->name,
+            'target_branch' => $branchSummaryName,
+            'same_company' => false,
+            'mode' => $mode,
+        ];
+    }
+
+    private function resolveTargetDepartmentId(int $targetCompanyId, ?Department $sourceDept): ?int
+    {
+        if (! $sourceDept) {
+            return null;
+        }
+
+        $existing = DB::table('departments')
+            ->where('company_id', $targetCompanyId)
+            ->whereNull('deleted_at')
+            ->where(function ($q) use ($sourceDept) {
+                if ($sourceDept->code) {
+                    $q->where('code', $sourceDept->code)->orWhere('name', $sourceDept->name);
+                } else {
+                    $q->where('name', $sourceDept->name);
+                }
+            })
+            ->value('id');
+
+        if ($existing) {
+            return (int) $existing;
+        }
+
+        return (int) DB::table('departments')->insertGetId([
+            'company_id' => $targetCompanyId,
+            'name' => $sourceDept->name,
+            'code' => $sourceDept->code,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function resolveUniqueEmployeeCode(int $targetCompanyId, string $preferredCode): string
+    {
+        $exists = DB::table('employees')
+            ->where('company_id', $targetCompanyId)
+            ->where('employee_code', $preferredCode)
+            ->exists();
+
+        if (! $exists) {
+            return $preferredCode;
+        }
+
+        $prefix = preg_replace('/\d+$/', '', $preferredCode) ?: ($preferredCode . '-');
+        $i = 1;
+        do {
+            $candidate = $prefix . str_pad((string) $i, 3, '0', STR_PAD_LEFT);
+            $taken = DB::table('employees')
+                ->where('company_id', $targetCompanyId)
+                ->where('employee_code', $candidate)
+                ->exists();
+            $i++;
+        } while ($taken && $i < 9999);
+
+        return $candidate;
+    }
+
+    private function cloneEmployeeToCompany(
+        Employee $source,
+        int $targetCompanyId,
+        int $targetBranchId,
+        ?int $targetDeptId,
+        string $employeeCode,
+        float $basicSalary
+    ): Employee {
+        $clone = new Employee([
+            'company_id' => $targetCompanyId,
+            'branch_id' => $targetBranchId,
+            'user_id' => $source->user_id,
+            'department_id' => $targetDeptId,
+            'employee_code' => $employeeCode,
+            'full_name' => $source->full_name,
+            'photo_url' => $source->photo_url,
+            'email' => $source->email,
+            'phone' => $source->phone,
+            'nik_ktp' => $source->nik_ktp,
+            'npwp' => $source->npwp,
+            'ptkp_status' => $source->ptkp_status,
+            'bpjs_kes_number' => $source->bpjs_kes_number,
+            'bpjs_tk_number' => $source->bpjs_tk_number,
+            'is_bpjs_kes_active' => $source->is_bpjs_kes_active,
+            'is_bpjs_tk_active' => $source->is_bpjs_tk_active,
+            'gender' => $source->gender,
+            'birth_date' => $source->birth_date,
+            'marital_status' => $source->marital_status,
+            'address' => $source->address,
+            'employment_status' => $source->employment_status === 'resigned' ? 'permanent' : $source->employment_status,
+            'join_date' => $source->join_date ?? today(),
+            'bank_name' => $source->bank_name,
+            'bank_account_number' => $source->bank_account_number,
+            'bank_account_holder' => $source->bank_account_holder,
+        ]);
+        $clone->company_id = $targetCompanyId;
+        $clone->saveQuietly();
+
+        $compId = $this->basicComponentId($targetCompanyId);
+        DB::table('employee_salaries')->updateOrInsert(
+            ['employee_id' => $clone->id, 'salary_component_id' => $compId],
+            [
+                'company_id' => $targetCompanyId,
+                'amount' => $basicSalary,
+                'effective_date' => now()->toDateString(),
+                'updated_at' => now(),
+                'created_at' => now(),
+            ]
+        );
+
+        return $clone;
+    }
+
+    private function grantWorkspaceMembership(
+        int $userId,
+        int $targetCompanyId,
+        int $primaryBranchId,
+        array $allowedBranchIds,
+        string $roleName,
+        ?int $sourceCompanyId = null
+    ): void {
+        $cu = CompanyUser::updateOrCreate(
+            ['company_id' => $targetCompanyId, 'user_id' => $userId],
+            [
+                'default_branch_id' => $primaryBranchId,
+                'status' => 'active',
+            ]
+        );
+
+        $isOwner = (bool) $cu->is_owner;
+        $effectiveRole = $isOwner ? 'hr_admin' : $roleName;
+
+        if (! $isOwner && $effectiveRole !== 'hr_admin') {
+            $this->syncAssignedBranches($cu->id, $allowedBranchIds);
+        } else {
+            DB::table('branch_user')->where('company_user_id', $cu->id)->delete();
+        }
+
+        $roleId = DB::table('roles')
+            ->where('company_id', $targetCompanyId)
+            ->where('name', $effectiveRole)
+            ->value('id');
+
+        if (! $roleId) {
+            $roleId = DB::table('roles')->insertGetId([
+                'company_id' => $targetCompanyId,
+                'name' => $effectiveRole,
+                'guard_name' => 'web',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // Copy custom role permissions from source company so custom roles behave identically across workspaces
+            if ($sourceCompanyId && $sourceCompanyId !== $targetCompanyId) {
+                $sourceRoleId = DB::table('roles')
+                    ->where('company_id', $sourceCompanyId)
+                    ->where('name', $effectiveRole)
+                    ->value('id');
+
+                if ($sourceRoleId) {
+                    $permIds = DB::table('role_has_permissions')
+                        ->where('role_id', $sourceRoleId)
+                        ->pluck('permission_id');
+
+                    foreach ($permIds as $pid) {
+                        DB::table('role_has_permissions')->insertOrIgnore([
+                            'role_id' => $roleId,
+                            'permission_id' => (int) $pid,
+                        ]);
+                    }
+                }
+            }
+        }
+
+        DB::table('model_has_roles')
+            ->where('company_id', $targetCompanyId)
+            ->where('model_type', User::class)
+            ->where('model_id', $userId)
+            ->delete();
+
+        DB::table('model_has_roles')->insert([
+            'role_id' => $roleId,
+            'company_id' => $targetCompanyId,
+            'model_type' => User::class,
+            'model_id' => $userId,
+        ]);
+    }
+
+    private function syncAssignedBranches(int $companyUserId, array $branchIds): void
+    {
+        DB::table('branch_user')->where('company_user_id', $companyUserId)->delete();
+
+        $now = now();
+        foreach (array_unique(array_map('intval', $branchIds)) as $bId) {
+            if ($bId > 0) {
+                DB::table('branch_user')->insert([
+                    'company_user_id' => $companyUserId,
+                    'branch_id' => $bId,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+        }
     }
 
     private function assertEmployeeQuota(int $companyId): void

@@ -35,16 +35,16 @@ const PORTAL_MENUS = {
             group: 'Overview',
             items: [
                 { label: 'Team Dashboard', href: '/portal/manager/dashboard', icon: 'dashboard' },
-                { label: 'Team Directory', href: '/portal/manager/directory', icon: 'users' },
+                { label: 'Team Directory', href: '/portal/manager/directory', icon: 'users', perm: 'manager.directory.manage' },
             ],
         },
         {
             group: 'Approvals & Time',
             items: [
-                { label: 'Team Attendance', href: '/portal/manager/attendance', icon: 'clock' },
-                { label: 'Leave Approval', href: '/portal/manager/leave-approvals', icon: 'calendar' },
-                { label: 'Reimbursement Approval', href: '/portal/manager/reimbursements', icon: 'wallet' },
-                { label: 'Performance Review', href: '/portal/manager/performance', icon: 'award' },
+                { label: 'Team Attendance', href: '/portal/manager/attendance', icon: 'clock', perm: 'manager.attendance.manage' },
+                { label: 'Leave Approval', href: '/portal/manager/leave-approvals', icon: 'calendar', perm: 'manager.leaves.approve' },
+                { label: 'Reimbursement Approval', href: '/portal/manager/reimbursements', icon: 'wallet', perm: 'manager.reimbursements.approve' },
+                { label: 'Performance Review', href: '/portal/manager/performance', icon: 'award', perm: 'manager.performance.review' },
             ],
         },
     ],
@@ -53,41 +53,41 @@ const PORTAL_MENUS = {
             group: 'Overview',
             items: [
                 { label: 'Ringkasan & Analitik', href: '/portal/hr/dashboard', icon: 'dashboard' },
-                { label: 'Reports & Analytics', href: '/portal/hr/reports', icon: 'chart' },
+                { label: 'Reports & Analytics', href: '/portal/hr/reports', icon: 'chart', perm: 'hr.reports.view' },
             ],
         },
         {
             group: 'People',
             items: [
-                { label: 'Employee Database', href: '/portal/hr/employees', icon: 'users' },
-                { label: 'Organization Structure', href: '/portal/hr/organization', icon: 'network' },
-                { label: 'Recruitment', href: '/portal/hr/recruitment', icon: 'briefcase' },
+                { label: 'Employee Database', href: '/portal/hr/employees', icon: 'users', perm: 'hr.employees.manage' },
+                { label: 'Organization Structure', href: '/portal/hr/organization', icon: 'network', perm: 'hr.organization.manage' },
+                { label: 'Recruitment', href: '/portal/hr/recruitment', icon: 'briefcase', perm: 'hr.recruitment.manage' },
             ],
         },
         {
             group: 'Time & Payroll',
             items: [
-                { label: 'Monitoring Absensi', href: '/portal/hr/attendances', icon: 'clock' },
-                { label: 'Attendance Config', href: '/portal/hr/attendance-config', icon: 'settings' },
-                { label: 'Shift & Work Schedule', href: '/portal/hr/shifts', icon: 'calendar' },
-                { label: 'Leave Policy', href: '/portal/hr/leave-policies', icon: 'shield' },
-                { label: 'Payroll Processing', href: '/portal/hr/payroll', icon: 'wallet' },
+                { label: 'Monitoring Absensi', href: '/portal/hr/attendances', icon: 'clock', perm: 'hr.attendances.view' },
+                { label: 'Attendance Config', href: '/portal/hr/attendance-config', icon: 'settings', perm: 'hr.attendance_config.manage' },
+                { label: 'Shift & Work Schedule', href: '/portal/hr/shifts', icon: 'calendar', perm: 'hr.shifts.manage' },
+                { label: 'Leave Policy', href: '/portal/hr/leave-policies', icon: 'shield', perm: 'hr.leave_policies.manage' },
+                { label: 'Payroll Processing', href: '/portal/hr/payroll', icon: 'wallet', perm: 'hr.payroll.run' },
             ],
         },
         {
             group: 'Growth & Docs',
             items: [
-                { label: 'Performance Management', href: '/portal/hr/performance', icon: 'award' },
-                { label: 'Training Management', href: '/portal/hr/trainings', icon: 'award' },
-                { label: 'Document Management', href: '/portal/hr/documents', icon: 'document' },
+                { label: 'Performance Management', href: '/portal/hr/performance', icon: 'award', perm: 'hr.performance.manage' },
+                { label: 'Training Management', href: '/portal/hr/trainings', icon: 'award', perm: 'hr.trainings.manage' },
+                { label: 'Document Management', href: '/portal/hr/documents', icon: 'document', perm: 'hr.documents.manage' },
             ],
         },
         {
             group: 'System',
             items: [
-                { label: 'User Roles & Permissions', href: '/portal/hr/roles', icon: 'shield' },
-                { label: 'Company Settings', href: '/portal/hr/settings', icon: 'settings' },
-                { label: 'Sampah (Trash)', href: '/portal/hr/trash', icon: 'trash' },
+                { label: 'User Roles & Permissions', href: '/portal/hr/roles', icon: 'shield', perm: 'hr.roles.manage' },
+                { label: 'Company Settings', href: '/portal/hr/settings', icon: 'settings', perm: 'hr.settings.manage' },
+                { label: 'Sampah (Trash)', href: '/portal/hr/trash', icon: 'trash', perm: 'hr.trash.manage' },
             ],
         },
     ],
@@ -96,16 +96,16 @@ const PORTAL_MENUS = {
             group: 'Overview',
             items: [
                 { label: 'Finance Dashboard', href: '/portal/finance/dashboard', icon: 'dashboard' },
-                { label: 'Financial Reports', href: '/portal/finance/reports', icon: 'chart' },
+                { label: 'Financial Reports', href: '/portal/finance/reports', icon: 'chart', perm: 'finance.reports.view' },
             ],
         },
         {
             group: 'Transactions',
             items: [
-                { label: 'Reimbursement Verification', href: '/portal/finance/reimbursements', icon: 'shield' },
-                { label: 'Expense Management', href: '/portal/finance/expenses', icon: 'wallet' },
-                { label: 'Payroll Verification', href: '/portal/finance/payroll-verification', icon: 'document' },
-                { label: 'Payment Status', href: '/portal/finance/payments', icon: 'clock' },
+                { label: 'Reimbursement Verification', href: '/portal/finance/reimbursements', icon: 'shield', perm: 'finance.reimbursements.verify' },
+                { label: 'Expense Management', href: '/portal/finance/expenses', icon: 'wallet', perm: 'finance.expenses.manage' },
+                { label: 'Payroll Verification', href: '/portal/finance/payroll-verification', icon: 'document', perm: 'finance.payroll.verify' },
+                { label: 'Payment Status', href: '/portal/finance/payments', icon: 'clock', perm: 'finance.payments.disburse' },
             ],
         },
     ],
@@ -114,6 +114,11 @@ const PORTAL_MENUS = {
 export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subtitle = '', children }) {
     const { url, props } = usePage();
     const user = props.auth?.user;
+    const userPerms = props.auth?.permissions || ['*'];
+    const hasPerm = (perm) => {
+        if (!perm || userPerms.includes('*')) return true;
+        return userPerms.includes(perm);
+    };
     const workspaces = props.workspaces?.length ? props.workspaces : [{ id: 1, name: 'Workspace', branches: [] }];
 
     const [selectedCompany, setSelectedCompany] = useState(props.currentCompanyId || workspaces[0]?.id || 1);
@@ -136,7 +141,13 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
     const [brRadius, setBrRadius] = useState(100);
     const [wsSubmitting, setWsSubmitting] = useState(false);
 
-    const groups = PORTAL_MENUS[portal] || PORTAL_MENUS.hr;
+    const rawGroups = PORTAL_MENUS[portal] || PORTAL_MENUS.hr;
+    const groups = rawGroups
+        .map((g) => ({
+            ...g,
+            items: g.items.filter((item) => hasPerm(item.perm)),
+        }))
+        .filter((g) => g.items.length > 0);
 
     // Auto-open the group containing the active URL + Overview
     const [openGroups, setOpenGroups] = useState(() => {
@@ -154,6 +165,8 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
     };
 
     const currentCompany = workspaces.find((w) => w.id === Number(selectedCompany)) || workspaces[0];
+    const allowedBranches = currentCompany?.branches || [];
+    const canAllBranches = currentCompany?.can_all_branches ?? (portal === 'hr');
     const allMenus = groups.flatMap((g) => g.items.map((item) => ({ ...item, group: g.group })));
     const filteredMenus = allMenus.filter((m) => m.label.toLowerCase().includes(searchQuery.toLowerCase()));
 
@@ -192,21 +205,27 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                             <span className="w-5 h-5 rounded bg-[#0B0F17] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                                 {currentCompany?.name?.slice(0, 2).toUpperCase()}
                             </span>
-                            <select
-                                value={selectedCompany}
-                                onChange={(e) => {
-                                    const cid = Number(e.target.value);
-                                    setSelectedCompany(cid);
-                                    router.post('/portal/switch-workspace', { company_id: cid });
-                                }}
-                                className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
-                            >
-                                {workspaces.map((w) => (
-                                    <option key={w.id} value={w.id}>{w.name}</option>
-                                ))}
-                            </select>
+                            {workspaces.length <= 1 && portal !== 'hr' ? (
+                                <span className="w-full text-xs font-semibold text-slate-800 truncate">
+                                    {currentCompany?.name}
+                                </span>
+                            ) : (
+                                <select
+                                    value={selectedCompany}
+                                    onChange={(e) => {
+                                        const cid = Number(e.target.value);
+                                        setSelectedCompany(cid);
+                                        router.post('/portal/switch-workspace', { company_id: cid });
+                                    }}
+                                    className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
+                                >
+                                    {workspaces.map((w) => (
+                                        <option key={w.id} value={w.id}>{w.name}</option>
+                                    ))}
+                                </select>
+                            )}
                         </div>
-                        {portal === 'hr' && (
+                        {portal === 'hr' && hasPerm('hr.settings.manage') && (
                             <button
                                 type="button"
                                 onClick={() => setWsModalOpen(true)}
@@ -315,20 +334,32 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                             <span>{portal === 'hr' ? 'Cari menu atau karyawan...' : 'Cari menu portal...'}</span>
                             <kbd className="px-1.5 py-0.5 text-[10px] bg-white border border-slate-200 rounded text-slate-400">⌘K</kbd>
                         </button>
-                        <select
-                            value={selectedBranch}
-                            onChange={(e) => {
-                                const bid = e.target.value ? Number(e.target.value) : null;
-                                setSelectedBranch(bid || '');
-                                router.post('/portal/switch-workspace', { company_id: selectedCompany, branch_id: bid });
-                            }}
-                            className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 focus:outline-none"
-                        >
-                            <option value="">Semua Cabang ({currentCompany?.branches?.length || 0})</option>
-                            {(currentCompany?.branches || []).map((b) => (
-                                <option key={b.id} value={b.id}>{b.name}</option>
-                            ))}
-                        </select>
+                        {!canAllBranches && allowedBranches.length <= 1 ? (
+                            <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700 flex items-center gap-1.5">
+                                <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
+                                </svg>
+                                <span className="truncate">{allowedBranches[0]?.name || 'Cabang Aktif'}</span>
+                            </div>
+                        ) : (
+                            <select
+                                value={selectedBranch}
+                                onChange={(e) => {
+                                    const bid = e.target.value ? Number(e.target.value) : null;
+                                    setSelectedBranch(bid || '');
+                                    router.post('/portal/switch-workspace', { company_id: selectedCompany, branch_id: bid });
+                                }}
+                                className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 focus:outline-none"
+                            >
+                                {canAllBranches && (
+                                    <option value="">Semua Cabang ({allowedBranches.length})</option>
+                                )}
+                                {allowedBranches.map((b) => (
+                                    <option key={b.id} value={b.id}>{b.name}</option>
+                                ))}
+                            </select>
+                        )}
                     </div>
                 </header>
 
@@ -457,7 +488,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                             </button>
                         </div>
                         <div className="max-h-80 overflow-y-auto p-2 space-y-1">
-                            {portal === 'hr' && searchQuery.trim() && (
+                            {portal === 'hr' && hasPerm('hr.employees.manage') && searchQuery.trim() && (
                                 <button
                                     type="button"
                                     onClick={() => {
@@ -480,6 +511,19 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                     className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs bg-slate-100 text-slate-900 hover:bg-slate-200 text-left"
                                 >
                                     <span>Cari pengeluaran: <strong>"{searchQuery}"</strong> di Expense Management</span>
+                                    <span className="text-[11px] font-medium">Enter &rarr;</span>
+                                </button>
+                            )}
+                            {portal === 'manager' && searchQuery.trim() && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSearchOpen(false);
+                                        router.get('/portal/manager/directory', { search: searchQuery });
+                                    }}
+                                    className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs bg-slate-100 text-slate-900 hover:bg-slate-200 text-left"
+                                >
+                                    <span>Cari anggota tim: <strong>"{searchQuery}"</strong> di Team Directory</span>
                                     <span className="text-[11px] font-medium">Enter &rarr;</span>
                                 </button>
                             )}

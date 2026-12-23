@@ -54,12 +54,14 @@ function Field({ label, error, children, className = '' }) {
 }
 
 export default function EmployeeDatabase({ employees = { data: [], links: [], total: 0 }, filters = {}, branches = [], departments = [], roles = [], ptkpOptions = [] }) {
-    const { flash = {}, errors: pageErrors = {} } = usePage().props;
+    const { flash = {}, errors: pageErrors = {}, workspaces = [], currentCompanyId = null } = usePage().props;
     const rows = employees.data || [];
     const [showModal, setShowModal] = useState(false);
     const [showImport, setShowImport] = useState(false);
     const [detailEmp, setDetailEmp] = useState(null);
-    const [transferEmp, setTransferEmp] = useState(null);
+    const [selectedMap, setSelectedMap] = useState({});
+    const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
+    const [assignTargets, setAssignTargets] = useState([]);
     const [accountEmp, setAccountEmp] = useState(null);
     const [deleteEmp, setDeleteEmp] = useState(null);
     const [deleting, setDeleting] = useState(false);
@@ -74,7 +76,11 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
     });
     const importForm = useForm({ file: null });
     const accountForm = useForm({ email: '', password: '', role: 'employee' });
-    const transferForm = useForm({ branch_id: '' });
+    const bulkAssignForm = useForm({
+        employee_ids: [],
+        assignments: [], // [{ company_id, branch_ids: [] }]
+        revoke_unchecked: false,
+    });
 
     // Lompat ke tab yang punya error validasi
     useEffect(() => {
@@ -170,16 +176,175 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
         });
     };
 
-    const openTransferModal = (emp) => {
-        setTransferEmp(emp);
-        transferForm.setData({ branch_id: emp.branch_id || branches[0]?.id || '' });
+    const selectedList = Object.values(selectedMap);
+    const allPageSelected = rows.length > 0 && rows.every((r) => !!selectedMap[r.id]);
+
+    const toggleSelectAllPage = () => {
+        if (allPageSelected) {
+            setSelectedMap((prev) => {
+                const next = { ...prev };
+                rows.forEach((r) => { delete next[r.id]; });
+                return next;
+            });
+        } else {
+            setSelectedMap((prev) => {
+                const next = { ...prev };
+                rows.forEach((r) => {
+                    next[r.id] = {
+                        id: r.id,
+                        full_name: r.full_name,
+                        employee_code: r.employee_code,
+                        branch_id: r.branch_id,
+                        workspace_assignments: r.workspace_assignments,
+                    };
+                });
+                return next;
+            });
+        }
     };
 
-    const submitTransfer = (e) => {
+    const toggleSelectRow = (emp) => {
+        setSelectedMap((prev) => {
+            const next = { ...prev };
+            if (next[emp.id]) {
+                delete next[emp.id];
+            } else {
+                next[emp.id] = {
+                    id: emp.id,
+                    full_name: emp.full_name,
+                    employee_code: emp.employee_code,
+                    branch_id: emp.branch_id,
+                    workspace_assignments: emp.workspace_assignments,
+                };
+            }
+            return next;
+        });
+    };
+
+    const availableWorkspaces = workspaces.length > 0
+        ? workspaces
+        : [{ id: currentCompanyId || 1, name: 'Workspace Saat Ini', branches }];
+
+    const getBranchesForWorkspace = (compId) => {
+        const found = availableWorkspaces.find((w) => Number(w.id) === Number(compId));
+        if (found?.branches?.length) return found.branches;
+        return Number(compId) === Number(currentCompanyId) ? branches : [];
+    };
+
+    const openAssignModal = (empList) => {
+        const targets = empList.filter(Boolean);
+        if (!targets.length) return;
+        setAssignTargets(targets);
+
+        let initialAssignments = [];
+        if (targets.length === 1 && targets[0].workspace_assignments) {
+            const mapObj = targets[0].workspace_assignments;
+            initialAssignments = availableWorkspaces
+                .filter((w) => Array.isArray(mapObj[String(w.id)]) && mapObj[String(w.id)].length > 0)
+                .map((w) => ({
+                    company_id: Number(w.id),
+                    branch_ids: mapObj[String(w.id)].map(Number),
+                }));
+        }
+
+        if (initialAssignments.length === 0) {
+            const initCompId = Number(currentCompanyId || availableWorkspaces[0]?.id || 1);
+            const initBranches = getBranchesForWorkspace(initCompId);
+            const defBranch = targets.length === 1
+                ? Number(targets[0].branch_id || initBranches[0]?.id || 0)
+                : Number(initBranches[0]?.id || 0);
+
+            initialAssignments = defBranch
+                ? [{ company_id: initCompId, branch_ids: [defBranch] }]
+                : [];
+        }
+
+        bulkAssignForm.setData({
+            employee_ids: targets.map((t) => t.id),
+            assignments: initialAssignments,
+            revoke_unchecked: targets.length === 1,
+        });
+        bulkAssignForm.clearErrors();
+        setBulkAssignOpen(true);
+    };
+
+    const isWorkspaceChecked = (compId) =>
+        (bulkAssignForm.data.assignments || []).some((a) => Number(a.company_id) === Number(compId));
+
+    const getCheckedBranches = (compId) => {
+        const found = (bulkAssignForm.data.assignments || []).find((a) => Number(a.company_id) === Number(compId));
+        return found ? found.branch_ids : [];
+    };
+
+    const toggleWorkspaceCheckbox = (compId) => {
+        const cid = Number(compId);
+        const current = bulkAssignForm.data.assignments || [];
+        const exists = current.some((a) => Number(a.company_id) === cid);
+
+        if (exists) {
+            bulkAssignForm.setData('assignments', current.filter((a) => Number(a.company_id) !== cid));
+        } else {
+            const wsBranches = getBranchesForWorkspace(cid);
+            const firstBranchId = wsBranches[0]?.id ? [Number(wsBranches[0].id)] : [];
+            bulkAssignForm.setData('assignments', [
+                ...current,
+                { company_id: cid, branch_ids: firstBranchId },
+            ]);
+        }
+    };
+
+    const toggleWorkspaceBranch = (compId, branchId) => {
+        const cid = Number(compId);
+        const bid = Number(branchId);
+        const current = bulkAssignForm.data.assignments || [];
+        const existingWs = current.find((a) => Number(a.company_id) === cid);
+
+        if (!existingWs) {
+            bulkAssignForm.setData('assignments', [
+                ...current,
+                { company_id: cid, branch_ids: [bid] },
+            ]);
+            return;
+        }
+
+        const nextBranchIds = existingWs.branch_ids.includes(bid)
+            ? existingWs.branch_ids.filter((x) => x !== bid)
+            : [...existingWs.branch_ids, bid];
+
+        if (nextBranchIds.length === 0) {
+            // Unchecking the last branch unchecks that workspace cleanly
+            bulkAssignForm.setData('assignments', current.filter((a) => Number(a.company_id) !== cid));
+        } else {
+            bulkAssignForm.setData(
+                'assignments',
+                current.map((a) => (Number(a.company_id) === cid ? { ...a, branch_ids: nextBranchIds } : a))
+            );
+        }
+    };
+
+    const selectAllBranchesInWorkspace = (compId) => {
+        const cid = Number(compId);
+        const allIds = getBranchesForWorkspace(cid).map((b) => Number(b.id));
+        if (!allIds.length) return;
+        const current = bulkAssignForm.data.assignments || [];
+        const exists = current.some((a) => Number(a.company_id) === cid);
+        bulkAssignForm.setData(
+            'assignments',
+            exists
+                ? current.map((a) => (Number(a.company_id) === cid ? { ...a, branch_ids: allIds } : a))
+                : [...current, { company_id: cid, branch_ids: allIds }]
+        );
+    };
+
+    const submitBulkAssign = (e) => {
         e.preventDefault();
-        transferForm.post(`/portal/hr/employees/${transferEmp.id}/transfer-branch`, {
+        bulkAssignForm.post('/portal/hr/employees/bulk-assign', {
             preserveScroll: true,
-            onSuccess: () => setTransferEmp(null),
+            onSuccess: () => {
+                setBulkAssignOpen(false);
+                setAssignTargets([]);
+                setSelectedMap({});
+            },
         });
     };
 
@@ -528,33 +693,168 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                 </div>
             )}
 
-            {/* Modal Pindah Cabang */}
-            {transferEmp && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md">
+            {/* Modal Multi-Workspace & Multi-Cabang */}
+            {bulkAssignOpen && (
+                <div onClick={() => setBulkAssignOpen(false)} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+                    <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
                         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-                            <h3 className="text-base font-semibold text-slate-900">Pindah Cabang — {transferEmp.full_name}</h3>
-                            <button type="button" onClick={() => setTransferEmp(null)} className="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
-                        </div>
-                        <form onSubmit={submitTransfer} className="p-6 space-y-4">
-                            <div className="text-xs text-slate-500">
-                                Cabang saat ini: <strong className="text-slate-800">{transferEmp.branch?.name || '-'}</strong>
+                            <div>
+                                <h3 className="text-base font-semibold text-slate-900">
+                                    Assign Multi-Workspace &amp; Cabang ({assignTargets.length} Karyawan)
+                                </h3>
+                                <p className="text-xs text-slate-500">
+                                    Centang 1 atau lebih perusahaan beserta cabang yang menjadi tanggung jawabnya
+                                </p>
                             </div>
-                            <Field label="Pilih Cabang Tujuan *">
-                                <select
-                                    value={transferForm.data.branch_id}
-                                    onChange={(e) => transferForm.setData('branch_id', e.target.value)}
-                                    className={inputCls}
-                                >
-                                    {branches.map((b) => (
-                                        <option key={b.id} value={b.id}>{b.name}</option>
-                                    ))}
-                                </select>
-                            </Field>
+                            <button type="button" onClick={() => setBulkAssignOpen(false)} className="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+                        </div>
+
+                        <form onSubmit={submitBulkAssign} className="p-6 space-y-4 overflow-y-auto">
+                            <div className="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                                {assignTargets.slice(0, 8).map((t) => (
+                                    <span key={t.id} className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-medium text-slate-700">
+                                        {t.full_name} <span className="text-slate-400 font-mono">({t.employee_code})</span>
+                                    </span>
+                                ))}
+                                {assignTargets.length > 8 && (
+                                    <span className="px-2 py-0.5 rounded-md bg-slate-200 text-[11px] font-semibold text-slate-700">
+                                        +{assignTargets.length - 8} lainnya
+                                    </span>
+                                )}
+                            </div>
+
+                            {(bulkAssignForm.errors.assignments || bulkAssignForm.errors.employee_ids || pageErrors.employee_code) && (
+                                <div className="px-3.5 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+                                    {bulkAssignForm.errors.assignments || bulkAssignForm.errors.employee_ids || pageErrors.employee_code}
+                                </div>
+                            )}
+
+                            <div>
+                                <div className="flex items-center justify-between mb-2">
+                                    <label className="text-xs font-semibold text-slate-700">
+                                        Daftar Perusahaan &amp; Cabang ({(bulkAssignForm.data.assignments || []).length} perusahaan dipilih)
+                                    </label>
+                                </div>
+
+                                <div className="space-y-3 max-h-72 overflow-y-auto pr-0.5">
+                                    {availableWorkspaces.map((ws) => {
+                                        const wsChecked = isWorkspaceChecked(ws.id);
+                                        const wsBranches = getBranchesForWorkspace(ws.id);
+                                        const checkedBranchIds = getCheckedBranches(ws.id);
+
+                                        return (
+                                            <div
+                                                key={ws.id}
+                                                className={`rounded-xl border transition overflow-hidden ${
+                                                    wsChecked ? 'border-slate-900 bg-white' : 'border-slate-200 bg-slate-50/60'
+                                                }`}
+                                            >
+                                                {/* Workspace Header Checkbox */}
+                                                <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 border-b border-slate-100">
+                                                    <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-slate-900">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={wsChecked}
+                                                            onChange={() => toggleWorkspaceCheckbox(ws.id)}
+                                                            className="h-4 w-4 rounded border-slate-300 accent-[#0B0F17]"
+                                                        />
+                                                        <span>{ws.name}</span>
+                                                        {Number(ws.id) === Number(currentCompanyId) && (
+                                                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">
+                                                                Saat Ini
+                                                            </span>
+                                                        )}
+                                                    </label>
+
+                                                    <div className="flex items-center gap-2 text-[11px]">
+                                                        <span className="text-slate-400 font-mono">
+                                                            {checkedBranchIds.length}/{wsBranches.length} cabang
+                                                        </span>
+                                                        {wsBranches.length > 1 && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => selectAllBranchesInWorkspace(ws.id)}
+                                                                className="text-slate-700 font-semibold hover:underline"
+                                                            >
+                                                                Semua Cabang
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {/* Nested Branch Checkboxes */}
+                                                <div className="p-2.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5 bg-slate-50/40">
+                                                    {wsBranches.length === 0 && (
+                                                        <div className="col-span-2 text-[11px] text-slate-400 py-1 px-2">
+                                                            Belum ada cabang pada workspace ini.
+                                                        </div>
+                                                    )}
+                                                    {wsBranches.map((b) => {
+                                                        const bChecked = checkedBranchIds.includes(Number(b.id));
+                                                        const isPrimary = bChecked && Number(checkedBranchIds[0]) === Number(b.id);
+                                                        return (
+                                                            <label
+                                                                key={b.id}
+                                                                className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border cursor-pointer text-xs transition ${
+                                                                    bChecked
+                                                                        ? 'bg-white border-slate-800 font-medium text-slate-900 shadow-2xs'
+                                                                        : 'bg-white/70 border-slate-200 text-slate-500 hover:border-slate-300'
+                                                                }`}
+                                                            >
+                                                                <div className="flex items-center gap-2 truncate">
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={bChecked}
+                                                                        onChange={() => toggleWorkspaceBranch(ws.id, b.id)}
+                                                                        className="h-3.5 w-3.5 rounded border-slate-300 accent-[#0B0F17] shrink-0"
+                                                                    />
+                                                                    <span className="truncate">{b.name}</span>
+                                                                </div>
+                                                                {isPrimary && (
+                                                                    <span className="ml-1.5 text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold shrink-0">
+                                                                        Utama
+                                                                    </span>
+                                                                )}
+                                                            </label>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                                <p className="mt-1.5 text-[11px] text-slate-400">
+                                    Akun Manager, Finance, atau staf yang dipilih hanya dapat melihat perusahaan &amp; cabang yang dicentang di atas.
+                                </p>
+                            </div>
+
+                            {availableWorkspaces.length > 1 && (
+                                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer text-xs">
+                                    <input
+                                        type="checkbox"
+                                        checked={!!bulkAssignForm.data.revoke_unchecked}
+                                        onChange={(e) => bulkAssignForm.setData('revoke_unchecked', e.target.checked)}
+                                        className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#0B0F17]"
+                                    />
+                                    <div>
+                                        <div className="font-semibold text-slate-800">Sinkronkan Penuh (Cabut perusahaan yang tidak dicentang)</div>
+                                        <div className="text-slate-500 text-[11px] mt-0.5">
+                                            Jika dicentang, akses karyawan pada perusahaan lain yang tidak dipilih di atas akan otomatis dicabut/dimutasi.
+                                        </div>
+                                    </div>
+                                </label>
+                            )}
+
                             <div className="flex justify-end gap-2 pt-2">
-                                <button type="button" onClick={() => setTransferEmp(null)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={transferForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">
-                                    {transferForm.processing ? 'Memindahkan...' : 'Pindahkan Cabang'}
+                                <button type="button" onClick={() => setBulkAssignOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-medium">
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={bulkAssignForm.processing || !(bulkAssignForm.data.assignments || []).length}
+                                    className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                >
+                                    {bulkAssignForm.processing ? 'Menyimpan...' : `Terapkan ke ${assignTargets.length} Karyawan`}
                                 </button>
                             </div>
                         </form>
@@ -662,10 +962,45 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                         </button>
                     </div>
                 </div>
+                {selectedList.length > 0 && (
+                    <div className="px-4 py-2.5 bg-[#0B0F17] text-white flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2">
+                            <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-md bg-white text-slate-900 font-bold text-[11px]">
+                                {selectedList.length}
+                            </span>
+                            <span className="font-medium">karyawan dipilih</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={() => openAssignModal(selectedList)}
+                                className="px-3 py-1.5 rounded-lg bg-white text-slate-900 font-semibold hover:bg-slate-100 transition"
+                            >
+                                Assign Workspace / Pindah Cabang
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setSelectedMap({})}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800 transition"
+                            >
+                                Batal Pilih
+                            </button>
+                        </div>
+                    </div>
+                )}
                 <div className="overflow-x-auto">
                     <table className="w-full text-xs text-left">
                         <thead className="bg-slate-50/80 text-slate-500 uppercase tracking-wider text-[11px] border-b border-slate-200">
                             <tr>
+                                <th className="pl-4 pr-2 py-3 w-9">
+                                    <input
+                                        type="checkbox"
+                                        checked={allPageSelected}
+                                        onChange={toggleSelectAllPage}
+                                        aria-label="Pilih semua karyawan di halaman ini"
+                                        className="h-4 w-4 rounded border-slate-300 accent-[#0B0F17] cursor-pointer"
+                                    />
+                                </th>
                                 <th className="px-4 py-3">Karyawan</th>
                                 <th className="px-4 py-3">Departemen &amp; Cabang</th>
                                 <th className="px-4 py-3">PTKP</th>
@@ -676,10 +1011,21 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                             {rows.length === 0 && (
-                                <tr><td colSpan="6" className="px-4 py-10 text-center text-slate-400">Belum ada data karyawan.</td></tr>
+                                <tr><td colSpan="7" className="px-4 py-10 text-center text-slate-400">Belum ada data karyawan.</td></tr>
                             )}
-                            {rows.map((emp) => (
-                                <tr key={emp.id} className="hover:bg-slate-50/70 transition">
+                            {rows.map((emp) => {
+                                const isChecked = !!selectedMap[emp.id];
+                                return (
+                                <tr key={emp.id} className={`transition ${isChecked ? 'bg-slate-100/70' : 'hover:bg-slate-50/70'}`}>
+                                    <td className="pl-4 pr-2 py-3 whitespace-nowrap">
+                                        <input
+                                            type="checkbox"
+                                            checked={isChecked}
+                                            onChange={() => toggleSelectRow(emp)}
+                                            aria-label={`Pilih ${emp.full_name}`}
+                                            className="h-4 w-4 rounded border-slate-300 accent-[#0B0F17] cursor-pointer"
+                                        />
+                                    </td>
                                     <td className="px-4 py-3 whitespace-nowrap">
                                         <div className="flex items-center gap-3">
                                             {emp.photo_url ? (
@@ -697,7 +1043,22 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                     </td>
                                     <td className="px-4 py-3 whitespace-nowrap">
                                         <div className="font-medium text-slate-800">{emp.department?.name || '-'}</div>
-                                        <div className="text-[11px] text-slate-400">{emp.branch?.name}</div>
+                                        <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+                                            <span>{emp.branch?.name}</span>
+                                            {(() => {
+                                                const wsEntries = Object.values(emp.workspace_assignments || {});
+                                                const wsCount = wsEntries.length;
+                                                const brCount = wsEntries.reduce((acc, arr) => acc + (arr?.length || 0), 0);
+                                                if (wsCount > 1 || brCount > 1) {
+                                                    return (
+                                                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-medium">
+                                                            {wsCount} PT &bull; {brCount} Cabang
+                                                        </span>
+                                                    );
+                                                }
+                                                return null;
+                                            })()}
+                                        </div>
                                     </td>
                                     <td className="px-4 py-3 font-mono whitespace-nowrap text-slate-700">{emp.ptkp_status}</td>
                                     <td className="px-4 py-3 text-right font-mono font-medium whitespace-nowrap text-slate-800">{rupiah(emp.basic_salary)}</td>
@@ -711,7 +1072,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                             <button onClick={() => setDetailEmp(emp)} className="px-2.5 py-1 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100 font-medium">
                                                 Detail
                                             </button>
-                                            <button onClick={() => openTransferModal(emp)} className="px-2.5 py-1 rounded-md border border-amber-200 text-amber-700 bg-amber-50/50 hover:bg-amber-50 font-medium">
+                                            <button onClick={() => openAssignModal([emp])} className="px-2.5 py-1 rounded-md border border-amber-200 text-amber-700 bg-amber-50/50 hover:bg-amber-50 font-medium">
                                                 Cabang
                                             </button>
                                             <button onClick={() => openAccountModal(emp)} className="px-2.5 py-1 rounded-md border border-indigo-200 text-indigo-700 bg-indigo-50/50 hover:bg-indigo-50 font-medium">
@@ -726,7 +1087,8 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                         </div>
                                     </td>
                                 </tr>
-                            ))}
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>

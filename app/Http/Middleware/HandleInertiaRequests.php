@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Models\CompanyUser;
+use App\Services\RbacService;
+use App\Services\WorkspaceService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -12,38 +14,90 @@ class HandleInertiaRequests extends Middleware
 
     public function share(Request $request): array
     {
-        // Semua prop di bawah memakai closure (lazy) karena share() dijalankan SEBELUM
-        // middleware route (ResolveWorkspaceContext). Closure baru dievaluasi saat render,
-        // sehingga currentCompanyId/currentBranchId sudah terisi dengan benar.
         $workspaces = function () use ($request) {
             $user = $request->user();
             if (! $user) {
                 return [];
             }
 
+            /** @var WorkspaceService $workspaceService */
+            $workspaceService = app(WorkspaceService::class);
+            /** @var RbacService $rbacService */
+            $rbacService = app(RbacService::class);
+
             return CompanyUser::with(['company.branches'])
                 ->where('user_id', $user->id)
                 ->where('status', 'active')
                 ->get()
-                ->map(fn ($cu) => [
-                    'id' => $cu->company->id,
-                    'name' => $cu->company->name,
-                    'branches' => $cu->company->branches->map(fn ($b) => [
-                        'id' => $b->id,
-                        'name' => $b->name,
-                    ]),
-                ])
+                ->filter(fn (CompanyUser $cu) => $cu->company !== null && ! empty($rbacService->getAccessiblePortals($user, (int) $cu->company_id, (bool) $cu->is_owner)))
+                ->map(function (CompanyUser $cu) use ($user, $workspaceService) {
+                    $allowedBranchIds = $workspaceService->resolveAllowedBranchIds($user, $cu);
+                    $canAllBranches = $allowedBranchIds === null;
+
+                    $visibleBranches = $cu->company->branches
+                        ->when(! $canAllBranches, fn ($col) => $col->whereIn('id', $allowedBranchIds))
+                        ->map(fn ($b) => [
+                            'id' => $b->id,
+                            'name' => $b->name,
+                        ])
+                        ->values();
+
+                    return [
+                        'id' => $cu->company->id,
+                        'name' => $cu->company->name,
+                        'can_all_branches' => $canAllBranches,
+                        'branches' => $visibleBranches,
+                    ];
+                })
                 ->values();
         };
 
+        $authContext = function () use ($request) {
+            $user = $request->user();
+            if (! $user) {
+                return ['user' => null, 'role' => null, 'permissions' => [], 'accessible_portals' => []];
+            }
+
+            $companyId = app()->bound('currentCompanyId') ? (int) app('currentCompanyId') : null;
+            if (! $companyId) {
+                $firstCu = CompanyUser::where('user_id', $user->id)->where('status', 'active')->orderByDesc('last_switched_at')->first();
+                $companyId = $firstCu?->company_id;
+            }
+
+            $role = null;
+            $permissions = ['*'];
+            $accessiblePortals = [];
+
+            if ($companyId) {
+                $isOwner = CompanyUser::where('company_id', $companyId)
+                    ->where('user_id', $user->id)
+                    ->where('is_owner', true)
+                    ->exists();
+
+                /** @var RbacService $rbac */
+                $rbac = app(RbacService::class);
+                $ctx = $rbac->getUserAccessContext($user, (int) $companyId, $isOwner);
+                $role = $ctx['role'];
+                $permissions = $ctx['enforce_granular']
+                    ? $ctx['permissions']
+                    : ['*'];
+                $accessiblePortals = $rbac->getAccessiblePortals($user, (int) $companyId, $isOwner);
+            }
+
+            return [
+                'user' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                ],
+                'role' => $role,
+                'permissions' => $permissions,
+                'accessible_portals' => $accessiblePortals,
+            ];
+        };
+
         return array_merge(parent::share($request), [
-            'auth' => [
-                'user' => fn () => $request->user() ? [
-                    'id' => $request->user()->id,
-                    'name' => $request->user()->name,
-                    'email' => $request->user()->email,
-                ] : null,
-            ],
+            'auth' => $authContext,
             'workspaces' => $workspaces,
             'currentCompanyId' => fn () => app()->bound('currentCompanyId') ? app('currentCompanyId') : null,
             'currentBranchId' => fn () => app()->bound('currentBranchId') ? app('currentBranchId') : null,

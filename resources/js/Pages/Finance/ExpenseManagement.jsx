@@ -271,7 +271,7 @@ export default function ExpenseManagement({
                                         onChange={(e) => form.setData('branch_id', e.target.value)}
                                         className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
                                     >
-                                        <option value="">Umum / Semua Cabang</option>
+                                        {branches.length > 1 && <option value="">Umum / Semua Cabang</option>}
                                         {branches.map((b) => (
                                             <option key={b.id} value={b.id}>{b.name}</option>
                                         ))}

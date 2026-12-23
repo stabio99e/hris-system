@@ -27,7 +27,7 @@ class Company extends Model
 
     public function branches(): HasMany
     {
-        return $this->hasMany(Branch::class);
+        return $this->hasMany(Branch::class)->withoutGlobalScope('company');
     }
 
     public function companyUsers(): HasMany
