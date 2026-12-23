@@ -54,8 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
                     if ($activeMemberships->isNotEmpty()) {
                         $membership = $activeMemberships->sortByDesc('last_switched_at')->first();
-                        $isOwner = $activeMemberships->contains('is_owner', true);
-                        $resolved = app(RbacService::class)->resolveHomePortal($user, $membership, $isOwner);
+                        $resolved = app(RbacService::class)->resolveHomePortal($user, $membership, (bool) $membership->is_owner);
                         if ($resolved) {
                             $homeUrl = $resolved['url'];
                             $homeLabel = $resolved['label'];

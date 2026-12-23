@@ -24,6 +24,37 @@ class FinanceService
         return $this->expensesSoftDeleteCached ??= Schema::hasColumn('expenses', 'deleted_at');
     }
 
+    /**
+     * Match payroll_runs explicitly created for $branchId OR company-wide runs (branch_id IS NULL)
+     * that include employees from $branchId.
+     */
+    private function scopePayrollRunBranch($query, ?int $branchId, string $table = 'payroll_runs'): void
+    {
+        if (! $branchId) {
+            return;
+        }
+
+        $query->where(function ($sub) use ($branchId, $table) {
+            $sub->where("{$table}.branch_id", $branchId)
+                ->orWhere(function ($nb) use ($branchId, $table) {
+                    $nb->whereNull("{$table}.branch_id")
+                        ->where(function ($hasEmp) use ($branchId, $table) {
+                            $hasEmp->whereExists(function ($ex) use ($branchId, $table) {
+                                $ex->select(DB::raw(1))
+                                    ->from('payslips')
+                                    ->join('employees', 'employees.id', '=', 'payslips.employee_id')
+                                    ->whereColumn('payslips.payroll_run_id', "{$table}.id")
+                                    ->where('employees.branch_id', $branchId);
+                            })->orWhereNotExists(function ($empty) use ($table) {
+                                $empty->select(DB::raw(1))
+                                    ->from('payslips')
+                                    ->whereColumn('payslips.payroll_run_id', "{$table}.id");
+                            });
+                        });
+                });
+        });
+    }
+
     public function ensureDefaultCategories(int $companyId): Collection
     {
         $existing = DB::table('reimbursement_categories')
@@ -75,13 +106,13 @@ class FinanceService
 
         $pendingPayrolls = DB::table('payroll_runs')
             ->where('company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->tap(fn ($q) => $this->scopePayrollRunBranch($q, $branchId, 'payroll_runs'))
             ->where('status', 'pending_finance')
             ->count();
 
         $totalExpensesMonth = (float) DB::table('expenses')
             ->where('company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->when($branchId, fn ($q) => $q->where(fn ($sub) => $sub->where('branch_id', $branchId)->orWhereNull('branch_id')))
             ->when($this->hasExpenseSoftDeletes(), fn ($q) => $q->whereNull('deleted_at'))
             ->whereYear('expense_date', $curYear)
             ->whereMonth('expense_date', $curMonth)
@@ -90,7 +121,7 @@ class FinanceService
         $completedPayments = DB::table('payment_batches')
             ->leftJoin('payroll_runs', 'payroll_runs.id', '=', 'payment_batches.payroll_run_id')
             ->where('payment_batches.company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('payroll_runs.branch_id', $branchId))
+            ->tap(fn ($q) => $this->scopePayrollRunBranch($q, $branchId, 'payroll_runs'))
             ->where('payment_batches.status', 'completed')
             ->count();
 
@@ -100,7 +131,7 @@ class FinanceService
 
         $payrollByYm = DB::table('payroll_runs')
             ->where('company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->tap(fn ($q) => $this->scopePayrollRunBranch($q, $branchId, 'payroll_runs'))
             ->whereIn('status', ['verified', 'paid'])
             ->where('period_year', '>=', (int) $startMonth->year)
             ->selectRaw('period_year as yr, period_month as mo, SUM(total_net) as total')
@@ -120,7 +151,7 @@ class FinanceService
 
         $expByYm = DB::table('expenses')
             ->where('company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->when($branchId, fn ($q) => $q->where(fn ($sub) => $sub->where('branch_id', $branchId)->orWhereNull('branch_id')))
             ->when($this->hasExpenseSoftDeletes(), fn ($q) => $q->whereNull('deleted_at'))
             ->whereBetween('expense_date', [$startMonth->toDateString(), $endMonth->toDateString()])
             ->selectRaw('YEAR(expense_date) as yr, MONTH(expense_date) as mo, SUM(amount) as total')
@@ -140,11 +171,12 @@ class FinanceService
             ];
         }
 
-        // Current Month Cost Composition
+        // Current Month Cost Composition (filter by employee branch so company-wide payrolls still calculate accurately per branch)
         $curPayrollRow = DB::table('payslips')
             ->join('payroll_runs', 'payroll_runs.id', '=', 'payslips.payroll_run_id')
+            ->join('employees', 'employees.id', '=', 'payslips.employee_id')
             ->where('payroll_runs.company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('payroll_runs.branch_id', $branchId))
+            ->when($branchId, fn ($q) => $q->where('employees.branch_id', $branchId))
             ->where('payroll_runs.period_year', $curYear)
             ->where('payroll_runs.period_month', $curMonth)
             ->whereIn('payroll_runs.status', ['pending_finance', 'verified', 'paid'])
@@ -185,7 +217,7 @@ class FinanceService
 
         $recentPayrolls = DB::table('payroll_runs')
             ->where('company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->tap(fn ($q) => $this->scopePayrollRunBranch($q, $branchId, 'payroll_runs'))
             ->whereIn('status', ['pending_finance', 'verified'])
             ->orderByDesc('period_year')
             ->orderByDesc('period_month')
@@ -325,7 +357,7 @@ class FinanceService
 
         $baseActive = DB::table('expenses')
             ->where('expenses.company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('expenses.branch_id', $branchId))
+            ->when($branchId, fn ($q) => $q->where(fn ($sub) => $sub->where('expenses.branch_id', $branchId)->orWhereNull('expenses.branch_id')))
             ->when($hasSoftDelete, fn ($q) => $q->whereNull('expenses.deleted_at'));
 
         $summaryRow = (clone $baseActive)
@@ -351,7 +383,7 @@ class FinanceService
             ->leftJoin('branches', 'branches.id', '=', 'expenses.branch_id')
             ->leftJoin('users', 'users.id', '=', 'expenses.recorded_by')
             ->where('expenses.company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('expenses.branch_id', $branchId));
+            ->when($branchId, fn ($q) => $q->where(fn ($sub) => $sub->where('expenses.branch_id', $branchId)->orWhereNull('expenses.branch_id')));
 
         if ($status === 'trashed' && $hasSoftDelete) {
             $query->whereNotNull('expenses.deleted_at');
@@ -523,15 +555,22 @@ class FinanceService
     public function listPayrollRunsForFinance(int $companyId, ?int $branchId, string $status = ''): LengthAwarePaginator
     {
         $paginator = PayrollRun::query()
-            ->with(['payslips.employee:id,company_id,branch_id,employee_code,full_name,bank_name,bank_account_number,bank_account_holder'])
+            ->with(['payslips.employee:id,company_id,user_id,branch_id,department_id,employee_code,full_name,employment_status,bank_name,bank_account_number,bank_account_holder'])
             ->where('company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->tap(fn ($q) => $this->scopePayrollRunBranch($q, $branchId, 'payroll_runs'))
             ->when($status !== '', fn ($q) => $q->where('status', $status))
             ->orderByDesc('period_year')
             ->orderByDesc('period_month')
             ->orderByDesc('id')
             ->paginate(15)
             ->withQueryString();
+
+        $allEmployees = collect($paginator->items())
+            ->flatMap(fn (PayrollRun $r) => $r->payslips->pluck('employee'))
+            ->filter()
+            ->unique('id')
+            ->values();
+        $placementMap = app(EmployeeService::class)->buildPlacementDetailsMap($allEmployees, $companyId);
 
         $runIds = collect($paginator->items())->pluck('id')->all();
         $verifierIds = collect($paginator->items())->pluck('verified_by')->filter()->unique()->all();
@@ -549,8 +588,9 @@ class FinanceService
             : DB::table('users')->whereIn('id', $verifierIds)->pluck('name', 'id');
 
         $branches = DB::table('branches')->where('company_id', $companyId)->pluck('name', 'id');
+        $revisionNotesMap = app(PayrollService::class)->getRevisionNotesMap($companyId);
 
-        $paginator->through(function (PayrollRun $run) use ($batchesByRun, $verifiers, $branches) {
+        $paginator->through(function (PayrollRun $run) use ($batchesByRun, $verifiers, $branches, $placementMap, $revisionNotesMap) {
             $batch = $batchesByRun[$run->id] ?? null;
 
             return [
@@ -563,6 +603,7 @@ class FinanceService
                 'total_deductions' => (float) $run->total_deductions,
                 'total_net' => (float) $run->total_net,
                 'status' => $run->status,
+                'revision_info' => $revisionNotesMap[(string) $run->id] ?? null,
                 'branch_name' => $run->branch_id ? ($branches[$run->branch_id] ?? '-') : 'Semua Cabang',
                 'verified_by_name' => $run->verified_by ? ($verifiers[$run->verified_by] ?? '-') : null,
                 'verified_at' => $run->verified_at?->format('Y-m-d H:i'),
@@ -600,6 +641,7 @@ class FinanceService
                         'bank_name' => $ps->employee->bank_name,
                         'bank_account_number' => $ps->employee->bank_account_number,
                         'bank_account_holder' => $ps->employee->bank_account_holder,
+                        'placement_info' => $placementMap[$ps->employee->id] ?? null,
                     ] : null,
                 ])->values()->all(),
             ];
@@ -643,7 +685,7 @@ class FinanceService
         });
     }
 
-    public function rejectPayrollRun(PayrollRun $run): void
+    public function rejectPayrollRun(PayrollRun $run, ?string $note = null, string $rejectedByName = 'Finance'): void
     {
         if ($run->status !== 'pending_finance') {
             throw ValidationException::withMessages([
@@ -651,11 +693,15 @@ class FinanceService
             ]);
         }
 
-        $run->update([
-            'status' => 'draft',
-            'verified_by' => null,
-            'verified_at' => null,
-        ]);
+        DB::transaction(function () use ($run, $note, $rejectedByName) {
+            $run->update([
+                'status' => 'draft',
+                'verified_by' => null,
+                'verified_at' => null,
+            ]);
+
+            app(PayrollService::class)->recordFinanceRejection($run, $note, $rejectedByName);
+        });
     }
 
     public function listPaymentBatches(int $companyId, ?int $branchId, string $status = ''): array
@@ -665,7 +711,7 @@ class FinanceService
             ->leftJoin('branches', 'branches.id', '=', 'payroll_runs.branch_id')
             ->leftJoin('users', 'users.id', '=', 'payment_batches.processed_by')
             ->where('payment_batches.company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('payroll_runs.branch_id', $branchId))
+            ->tap(fn ($q) => $this->scopePayrollRunBranch($q, $branchId, 'payroll_runs'))
             ->when($status !== '', fn ($q) => $q->where('payment_batches.status', $status))
             ->orderByDesc('payment_batches.created_at')
             ->orderByDesc('payment_batches.id')
@@ -710,7 +756,7 @@ class FinanceService
 
         $unbatchedRuns = DB::table('payroll_runs')
             ->where('company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->tap(fn ($q) => $this->scopePayrollRunBranch($q, $branchId, 'payroll_runs'))
             ->where('status', 'verified')
             ->when(! empty($batchedRunIds), fn ($q) => $q->whereNotIn('id', $batchedRunIds))
             ->orderByDesc('period_year')
@@ -721,7 +767,7 @@ class FinanceService
         $statsRow = DB::table('payment_batches')
             ->leftJoin('payroll_runs', 'payroll_runs.id', '=', 'payment_batches.payroll_run_id')
             ->where('payment_batches.company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('payroll_runs.branch_id', $branchId))
+            ->tap(fn ($q) => $this->scopePayrollRunBranch($q, $branchId, 'payroll_runs'))
             ->selectRaw("
                 COUNT(*) as total_batches,
                 COALESCE(SUM(CASE WHEN payment_batches.status IN ('pending', 'processing') THEN payment_batches.total_amount ELSE 0 END), 0) as pending_amount,
@@ -846,8 +892,9 @@ class FinanceService
     {
         $payrollByMonth = DB::table('payslips')
             ->join('payroll_runs', 'payroll_runs.id', '=', 'payslips.payroll_run_id')
+            ->join('employees', 'employees.id', '=', 'payslips.employee_id')
             ->where('payroll_runs.company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('payroll_runs.branch_id', $branchId))
+            ->when($branchId, fn ($q) => $q->where('employees.branch_id', $branchId))
             ->where('payroll_runs.period_year', $year)
             ->whereIn('payroll_runs.status', ['verified', 'paid'])
             ->selectRaw('
@@ -873,7 +920,7 @@ class FinanceService
 
         $expByMonth = DB::table('expenses')
             ->where('company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->when($branchId, fn ($q) => $q->where(fn ($sub) => $sub->where('branch_id', $branchId)->orWhereNull('branch_id')))
             ->when($this->hasExpenseSoftDeletes(), fn ($q) => $q->whereNull('deleted_at'))
             ->whereYear('expense_date', $year)
             ->selectRaw('MONTH(expense_date) as mo, COALESCE(SUM(amount), 0) as total')
@@ -882,7 +929,7 @@ class FinanceService
 
         $expenseByCategory = DB::table('expenses')
             ->where('company_id', $companyId)
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->when($branchId, fn ($q) => $q->where(fn ($sub) => $sub->where('branch_id', $branchId)->orWhereNull('branch_id')))
             ->when($this->hasExpenseSoftDeletes(), fn ($q) => $q->whereNull('deleted_at'))
             ->whereYear('expense_date', $year)
             ->selectRaw('category, COUNT(*) as count, COALESCE(SUM(amount), 0) as total')

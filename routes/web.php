@@ -188,6 +188,8 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
         Route::get('payroll', [HrPortalController::class, 'payroll']);
         Route::post('payroll/run', [HrPortalController::class, 'runPayroll']);
         Route::post('payroll/config', [HrPortalController::class, 'savePayrollConfig']);
+        Route::post('payroll/{id}/recalculate', [HrPortalController::class, 'recalculatePayroll'])->whereNumber('id');
+        Route::post('payroll/{runId}/payslips/{payslipId}', [HrPortalController::class, 'revisePayslip'])->whereNumber(['runId', 'payslipId']);
         Route::post('payroll/{id}/submit-finance', [HrPortalController::class, 'submitPayrollToFinance'])->whereNumber('id');
         Route::get('performance', [HrPortalController::class, 'performance']);
         Route::post('performance/cycles', [HrPortalController::class, 'storeKpiCycle']);
@@ -246,6 +248,7 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
         Route::post('payments', [FinancePortalController::class, 'storePaymentBatch']);
         Route::post('payments/{id}/status', [FinancePortalController::class, 'updatePaymentStatus'])->whereNumber('id');
         Route::get('payments/{id}/export-csv', [FinancePortalController::class, 'exportPaymentBatchCsv'])->whereNumber('id');
+        Route::get('payments/{id}/export-kopra', [FinancePortalController::class, 'exportKopraMandiri'])->whereNumber('id');
 
         Route::get('reports', [FinancePortalController::class, 'reports']);
         Route::get('reports/export', [FinancePortalController::class, 'exportFinancialReportCsv']);

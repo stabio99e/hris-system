@@ -56,8 +56,12 @@ class EmployeeService
             $userIds
         );
         $wsAssignmentsByUser = $this->workspaceAssignmentsMap($userIds);
+        $placementDetailsMap = $this->buildPlacementDetailsMap(
+            $paginator->getCollection(),
+            app()->bound('currentCompanyId') ? (int) app('currentCompanyId') : 0
+        );
 
-        return $paginator->through(function (Employee $e) use ($salaries, $accounts, $wsAssignmentsByUser) {
+        return $paginator->through(function (Employee $e) use ($salaries, $accounts, $wsAssignmentsByUser, $placementDetailsMap) {
             $e->setAttribute('basic_salary', (float) ($salaries[$e->id] ?? 0));
             $meta = $e->user_id ? ($accounts[$e->user_id] ?? null) : null;
             $e->setAttribute('account_role', $meta['role'] ?? null);
@@ -72,6 +76,7 @@ class EmployeeService
             }
 
             $e->setAttribute('workspace_assignments', $assignments);
+            $e->setAttribute('placement_info', $placementDetailsMap[$e->id] ?? null);
 
             return $e;
         });
@@ -254,6 +259,46 @@ class EmployeeService
                 'model_type' => User::class,
                 'model_id' => $user->id,
             ]);
+
+            // Keep this user's role consistent across any sibling workspaces of the same Owner where they are already assigned
+            if (! $isOwner) {
+                $siblingIds = app(RbacService::class)->getSiblingCompanyIds((int) $employee->company_id);
+                $otherMemberships = CompanyUser::where('user_id', $user->id)
+                    ->whereIn('company_id', $siblingIds)
+                    ->where('company_id', '!=', $employee->company_id)
+                    ->where('is_owner', false)
+                    ->pluck('company_id');
+
+                foreach ($otherMemberships as $otherCid) {
+                    $otherRoleId = DB::table('roles')
+                        ->where('company_id', $otherCid)
+                        ->where('name', $roleName)
+                        ->value('id');
+
+                    if (! $otherRoleId) {
+                        $otherRoleId = DB::table('roles')->insertGetId([
+                            'company_id' => $otherCid,
+                            'name' => $roleName,
+                            'guard_name' => 'web',
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+
+                    DB::table('model_has_roles')
+                        ->where('company_id', $otherCid)
+                        ->where('model_type', User::class)
+                        ->where('model_id', $user->id)
+                        ->delete();
+
+                    DB::table('model_has_roles')->insert([
+                        'role_id' => (int) $otherRoleId,
+                        'company_id' => $otherCid,
+                        'model_type' => User::class,
+                        'model_id' => $user->id,
+                    ]);
+                }
+            }
 
             return $user;
         });
@@ -530,6 +575,173 @@ class EmployeeService
         }
 
         return $result;
+    }
+
+    /**
+     * Build rich human-readable PT, Branch, Department, Role, and multi-workspace placement summary
+     * for a collection of employees in O(1) batch queries (zero N+1).
+     *
+     * @param  Collection<int, Employee>  $employees
+     * @return array<int, array<string, mixed>>
+     */
+    public function buildPlacementDetailsMap(Collection $employees, int $currentCompanyId): array
+    {
+        if ($employees->isEmpty()) {
+            return [];
+        }
+
+        $userIds = $employees->pluck('user_id')->filter()->unique()->values()->all();
+        $deptIds = $employees->pluck('department_id')->filter()->unique()->values()->all();
+        $directBranchIds = $employees->pluck('branch_id')->filter()->unique()->values()->all();
+        $directCompanyIds = array_values(array_unique(array_filter(array_merge(
+            [$currentCompanyId],
+            $employees->pluck('company_id')->all()
+        ))));
+
+        $companyUsers = empty($userIds)
+            ? collect()
+            : DB::table('company_users')
+                ->join('companies', 'companies.id', '=', 'company_users.company_id')
+                ->whereIn('company_users.user_id', $userIds)
+                ->where('company_users.status', 'active')
+                ->whereNull('companies.deleted_at')
+                ->select(
+                    'company_users.id',
+                    'company_users.user_id',
+                    'company_users.company_id',
+                    'company_users.default_branch_id',
+                    'company_users.is_owner',
+                    'companies.name as company_name'
+                )
+                ->get();
+
+        $allCompanyIds = array_values(array_unique(array_merge(
+            $directCompanyIds,
+            $companyUsers->pluck('company_id')->map(fn ($id) => (int) $id)->all()
+        )));
+
+        $companiesMap = empty($allCompanyIds)
+            ? collect()
+            : DB::table('companies')->whereIn('id', $allCompanyIds)->pluck('name', 'id');
+
+        $cuIds = $companyUsers->pluck('id')->all();
+        $pivotsByCu = empty($cuIds)
+            ? collect()
+            : DB::table('branch_user')
+                ->join('branches', 'branches.id', '=', 'branch_user.branch_id')
+                ->whereIn('branch_user.company_user_id', $cuIds)
+                ->whereNull('branches.deleted_at')
+                ->select('branch_user.company_user_id', 'branches.id as branch_id', 'branches.name as branch_name')
+                ->get()
+                ->groupBy('company_user_id');
+
+        $allBranchesMap = empty($allCompanyIds) && empty($directBranchIds)
+            ? collect()
+            : DB::table('branches')
+                ->whereNull('deleted_at')
+                ->where(function ($q) use ($allCompanyIds, $directBranchIds) {
+                    if (! empty($allCompanyIds)) {
+                        $q->whereIn('company_id', $allCompanyIds);
+                    }
+                    if (! empty($directBranchIds)) {
+                        $q->orWhereIn('id', $directBranchIds);
+                    }
+                })
+                ->get(['id', 'company_id', 'name']);
+
+        $branchNameById = $allBranchesMap->pluck('name', 'id');
+        $branchesByCompany = $allBranchesMap->groupBy('company_id');
+
+        $deptsMap = empty($deptIds)
+            ? collect()
+            : DB::table('departments')->whereIn('id', $deptIds)->pluck('name', 'id');
+
+        $rolesByUserAndCompany = empty($userIds)
+            ? collect()
+            : DB::table('model_has_roles')
+                ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+                ->where('model_has_roles.model_type', User::class)
+                ->whereIn('model_has_roles.model_id', $userIds)
+                ->select('model_has_roles.model_id', 'model_has_roles.company_id', 'roles.name as role_name')
+                ->get()
+                ->keyBy(fn ($r) => $r->model_id . ':' . $r->company_id);
+
+        $empRowsByUserAndCompany = empty($userIds)
+            ? collect()
+            : DB::table('employees')
+                ->whereIn('user_id', $userIds)
+                ->whereNull('deleted_at')
+                ->where('employment_status', '!=', 'resigned')
+                ->select('user_id', 'company_id', 'branch_id')
+                ->get()
+                ->keyBy(fn ($r) => $r->user_id . ':' . $r->company_id);
+
+        $cuByUser = $companyUsers->groupBy('user_id');
+
+        $out = [];
+        foreach ($employees as $emp) {
+            $empCid = (int) ($emp->company_id ?: $currentCompanyId);
+            $compName = $companiesMap[$empCid] ?? 'Perusahaan';
+            $branchName = $emp->branch_id ? ($branchNameById[$emp->branch_id] ?? '-') : '-';
+            $deptName = $emp->department_id ? ($deptsMap[$emp->department_id] ?? '-') : '-';
+            $roleInCurrent = null;
+            $placements = [];
+
+            if ($emp->user_id && isset($cuByUser[$emp->user_id])) {
+                foreach ($cuByUser[$emp->user_id] as $cu) {
+                    $cid = (int) $cu->company_id;
+                    $rKey = $emp->user_id . ':' . $cid;
+                    $rName = $cu->is_owner ? 'hr_admin' : ($rolesByUserAndCompany[$rKey]->role_name ?? 'employee');
+                    if ($cid === $empCid) {
+                        $roleInCurrent = $rName;
+                    }
+
+                    if ($cu->is_owner || $rName === 'hr_admin') {
+                        $bNames = ($branchesByCompany[$cid] ?? collect())->pluck('name')->values()->all();
+                    } else {
+                        $pivotRows = $pivotsByCu[$cu->id] ?? collect();
+                        if ($pivotRows->isNotEmpty()) {
+                            $bNames = $pivotRows->pluck('branch_name')->values()->all();
+                        } else {
+                            $fallbackBid = $empRowsByUserAndCompany[$rKey]->branch_id ?? $cu->default_branch_id;
+                            $bNames = ($fallbackBid && isset($branchNameById[$fallbackBid]))
+                                ? [$branchNameById[$fallbackBid]]
+                                : [];
+                        }
+                    }
+
+                    $placements[] = [
+                        'company_id' => $cid,
+                        'company_name' => $cu->company_name,
+                        'is_current' => $cid === $empCid,
+                        'role' => $rName,
+                        'branches' => $bNames,
+                    ];
+                }
+
+                // Sort current company first
+                usort($placements, fn ($a, $b) => ($b['is_current'] <=> $a['is_current']));
+            } else {
+                $placements[] = [
+                    'company_id' => $empCid,
+                    'company_name' => $compName,
+                    'is_current' => true,
+                    'role' => null,
+                    'branches' => $branchName !== '-' ? [$branchName] : [],
+                ];
+            }
+
+            $out[$emp->id] = [
+                'company_name' => $compName,
+                'branch_name' => $branchName,
+                'department_name' => $deptName,
+                'employment_status' => $emp->employment_status,
+                'role_name' => $roleInCurrent,
+                'placements' => $placements,
+            ];
+        }
+
+        return $out;
     }
 
     /**
@@ -1155,25 +1367,26 @@ class EmployeeService
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+        }
 
-            // Copy custom role permissions from source company so custom roles behave identically across workspaces
-            if ($sourceCompanyId && $sourceCompanyId !== $targetCompanyId) {
-                $sourceRoleId = DB::table('roles')
-                    ->where('company_id', $sourceCompanyId)
-                    ->where('name', $effectiveRole)
-                    ->value('id');
+        // Always keep custom role permissions synced from source company when assigning across workspaces
+        if ($sourceCompanyId && $sourceCompanyId !== $targetCompanyId && ! in_array($effectiveRole, RbacService::SYSTEM_ROLES, true)) {
+            $sourceRoleId = DB::table('roles')
+                ->where('company_id', $sourceCompanyId)
+                ->where('name', $effectiveRole)
+                ->value('id');
 
-                if ($sourceRoleId) {
-                    $permIds = DB::table('role_has_permissions')
-                        ->where('role_id', $sourceRoleId)
-                        ->pluck('permission_id');
+            if ($sourceRoleId) {
+                $permIds = DB::table('role_has_permissions')
+                    ->where('role_id', $sourceRoleId)
+                    ->pluck('permission_id');
 
-                    foreach ($permIds as $pid) {
-                        DB::table('role_has_permissions')->insertOrIgnore([
-                            'role_id' => $roleId,
-                            'permission_id' => (int) $pid,
-                        ]);
-                    }
+                DB::table('role_has_permissions')->where('role_id', $roleId)->delete();
+                foreach ($permIds as $pid) {
+                    DB::table('role_has_permissions')->insert([
+                        'role_id' => $roleId,
+                        'permission_id' => (int) $pid,
+                    ]);
                 }
             }
         }

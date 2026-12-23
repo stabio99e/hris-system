@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
 import ConfirmModal from '../../Components/ConfirmModal';
+import KopraExportModal from '../../Components/KopraExportModal';
 
 const rp = (n) => `Rp ${Number(n || 0).toLocaleString('id-ID')}`;
 
@@ -23,6 +24,7 @@ export default function PaymentStatus({
     unbatchedRuns = [],
     summary = {},
     filters = {},
+    kopraSettings = {},
 }) {
     const { flash = {}, errors: pageErrors = {} } = usePage().props;
     const rows = batches.data || [];
@@ -30,6 +32,7 @@ export default function PaymentStatus({
     const [statusFilter, setStatusFilter] = useState(filters.status || '');
     const [createModalOpen, setCreateModalOpen] = useState(false);
     const [completeTarget, setCompleteTarget] = useState(null);
+    const [kopraBatch, setKopraBatch] = useState(null);
     const [processing, setProcessing] = useState(false);
 
     const createForm = useForm({
@@ -95,6 +98,13 @@ export default function PaymentStatus({
                     {Object.values(pageErrors)[0]}
                 </div>
             )}
+
+            <KopraExportModal
+                open={!!kopraBatch}
+                batch={kopraBatch}
+                kopraSettings={kopraSettings}
+                onClose={() => setKopraBatch(null)}
+            />
 
             <ConfirmModal
                 open={!!completeTarget}
@@ -263,12 +273,13 @@ export default function PaymentStatus({
                                             )}
                                         </td>
                                         <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
-                                            <a
-                                                href={`/portal/finance/payments/${b.id}/export-csv`}
-                                                className="inline-block px-2.5 py-1 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium"
+                                            <button
+                                                type="button"
+                                                onClick={() => setKopraBatch(b)}
+                                                className="px-2.5 py-1 rounded-md border border-slate-300 bg-white text-slate-900 hover:bg-slate-50 font-semibold"
                                             >
-                                                CSV Bank
-                                            </a>
+                                                Kopra Mandiri
+                                            </button>
                                             {b.status === 'pending' && (
                                                 <button
                                                     type="button"

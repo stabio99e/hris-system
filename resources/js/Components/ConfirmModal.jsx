@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 export default function ConfirmModal({
     open,
@@ -27,9 +28,13 @@ export default function ConfirmModal({
         onConfirm(password);
     };
 
-    return (
-        <div onClick={onClose} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-            <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md overflow-hidden">
+    const modalNode = (
+        <div
+            onClick={onClose}
+            style={{ zIndex: 100 }}
+            className="fixed inset-0 flex items-center justify-center bg-slate-900/55 backdrop-blur-xs p-4"
+        >
+            <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
                 <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
                     <h3 className={`text-base font-semibold ${isDanger ? 'text-rose-700' : 'text-slate-900'}`}>
                         {title}
@@ -80,4 +85,6 @@ export default function ConfirmModal({
             </div>
         </div>
     );
+
+    return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }

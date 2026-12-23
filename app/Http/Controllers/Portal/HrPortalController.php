@@ -858,12 +858,52 @@ class HrPortalController extends Controller
     public function payroll(): Response
     {
         $companyId = app('currentCompanyId');
-        $branchId = app()->bound('currentBranchId') ? app('currentBranchId') : null;
+        $branchId = app()->bound('currentBranchId') && app('currentBranchId') ? (int) app('currentBranchId') : null;
 
-        $runs = PayrollRun::with(['payslips.employee:id,employee_code,full_name'])
-            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+        $runs = PayrollRun::with([
+            'payslips.employee:id,company_id,user_id,branch_id,department_id,employee_code,full_name,employment_status',
+        ])
+            ->when($branchId, function ($q) use ($branchId) {
+                $q->where(function ($sub) use ($branchId) {
+                    $sub->where('payroll_runs.branch_id', $branchId)
+                        ->orWhere(function ($nb) use ($branchId) {
+                            $nb->whereNull('payroll_runs.branch_id')
+                                ->where(function ($hasEmp) use ($branchId) {
+                                    $hasEmp->whereExists(function ($ex) use ($branchId) {
+                                        $ex->select(DB::raw(1))
+                                            ->from('payslips')
+                                            ->join('employees', 'employees.id', '=', 'payslips.employee_id')
+                                            ->whereColumn('payslips.payroll_run_id', 'payroll_runs.id')
+                                            ->where('employees.branch_id', $branchId);
+                                    })->orWhereNotExists(function ($empty) {
+                                        $empty->select(DB::raw(1))
+                                            ->from('payslips')
+                                            ->whereColumn('payslips.payroll_run_id', 'payroll_runs.id');
+                                    });
+                                });
+                        });
+                });
+            })
             ->latest()
             ->get();
+
+        $allPayslipEmployees = $runs
+            ->flatMap(fn (PayrollRun $r) => $r->payslips->pluck('employee'))
+            ->filter()
+            ->unique('id')
+            ->values();
+
+        $placementMap = $this->employeeService->buildPlacementDetailsMap($allPayslipEmployees, (int) $companyId);
+        $revisionNotesMap = $this->payrollService->getRevisionNotesMap((int) $companyId);
+
+        foreach ($runs as $run) {
+            $run->setAttribute('revision_info', $revisionNotesMap[(string) $run->id] ?? null);
+            foreach ($run->payslips as $ps) {
+                if ($ps->employee) {
+                    $ps->employee->setAttribute('placement_info', $placementMap[$ps->employee->id] ?? null);
+                }
+            }
+        }
 
         $config = DB::table('payroll_configs')
             ->where('company_id', $companyId)
@@ -904,8 +944,38 @@ class HrPortalController extends Controller
         }
 
         $run->update(['status' => 'pending_finance']);
+        $this->payrollService->markResubmittedToFinance($run);
 
         return back()->with('success', 'Payroll berhasil dikirim ke Finance Portal untuk verifikasi.');
+    }
+
+    public function recalculatePayroll(int $id): RedirectResponse
+    {
+        $run = PayrollRun::findOrFail($id);
+
+        if ($run->status !== 'draft') {
+            return back()->withErrors(['payroll' => 'Hanya payroll berstatus Draft yang dapat dihitung ulang (re-run).']);
+        }
+
+        $this->payrollService->recalculatePayrollRun($run);
+
+        return back()->with('success', "Payroll periode {$run->period_month}/{$run->period_year} berhasil dihitung ulang dari data gaji, absensi, dan konfigurasi terbaru.");
+    }
+
+    public function revisePayslip(Request $request, int $runId, int $payslipId): RedirectResponse
+    {
+        $data = $request->validate([
+            'attendance_days' => 'required|integer|min:0|max:31',
+            'basic_salary' => 'required|numeric|min:0',
+            'meal_allowance_amount' => 'required|numeric|min:0',
+        ]);
+
+        $run = PayrollRun::findOrFail($runId);
+        $payslip = \App\Models\Payslip::where('payroll_run_id', $run->id)->findOrFail($payslipId);
+
+        $this->payrollService->reviseEmployeePayslip($run, $payslip, $data);
+
+        return back()->with('success', 'Slip gaji karyawan berhasil direvisi (BPJS, PPh 21 TER & total payroll otomatis diperbarui).');
     }
 
     public function runPayroll(Request $request): RedirectResponse
@@ -917,18 +987,32 @@ class HrPortalController extends Controller
             'cutoff_end' => 'required|date|after_or_equal:cutoff_start',
         ]);
 
-        $branchScope = app()->bound('currentBranchId') ? app('currentBranchId') : null;
+        $branchScope = app()->bound('currentBranchId') && app('currentBranchId') ? (int) app('currentBranchId') : null;
 
-        $duplicate = PayrollRun::where('period_month', $data['period_month'])
+        $existingRuns = PayrollRun::where('period_month', $data['period_month'])
             ->where('period_year', $data['period_year'])
             ->where('status', '!=', 'cancelled')
-            ->when($branchScope, fn ($q) => $q->where('branch_id', $branchScope), fn ($q) => $q->whereNull('branch_id'))
-            ->exists();
+            ->when($branchScope, function ($q) use ($branchScope) {
+                $q->where(function ($sub) use ($branchScope) {
+                    $sub->where('branch_id', $branchScope)->orWhereNull('branch_id');
+                });
+            })
+            ->latest()
+            ->get();
 
-        if ($duplicate) {
+        $lockedRun = $existingRuns->first(fn (PayrollRun $r) => $r->status !== 'draft');
+        if ($lockedRun) {
             return back()->withErrors([
-                'period_month' => "Payroll periode {$data['period_month']}/{$data['period_year']} untuk cakupan ini sudah pernah diproses.",
+                'period_month' => "Payroll periode {$data['period_month']}/{$data['period_year']} sedang berstatus '{$lockedRun->status}'. Jika perlu revisi, minta Finance klik 'Kembalikan ke HR' terlebih dahulu.",
             ]);
+        }
+
+        // Jika sudah ada batch Draft (misal dikembalikan dari Finance untuk revisi), otomatis lakukan Re-run pada batch Draft tersebut tanpa duplikasi baris
+        $draftRun = $existingRuns->first(fn (PayrollRun $r) => $r->status === 'draft');
+        if ($draftRun) {
+            $this->payrollService->recalculatePayrollRun($draftRun, $data);
+
+            return back()->with('success', "Batch Draft periode {$data['period_month']}/{$data['period_year']} berhasil dihitung ulang (re-run) dengan data terbaru.");
         }
 
         $this->payrollService->runPayroll(
@@ -1243,17 +1327,11 @@ class HrPortalController extends Controller
             return back()->withErrors(['name' => "Role '{$name}' sudah ada."]);
         }
 
-        app(\App\Services\RbacService::class)->syncPermissionsCatalog($companyId);
+        $rbac = app(\App\Services\RbacService::class);
+        $rbac->syncPermissionsCatalog($companyId);
+        $siblingCompanyIds = $rbac->getSiblingCompanyIds($companyId);
 
-        DB::transaction(function () use ($companyId, $name, $data) {
-            $roleId = DB::table('roles')->insertGetId([
-                'company_id' => $companyId,
-                'name' => $name,
-                'guard_name' => 'web',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
-
+        DB::transaction(function () use ($siblingCompanyIds, $name, $data) {
             $portalPermNames = collect(\App\Services\RbacService::catalog())
                 ->where('portal', $data['portal'])
                 ->pluck('name')
@@ -1263,11 +1341,24 @@ class HrPortalController extends Controller
                 ->whereIn('name', $portalPermNames)
                 ->pluck('id');
 
-            foreach ($permIds as $pid) {
-                DB::table('role_has_permissions')->insert([
-                    'role_id' => $roleId,
-                    'permission_id' => (int) $pid,
+            $now = now();
+            foreach ($siblingCompanyIds as $cid) {
+                $existingId = DB::table('roles')->where('company_id', $cid)->where('name', $name)->value('id');
+                $roleId = $existingId ?: DB::table('roles')->insertGetId([
+                    'company_id' => $cid,
+                    'name' => $name,
+                    'guard_name' => 'web',
+                    'created_at' => $now,
+                    'updated_at' => $now,
                 ]);
+
+                DB::table('role_has_permissions')->where('role_id', $roleId)->delete();
+                foreach ($permIds as $pid) {
+                    DB::table('role_has_permissions')->insert([
+                        'role_id' => $roleId,
+                        'permission_id' => (int) $pid,
+                    ]);
+                }
             }
         });
 
@@ -1281,19 +1372,47 @@ class HrPortalController extends Controller
             'permission_ids.*' => 'integer|exists:permissions,id',
         ]);
 
-        $role = DB::table('roles')->where('id', $id)->where('company_id', app('currentCompanyId'))->firstOrFail();
+        $companyId = (int) app('currentCompanyId');
+        $role = DB::table('roles')->where('id', $id)->where('company_id', $companyId)->firstOrFail();
 
         if ($role->name === 'hr_admin') {
             return back()->withErrors(['role' => 'Role sistem hr_admin memiliki akses penuh HR Portal dan tidak dapat dikurangi.']);
         }
 
-        DB::transaction(function () use ($role, $data) {
-            DB::table('role_has_permissions')->where('role_id', $role->id)->delete();
-            foreach (array_unique($data['permission_ids'] ?? []) as $permId) {
-                DB::table('role_has_permissions')->insert([
-                    'role_id' => $role->id,
-                    'permission_id' => (int) $permId,
-                ]);
+        $rbac = app(\App\Services\RbacService::class);
+        $targetCompanyIds = in_array($role->name, \App\Services\RbacService::SYSTEM_ROLES, true)
+            ? [$companyId]
+            : $rbac->getSiblingCompanyIds($companyId);
+
+        DB::transaction(function () use ($role, $data, $targetCompanyIds) {
+            $now = now();
+            $uniquePermIds = array_values(array_unique(array_map('intval', $data['permission_ids'] ?? [])));
+
+            foreach ($targetCompanyIds as $cid) {
+                $targetRoleId = DB::table('roles')
+                    ->where('company_id', $cid)
+                    ->where('name', $role->name)
+                    ->value('id');
+
+                if (! $targetRoleId) {
+                    $targetRoleId = DB::table('roles')->insertGetId([
+                        'company_id' => $cid,
+                        'name' => $role->name,
+                        'guard_name' => 'web',
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                } else {
+                    DB::table('roles')->where('id', $targetRoleId)->update(['updated_at' => $now]);
+                }
+
+                DB::table('role_has_permissions')->where('role_id', $targetRoleId)->delete();
+                foreach ($uniquePermIds as $permId) {
+                    DB::table('role_has_permissions')->insert([
+                        'role_id' => $targetRoleId,
+                        'permission_id' => $permId,
+                    ]);
+                }
             }
         });
 
@@ -1357,19 +1476,46 @@ class HrPortalController extends Controller
             'role_id' => ['required', 'integer', Rule::exists('roles', 'id')->where('company_id', $companyId)],
         ]);
 
-        DB::transaction(function () use ($companyId, $cu, $data) {
-            DB::table('model_has_roles')
-                ->where('company_id', $companyId)
-                ->where('model_type', \App\Models\User::class)
-                ->where('model_id', $cu->user_id)
-                ->delete();
+        $selectedRole = DB::table('roles')->where('id', (int) $data['role_id'])->where('company_id', $companyId)->firstOrFail();
+        $siblingCompanyIds = app(\App\Services\RbacService::class)->getSiblingCompanyIds((int) $companyId);
 
-            DB::table('model_has_roles')->insert([
-                'role_id' => (int) $data['role_id'],
-                'company_id' => $companyId,
-                'model_type' => \App\Models\User::class,
-                'model_id' => $cu->user_id,
-            ]);
+        DB::transaction(function () use ($cu, $selectedRole, $siblingCompanyIds) {
+            // Sync role across all workspaces in this Owner's group where this user is an active non-owner member
+            $userMemberships = DB::table('company_users')
+                ->where('user_id', $cu->user_id)
+                ->whereIn('company_id', $siblingCompanyIds)
+                ->where('is_owner', false)
+                ->pluck('company_id');
+
+            foreach ($userMemberships as $cid) {
+                $targetRoleId = DB::table('roles')
+                    ->where('company_id', $cid)
+                    ->where('name', $selectedRole->name)
+                    ->value('id');
+
+                if (! $targetRoleId) {
+                    $targetRoleId = DB::table('roles')->insertGetId([
+                        'company_id' => $cid,
+                        'name' => $selectedRole->name,
+                        'guard_name' => 'web',
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+
+                DB::table('model_has_roles')
+                    ->where('company_id', $cid)
+                    ->where('model_type', \App\Models\User::class)
+                    ->where('model_id', $cu->user_id)
+                    ->delete();
+
+                DB::table('model_has_roles')->insert([
+                    'role_id' => (int) $targetRoleId,
+                    'company_id' => $cid,
+                    'model_type' => \App\Models\User::class,
+                    'model_id' => $cu->user_id,
+                ]);
+            }
         });
 
         return back()->with('success', 'Role akun berhasil diperbarui.');

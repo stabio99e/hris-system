@@ -163,6 +163,119 @@ class RbacService
                     }
                 }
             }
+
+            // Keep custom roles & their permissions synchronized across all workspaces owned by the same Owner
+            $this->reconcileCustomRolesAcrossWorkspaces($companyId);
+        }
+    }
+
+    /**
+     * Return all active company IDs belonging to the same Owner as $companyId.
+     *
+     * @return array<int>
+     */
+    public function getSiblingCompanyIds(int $companyId): array
+    {
+        $ownerIds = DB::table('company_users')
+            ->where('company_id', $companyId)
+            ->where('is_owner', true)
+            ->pluck('user_id')
+            ->all();
+
+        if (empty($ownerIds)) {
+            return [$companyId];
+        }
+
+        $companyIds = DB::table('company_users')
+            ->join('companies', 'companies.id', '=', 'company_users.company_id')
+            ->whereIn('company_users.user_id', $ownerIds)
+            ->where('company_users.is_owner', true)
+            ->whereNull('companies.deleted_at')
+            ->pluck('company_users.company_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        return ! empty($companyIds) ? $companyIds : [$companyId];
+    }
+
+    private function reconcileCustomRolesAcrossWorkspaces(int $companyId): void
+    {
+        $siblingIds = $this->getSiblingCompanyIds($companyId);
+        if (count($siblingIds) <= 1) {
+            return;
+        }
+
+        $customRoles = DB::table('roles')
+            ->whereIn('company_id', $siblingIds)
+            ->whereNotIn('name', self::SYSTEM_ROLES)
+            ->get()
+            ->groupBy('name');
+
+        foreach ($customRoles as $roleName => $rows) {
+            // Prefer a row explicitly modified after creation (updated_at > created_at); otherwise original (lowest id)
+            $editedRows = $rows->filter(fn ($r) => $r->updated_at && $r->created_at && $r->updated_at > $r->created_at);
+            $canonical = $editedRows->isNotEmpty()
+                ? $editedRows->sortByDesc('updated_at')->first()
+                : $rows->sortBy('id')->first();
+
+            if (! $canonical) {
+                continue;
+            }
+
+            $canonicalPermIds = DB::table('role_has_permissions')
+                ->where('role_id', $canonical->id)
+                ->pluck('permission_id')
+                ->map(fn ($id) => (int) $id)
+                ->sort()
+                ->values()
+                ->all();
+
+            foreach ($siblingIds as $cid) {
+                $targetRole = $rows->firstWhere('company_id', $cid);
+                if (! $targetRole) {
+                    $newRoleId = DB::table('roles')->insertGetId([
+                        'company_id' => $cid,
+                        'name' => $roleName,
+                        'guard_name' => 'web',
+                        'created_at' => $canonical->created_at ?? now(),
+                        'updated_at' => $canonical->updated_at ?? now(),
+                    ]);
+                    foreach ($canonicalPermIds as $pid) {
+                        DB::table('role_has_permissions')->insert([
+                            'role_id' => $newRoleId,
+                            'permission_id' => $pid,
+                        ]);
+                    }
+                    continue;
+                }
+
+                if ((int) $targetRole->id === (int) $canonical->id) {
+                    continue;
+                }
+
+                $targetPermIds = DB::table('role_has_permissions')
+                    ->where('role_id', $targetRole->id)
+                    ->pluck('permission_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->sort()
+                    ->values()
+                    ->all();
+
+                if ($targetPermIds !== $canonicalPermIds) {
+                    DB::table('role_has_permissions')->where('role_id', $targetRole->id)->delete();
+                    foreach ($canonicalPermIds as $pid) {
+                        DB::table('role_has_permissions')->insert([
+                            'role_id' => $targetRole->id,
+                            'permission_id' => $pid,
+                        ]);
+                    }
+                    DB::table('roles')->where('id', $targetRole->id)->update([
+                        'updated_at' => $canonical->updated_at ?? now(),
+                    ]);
+                }
+            }
         }
     }
 
@@ -244,18 +357,13 @@ class RbacService
             }
         }
 
-        // Explicit role name match wins if tied or no permissions set yet
-        $explicit = $this->matchExplicitPortalFromRoleName($roleName);
-        if ($explicit !== null && ($counts[$explicit] > 0 || array_sum($counts) === 0)) {
-            return $explicit;
-        }
-
+        // Assigned permissions ALWAYS determine the portal first!
         if (array_sum($counts) > 0) {
             arsort($counts);
             return array_key_first($counts);
         }
 
-        return $explicit ?? 'hr';
+        return $this->matchExplicitPortalFromRoleName($roleName) ?? 'hr';
     }
 
     /**

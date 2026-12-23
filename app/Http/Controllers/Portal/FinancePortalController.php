@@ -7,6 +7,7 @@ use App\Models\Employee;
 use App\Models\PayrollRun;
 use App\Models\Reimbursement;
 use App\Services\FinanceService;
+use App\Services\KopraMandiriExportService;
 use App\Services\ReimbursementService;
 use App\Services\WorkspaceService;
 use Illuminate\Http\RedirectResponse;
@@ -24,6 +25,7 @@ class FinancePortalController extends Controller
     public function __construct(
         private FinanceService $financeService,
         private ReimbursementService $reimbursementService,
+        private KopraMandiriExportService $kopraExportService,
     ) {}
 
     private function currentBranchId(): ?int
@@ -404,6 +406,7 @@ class FinancePortalController extends Controller
         return Inertia::render('Finance/PayrollVerification', [
             'runs' => $runs,
             'filters' => ['status' => $status],
+            'kopraSettings' => $this->kopraExportService->getSavedKopraSettings($companyId),
         ]);
     }
 
@@ -415,18 +418,26 @@ class FinancePortalController extends Controller
 
         $this->financeService->verifyPayrollRun($payrollRun, $request->user()->id);
 
-        return back()->with('success', "Payroll periode {$payrollRun->period_month}/{$payrollRun->period_year} berhasil diverifikasi & Payment Batch otomatis dibuat.");
+        return back()->with('success', "Payroll periode {$payrollRun->period_month}/{$payrollRun->period_year} berhasil diverifikasi.");
     }
 
     public function rejectPayroll(Request $request, int $id): RedirectResponse
     {
         $this->assertPassword($request);
+        $data = $request->validate([
+            'revision_note' => 'nullable|string|max:500',
+        ]);
+
         $companyId = (int) app('currentCompanyId');
         $payrollRun = PayrollRun::where('company_id', $companyId)->findOrFail($id);
 
-        $this->financeService->rejectPayrollRun($payrollRun);
+        $this->financeService->rejectPayrollRun(
+            $payrollRun,
+            $data['revision_note'] ?? null,
+            $request->user()->name ?? 'Finance'
+        );
 
-        return back()->with('success', "Payroll periode {$payrollRun->period_month}/{$payrollRun->period_year} dikembalikan ke status Draft untuk revisi HR.");
+        return back()->with('success', "Payroll periode {$payrollRun->period_month}/{$payrollRun->period_year} dikembalikan ke status Draft beserta catatan revisi untuk HR.");
     }
 
     // =========================================================================
@@ -442,6 +453,7 @@ class FinancePortalController extends Controller
 
         return Inertia::render('Finance/PaymentStatus', array_merge($data, [
             'filters' => ['status' => $status],
+            'kopraSettings' => $this->kopraExportService->getSavedKopraSettings($companyId),
         ]));
     }
 
@@ -517,6 +529,36 @@ class FinancePortalController extends Controller
     {
         $companyId = (int) app('currentCompanyId');
         $csv = $this->financeService->buildBankDisbursementCsv($companyId, $id);
+
+        return response($csv['content'], 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $csv['filename'] . '"',
+        ]);
+    }
+
+    public function exportKopraMandiri(Request $request, int $id)
+    {
+        $data = $request->validate([
+            'format' => 'nullable|in:csv,xlsx',
+            'transfer_date' => 'nullable|date',
+            'debit_account_no' => 'nullable|string|max:40',
+            'interbank_method' => 'nullable|in:BI FAST,Online,SKN,RTGS,In-House',
+            'charge_instruction' => 'nullable|in:OUR,BEN',
+        ]);
+
+        $companyId = (int) app('currentCompanyId');
+        $format = $data['format'] ?? 'csv';
+
+        if ($format === 'xlsx') {
+            $xlsx = $this->kopraExportService->exportXlsx($companyId, $id, $data);
+
+            return response($xlsx['content'], 200, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'Content-Disposition' => 'attachment; filename="' . $xlsx['filename'] . '"',
+            ]);
+        }
+
+        $csv = $this->kopraExportService->exportCsv($companyId, $id, $data);
 
         return response($csv['content'], 200, [
             'Content-Type' => 'text/csv; charset=UTF-8',

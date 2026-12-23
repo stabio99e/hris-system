@@ -3,28 +3,44 @@
 namespace App\Services;
 
 use App\Models\Attendance;
+use App\Models\Company;
 use App\Models\Employee;
 use App\Models\PayrollConfig;
 use App\Models\PayrollRun;
 use App\Models\Payslip;
 use App\Models\Pph21TerRate;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class PayrollService
 {
+    public function resolveConfig(int $companyId, ?int $branchId): ?PayrollConfig
+    {
+        return PayrollConfig::where('company_id', $companyId)
+            ->where(function ($q) use ($branchId) {
+                $q->where('branch_id', $branchId)->orWhereNull('branch_id');
+            })
+            ->orderByRaw('branch_id IS NULL')
+            ->first();
+    }
+
     public function runPayroll(int $companyId, ?int $branchId, array $data, int $createdBy): PayrollRun
     {
         return DB::transaction(function () use ($companyId, $branchId, $data, $createdBy) {
-            $config = PayrollConfig::where('company_id', $companyId)
-                ->where(function ($q) use ($branchId) {
-                    $q->where('branch_id', $branchId)->orWhereNull('branch_id');
-                })
-                ->orderByRaw('branch_id IS NULL')
-                ->first();
+            $config = $this->resolveConfig($companyId, $branchId);
+
+            $employees = Employee::where('company_id', $companyId)
+                ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+                ->where('employment_status', '!=', 'resigned')
+                ->get();
+
+            // Jika dijalankan dari "Semua Cabang" namun seluruh karyawan berada di 1 cabang yang sama, catat branch_id cabang tersebut
+            $uniqueBranches = $employees->pluck('branch_id')->filter()->unique()->values();
+            $effectiveBranchId = $branchId ?: ($uniqueBranches->count() === 1 ? (int) $uniqueBranches->first() : null);
 
             $payrollRun = PayrollRun::create([
                 'company_id' => $companyId,
-                'branch_id' => $branchId,
+                'branch_id' => $effectiveBranchId,
                 'period_month' => $data['period_month'],
                 'period_year' => $data['period_year'],
                 'cutoff_start' => $data['cutoff_start'],
@@ -34,30 +50,169 @@ class PayrollService
                 'created_by' => $createdBy,
             ]);
 
-            $employees = Employee::where('company_id', $companyId)
-                ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
-                ->where('employment_status', '!=', 'resigned')
-                ->get();
-
-            $totalGross = 0;
-            $totalDeductions = 0;
-            $totalNet = 0;
-
-            foreach ($employees as $employee) {
-                $payslip = $this->calculateEmployeePayslip($payrollRun, $employee, $config);
-                $totalGross += $payslip->total_earnings;
-                $totalDeductions += $payslip->total_deductions;
-                $totalNet += $payslip->net_salary;
-            }
-
-            $payrollRun->update([
-                'total_gross' => $totalGross,
-                'total_deductions' => $totalDeductions,
-                'total_net' => $totalNet,
-            ]);
+            $this->populateRunPayslips($payrollRun, $employees, $config);
 
             return $payrollRun->load('payslips');
         });
+    }
+
+    /**
+     * Hitung ulang (Re-run) batch payroll berstatus Draft tanpa membuat baris periode duplikat.
+     */
+    public function recalculatePayrollRun(PayrollRun $payrollRun, ?array $cutoffOverride = null): PayrollRun
+    {
+        if ($payrollRun->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'payroll' => ['Hanya batch payroll berstatus Draft yang dapat dihitung ulang (re-run).'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($payrollRun, $cutoffOverride) {
+            if (! empty($cutoffOverride['cutoff_start']) && ! empty($cutoffOverride['cutoff_end'])) {
+                $payrollRun->update([
+                    'cutoff_start' => $cutoffOverride['cutoff_start'],
+                    'cutoff_end' => $cutoffOverride['cutoff_end'],
+                ]);
+            }
+
+            // Ambil cakupan cabang asli (atau semua cabang jika branch_id null)
+            $employees = Employee::where('company_id', $payrollRun->company_id)
+                ->when($payrollRun->branch_id, fn ($q) => $q->where('branch_id', $payrollRun->branch_id))
+                ->where('employment_status', '!=', 'resigned')
+                ->get();
+
+            $config = $this->resolveConfig((int) $payrollRun->company_id, $payrollRun->branch_id ? (int) $payrollRun->branch_id : null);
+
+            Payslip::where('payroll_run_id', $payrollRun->id)->delete();
+
+            $this->populateRunPayslips($payrollRun, $employees, $config);
+
+            return $payrollRun->fresh(['payslips']);
+        });
+    }
+
+    /**
+     * Revisi manual 1 slip gaji karyawan pada batch Draft + hitung ulang otomatis BPJS, PPh 21 TER & total batch.
+     */
+    public function reviseEmployeePayslip(PayrollRun $run, Payslip $payslip, array $overrides): Payslip
+    {
+        if ($run->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'payroll' => ['Slip gaji hanya dapat direvisi ketika status payroll masih Draft.'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($run, $payslip, $overrides) {
+            $employee = Employee::where('company_id', $run->company_id)->findOrFail($payslip->employee_id);
+            $config = $this->resolveConfig((int) $run->company_id, $run->branch_id ? (int) $run->branch_id : null);
+
+            $attendanceDays = isset($overrides['attendance_days'])
+                ? (int) $overrides['attendance_days']
+                : (int) $payslip->attendance_days;
+
+            $basicSalary = isset($overrides['basic_salary'])
+                ? (float) $overrides['basic_salary']
+                : (float) $payslip->basic_salary;
+
+            $mealAllowance = isset($overrides['meal_allowance_amount'])
+                ? (float) $overrides['meal_allowance_amount']
+                : (float) $payslip->meal_allowance_amount;
+
+            $computed = $this->computeStatutoryBreakdown($employee, $config, $basicSalary, $mealAllowance);
+
+            $payslip->update(array_merge([
+                'attendance_days' => $attendanceDays,
+                'basic_salary' => $basicSalary,
+                'meal_allowance_amount' => $mealAllowance,
+            ], $computed));
+
+            $this->refreshRunTotals($run);
+
+            return $payslip->fresh();
+        });
+    }
+
+    private function populateRunPayslips(PayrollRun $payrollRun, $employees, ?PayrollConfig $config): void
+    {
+        $totalGross = 0;
+        $totalDeductions = 0;
+        $totalNet = 0;
+
+        foreach ($employees as $employee) {
+            $payslip = $this->calculateEmployeePayslip($payrollRun, $employee, $config);
+            $totalGross += $payslip->total_earnings;
+            $totalDeductions += $payslip->total_deductions;
+            $totalNet += $payslip->net_salary;
+        }
+
+        $payrollRun->update([
+            'total_gross' => $totalGross,
+            'total_deductions' => $totalDeductions,
+            'total_net' => $totalNet,
+        ]);
+    }
+
+    public function refreshRunTotals(PayrollRun $payrollRun): void
+    {
+        $totals = DB::table('payslips')
+            ->where('payroll_run_id', $payrollRun->id)
+            ->selectRaw('COALESCE(SUM(total_earnings), 0) as gross, COALESCE(SUM(total_deductions), 0) as deductions, COALESCE(SUM(net_salary), 0) as net')
+            ->first();
+
+        $payrollRun->update([
+            'total_gross' => (float) ($totals->gross ?? 0),
+            'total_deductions' => (float) ($totals->deductions ?? 0),
+            'total_net' => (float) ($totals->net ?? 0),
+        ]);
+    }
+
+    public function getRevisionNotesMap(int $companyId): array
+    {
+        $company = Company::withoutGlobalScopes()->find($companyId);
+        $settings = is_array($company?->settings) ? $company->settings : [];
+
+        return is_array($settings['payroll_revisions'] ?? null) ? $settings['payroll_revisions'] : [];
+    }
+
+    public function recordFinanceRejection(PayrollRun $run, ?string $note, string $rejectedByName): void
+    {
+        $company = Company::withoutGlobalScopes()->find($run->company_id);
+        if (! $company) {
+            return;
+        }
+
+        $settings = is_array($company->settings) ? $company->settings : [];
+        $revisions = is_array($settings['payroll_revisions'] ?? null) ? $settings['payroll_revisions'] : [];
+        $prevCount = (int) ($revisions[(string) $run->id]['revision_count'] ?? 0);
+
+        $revisions[(string) $run->id] = [
+            'status' => 'returned_by_finance',
+            'note' => trim((string) $note) !== '' ? trim((string) $note) : 'Dikembalikan oleh Finance untuk pengecekan / revisi data komponen gaji.',
+            'rejected_by_name' => $rejectedByName,
+            'rejected_at' => now()->format('Y-m-d H:i'),
+            'revision_count' => $prevCount + 1,
+        ];
+
+        $settings['payroll_revisions'] = $revisions;
+        $company->update(['settings' => $settings]);
+    }
+
+    public function markResubmittedToFinance(PayrollRun $run): void
+    {
+        $company = Company::withoutGlobalScopes()->find($run->company_id);
+        if (! $company) {
+            return;
+        }
+
+        $settings = is_array($company->settings) ? $company->settings : [];
+        $revisions = is_array($settings['payroll_revisions'] ?? null) ? $settings['payroll_revisions'] : [];
+
+        if (isset($revisions[(string) $run->id])) {
+            $revisions[(string) $run->id]['status'] = 'resubmitted';
+            $revisions[(string) $run->id]['resubmitted_at'] = now()->format('Y-m-d H:i');
+            $settings['payroll_revisions'] = $revisions;
+            $company->update(['settings' => $settings]);
+        }
     }
 
     public function calculateEmployeePayslip(PayrollRun $run, Employee $employee, ?PayrollConfig $config): Payslip
@@ -78,6 +233,21 @@ class PayrollService
             ? $mealRate * $attendanceDays
             : $mealRate;
 
+        $computed = $this->computeStatutoryBreakdown($employee, $config, $basicSalary, $mealAllowance);
+
+        return Payslip::create(array_merge([
+            'company_id' => $run->company_id,
+            'payroll_run_id' => $run->id,
+            'employee_id' => $employee->id,
+            'attendance_days' => $attendanceDays,
+            'meal_allowance_amount' => $mealAllowance,
+            'basic_salary' => $basicSalary,
+            'payment_status' => 'unpaid',
+        ], $computed));
+    }
+
+    private function computeStatutoryBreakdown(Employee $employee, ?PayrollConfig $config, float $basicSalary, float $mealAllowance): array
+    {
         // BPJS Kesehatan (4% company, 1% employee, capped)
         $kesBase = min($basicSalary, (float) ($config->bpjs_kes_max_wage ?? 12000000));
         $bpjsKesCompany = $employee->is_bpjs_kes_active ? round($kesBase * 0.04, 2) : 0;
@@ -104,13 +274,7 @@ class PayrollService
         $totalDeductions = $bpjsKesEmployee + $bpjsJhtEmployee + $bpjsJpEmployee + $pph21;
         $netSalary = max(0, $totalEarnings - $totalDeductions);
 
-        return Payslip::create([
-            'company_id' => $run->company_id,
-            'payroll_run_id' => $run->id,
-            'employee_id' => $employee->id,
-            'attendance_days' => $attendanceDays,
-            'meal_allowance_amount' => $mealAllowance,
-            'basic_salary' => $basicSalary,
+        return [
             'total_earnings' => $totalEarnings,
             'total_deductions' => $totalDeductions,
             'ptkp_status' => $employee->ptkp_status ?? 'TK/0',
@@ -127,8 +291,7 @@ class PayrollService
             'bpjs_jp_company' => $bpjsJpCompany,
             'bpjs_jp_employee' => $bpjsJpEmployee,
             'net_salary' => $netSalary,
-            'payment_status' => 'unpaid',
-        ]);
+        ];
     }
 
     public function resolveTerCategory(string $ptkpStatus): string

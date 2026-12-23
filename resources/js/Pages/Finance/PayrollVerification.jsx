@@ -2,8 +2,11 @@ import React, { useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
 import ConfirmModal from '../../Components/ConfirmModal';
+import PlacementBadges from '../../Components/PlacementBadges';
+import KopraExportModal from '../../Components/KopraExportModal';
 
 const rp = (n) => `Rp ${Number(n || 0).toLocaleString('id-ID')}`;
+const PAYSLIP_PAGE_SIZE = 8;
 
 const STATUS_STYLES = {
     draft: { label: 'Draft HR', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
@@ -12,14 +15,46 @@ const STATUS_STYLES = {
     paid: { label: 'Sudah Dicairkan (Paid)', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
 };
 
-export default function PayrollVerification({ runs = { data: [], links: [] }, filters = {} }) {
+export default function PayrollVerification({ runs = { data: [], links: [] }, filters = {}, kopraSettings = {} }) {
     const { flash = {}, errors: pageErrors = {} } = usePage().props;
     const rows = Array.isArray(runs) ? runs : (runs.data || []);
 
     const [statusFilter, setStatusFilter] = useState(filters.status || '');
     const [detailRun, setDetailRun] = useState(null);
+    const [payslipSearch, setPayslipSearch] = useState('');
+    const [payslipVisibleCount, setPayslipVisibleCount] = useState(PAYSLIP_PAGE_SIZE);
     const [confirmAction, setConfirmAction] = useState(null); // { type: 'verify' | 'reject', run }
+    const [revisionNote, setRevisionNote] = useState('');
+    const [kopraBatch, setKopraBatch] = useState(null);
     const [processing, setProcessing] = useState(false);
+
+    const openConfirmAction = (type, run) => {
+        setRevisionNote(type === 'reject' ? (run?.revision_info?.note || '') : '');
+        setConfirmAction({ type, run });
+    };
+
+    const openDetailRun = (run) => {
+        setDetailRun(run);
+        setPayslipSearch('');
+        setPayslipVisibleCount(PAYSLIP_PAGE_SIZE);
+    };
+
+    const allDetailPayslips = detailRun?.payslips || [];
+    const filteredPayslips = allDetailPayslips.filter((ps) => {
+        if (!payslipSearch.trim()) return true;
+        const q = payslipSearch.toLowerCase();
+        const emp = ps.employee || {};
+        const pInfo = emp.placement_info || {};
+        return (
+            (emp.full_name || '').toLowerCase().includes(q) ||
+            (emp.employee_code || '').toLowerCase().includes(q) ||
+            (emp.bank_name || '').toLowerCase().includes(q) ||
+            (pInfo.company_name || '').toLowerCase().includes(q) ||
+            (pInfo.branch_name || '').toLowerCase().includes(q) ||
+            (pInfo.department_name || '').toLowerCase().includes(q)
+        );
+    });
+    const visiblePayslips = filteredPayslips.slice(0, payslipVisibleCount);
 
     const applyFilter = (nextStatus) => {
         setStatusFilter(nextStatus);
@@ -33,11 +68,16 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
             ? `/portal/finance/payroll-verification/${confirmAction.run.id}/verify`
             : `/portal/finance/payroll-verification/${confirmAction.run.id}/reject`;
 
-        router.post(endpoint, { password }, {
+        const payload = confirmAction.type === 'verify'
+            ? { password }
+            : { password, revision_note: revisionNote };
+
+        router.post(endpoint, payload, {
             preserveScroll: true,
             onFinish: () => setProcessing(false),
             onSuccess: () => {
                 setConfirmAction(null);
+                setRevisionNote('');
                 setDetailRun(null);
             },
         });
@@ -63,6 +103,13 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                 </div>
             )}
 
+            <KopraExportModal
+                open={!!kopraBatch}
+                batch={kopraBatch}
+                kopraSettings={kopraSettings}
+                onClose={() => setKopraBatch(null)}
+            />
+
             <ConfirmModal
                 open={!!confirmAction}
                 title={confirmAction?.type === 'verify' ? 'Verifikasi & Kunci Payroll' : 'Kembalikan Payroll ke HR'}
@@ -72,13 +119,28 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                             Anda akan menyetujui batch payroll periode{' '}
                             <strong>{confirmAction?.run?.period_month}/{confirmAction?.run?.period_year}</strong> dengan total Take Home Pay{' '}
                             <strong>{rp(confirmAction?.run?.total_net)}</strong> ({confirmAction?.run?.payslips_count ?? 0} karyawan).
-                            Payment Batch pencairan akan dibuat otomatis. Masukkan kata sandi Anda:
+                            Masukkan kata sandi Anda:
                         </>
                     ) : (
-                        <>
-                            Batch payroll periode <strong>{confirmAction?.run?.period_month}/{confirmAction?.run?.period_year}</strong> akan dikembalikan ke status{' '}
-                            <strong>Draft</strong> agar tim HR dapat melakukan revisi perhitungan. Masukkan kata sandi Anda:
-                        </>
+                        <div className="space-y-3">
+                            <p>
+                                Batch payroll periode <strong>{confirmAction?.run?.period_month}/{confirmAction?.run?.period_year}</strong> akan dikembalikan ke status{' '}
+                                <strong>Draft</strong> agar tim HR dapat melakukan revisi perhitungan atau hitung ulang (re-run).
+                            </p>
+                            <div>
+                                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                                    Catatan Revisi untuk HR (Opsional)
+                                </label>
+                                <textarea
+                                    rows={2}
+                                    value={revisionNote}
+                                    onChange={(e) => setRevisionNote(e.target.value)}
+                                    placeholder="Contoh: Mohon koreksi gaji pokok / hari hadir karyawan sebelum dikirim ulang..."
+                                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900"
+                                />
+                            </div>
+                            <p className="text-[11px] text-slate-500">Masukkan kata sandi akun Finance Anda untuk konfirmasi:</p>
+                        </div>
                     )
                 }
                 confirmLabel={confirmAction?.type === 'verify' ? 'Verifikasi & Buat Payment Batch' : 'Kembalikan ke HR'}
@@ -94,7 +156,7 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
             {detailRun && (
                 <div onClick={() => setDetailRun(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
                     <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-6xl max-h-[90vh] flex flex-col overflow-hidden">
-                        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                        <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <h3 className="text-base font-semibold text-slate-900">
                                     Audit Slip Gaji &amp; Rekening — Periode {detailRun.period_month}/{detailRun.period_year}
@@ -104,32 +166,48 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                                     <strong className="text-slate-900">{rp(detailRun.total_net)}</strong>
                                 </p>
                             </div>
-                            <button type="button" onClick={() => setDetailRun(null)} className="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+                            <div className="flex items-center gap-2.5">
+                                <input
+                                    type="text"
+                                    value={payslipSearch}
+                                    onChange={(e) => {
+                                        setPayslipSearch(e.target.value);
+                                        setPayslipVisibleCount(PAYSLIP_PAGE_SIZE);
+                                    }}
+                                    placeholder="Cari karyawan, PT, cabang, bank..."
+                                    className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-56 focus:outline-none focus:border-slate-900"
+                                />
+                                <button type="button" onClick={() => setDetailRun(null)} className="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+                            </div>
                         </div>
 
                         <div className="overflow-auto flex-1">
                             <table className="w-full text-xs text-left">
-                                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 sticky top-0">
+                                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 sticky top-0 z-10">
                                     <tr>
-                                        <th className="px-3 py-2.5">Karyawan</th>
+                                        <th className="px-3.5 py-2.5">Karyawan &amp; Penugasan (PT / Cabang)</th>
                                         <th className="px-3 py-2.5">Rekening Bank</th>
                                         <th className="px-3 py-2.5 text-center">Hadir</th>
                                         <th className="px-3 py-2.5 text-right">Gaji Pokok + Makan</th>
                                         <th className="px-3 py-2.5 text-right">BPJS Kes (PT / Kar)</th>
                                         <th className="px-3 py-2.5 text-right">BPJS TK (PT / Kar)</th>
                                         <th className="px-3 py-2.5 text-right">PPh 21 TER</th>
-                                        <th className="px-3 py-2.5 text-right">Take Home Pay</th>
+                                        <th className="px-3.5 py-2.5 text-right">Take Home Pay</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
-                                    {(detailRun.payslips || []).map((ps) => {
+                                    {visiblePayslips.length === 0 && (
+                                        <tr><td colSpan="8" className="px-4 py-10 text-center text-slate-400">Tidak ada slip gaji sesuai pencarian.</td></tr>
+                                    )}
+                                    {visiblePayslips.map((ps) => {
                                         const bpjsTkComp = Number(ps.bpjs_jht_company) + Number(ps.bpjs_jkk_company) + Number(ps.bpjs_jkm_company) + Number(ps.bpjs_jp_company);
                                         const bpjsTkEmp = Number(ps.bpjs_jht_employee) + Number(ps.bpjs_jp_employee);
                                         return (
-                                            <tr key={ps.id} className="hover:bg-slate-50/70">
-                                                <td className="px-3 py-2.5 whitespace-nowrap">
+                                            <tr key={ps.id} className="hover:bg-slate-50/70 align-top">
+                                                <td className="px-3.5 py-3 min-w-[250px]">
                                                     <div className="font-semibold text-slate-900">{ps.employee?.full_name}</div>
                                                     <div className="text-[11px] text-slate-400 font-mono">{ps.employee?.employee_code} &bull; {ps.ptkp_status}</div>
+                                                    <PlacementBadges info={ps.employee?.placement_info} />
                                                 </td>
                                                 <td className="px-3 py-2.5 whitespace-nowrap">
                                                     <div className="font-medium text-slate-800">{ps.employee?.bank_name || '-'}</div>
@@ -164,24 +242,66 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                             </table>
                         </div>
 
-                        {detailRun.status === 'pending_finance' && (
-                            <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => setConfirmAction({ type: 'reject', run: detailRun })}
-                                    className="px-4 py-2 rounded-lg border border-rose-200 bg-white text-rose-700 text-xs font-semibold hover:bg-rose-50"
-                                >
-                                    Kembalikan ke HR
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setConfirmAction({ type: 'verify', run: detailRun })}
-                                    className="px-4 py-2 rounded-lg bg-[#0B0F17] text-white text-xs font-semibold hover:bg-slate-800"
-                                >
-                                    Verifikasi &amp; Setujui Payroll
-                                </button>
+                        <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-2 text-slate-500">
+                                <span>
+                                    Menampilkan <strong>{visiblePayslips.length}</strong> dari <strong>{filteredPayslips.length}</strong> karyawan
+                                </span>
+                                {visiblePayslips.length < filteredPayslips.length && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setPayslipVisibleCount((c) => c + PAYSLIP_PAGE_SIZE)}
+                                        className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-800 font-semibold hover:bg-slate-100 transition"
+                                    >
+                                        Load More (+{Math.min(PAYSLIP_PAGE_SIZE, filteredPayslips.length - visiblePayslips.length)} lagi)
+                                    </button>
+                                )}
                             </div>
-                        )}
+                            {detailRun.status === 'pending_finance' ? (
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => openConfirmAction('reject', detailRun)}
+                                        className="px-4 py-2 rounded-lg border border-rose-200 bg-white text-rose-700 text-xs font-semibold hover:bg-rose-50"
+                                    >
+                                        Kembalikan ke HR
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => openConfirmAction('verify', detailRun)}
+                                        className="px-4 py-2 rounded-lg bg-[#0B0F17] text-white text-xs font-semibold hover:bg-slate-800"
+                                    >
+                                        Verifikasi &amp; Setujui Payroll
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="flex items-center gap-2">
+                                    {detailRun.payment_batch && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setKopraBatch({
+                                                    ...detailRun.payment_batch,
+                                                    period_month: detailRun.period_month,
+                                                    period_year: detailRun.period_year,
+                                                    total_amount: detailRun.total_net,
+                                                })
+                                            }
+                                            className="px-3.5 py-1.5 rounded-lg bg-[#0B0F17] text-white font-semibold hover:bg-slate-800"
+                                        >
+                                            Download Kopra Mandiri
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => setDetailRun(null)}
+                                        className="px-4 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                                    >
+                                        Tutup
+                                    </button>
+                                </div>
+                            )}
+                        </div>
                     </div>
                 </div>
             )}
@@ -246,6 +366,16 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                                             <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${st.cls}`}>
                                                 {st.label}
                                             </span>
+                                            {run.revision_info?.status === 'returned_by_finance' && run.status === 'draft' && (
+                                                <div className="text-[10px] text-rose-600 mt-1 max-w-[220px] truncate" title={run.revision_info.note}>
+                                                    Dikembalikan: {run.revision_info.note}
+                                                </div>
+                                            )}
+                                            {run.revision_info?.status === 'resubmitted' && run.status === 'pending_finance' && (
+                                                <div className="text-[10px] text-amber-700 font-medium mt-0.5">
+                                                    Hasil Revisi HR (ke-{run.revision_info.revision_count || 1})
+                                                </div>
+                                            )}
                                             {run.payment_batch && (
                                                 <div className="text-[10px] text-slate-400 font-mono mt-0.5">
                                                     Ref: {run.payment_batch.reference_number}
@@ -255,23 +385,39 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                                         <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5">
                                             <button
                                                 type="button"
-                                                onClick={() => setDetailRun(run)}
+                                                onClick={() => openDetailRun(run)}
                                                 className="px-2.5 py-1 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium"
                                             >
                                                 Audit Rincian
                                             </button>
+                                            {run.payment_batch && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setKopraBatch({
+                                                            ...run.payment_batch,
+                                                            period_month: run.period_month,
+                                                            period_year: run.period_year,
+                                                            total_amount: run.total_net,
+                                                        })
+                                                    }
+                                                    className="px-2.5 py-1 rounded-md border border-slate-300 bg-white text-slate-900 hover:bg-slate-50 font-semibold"
+                                                >
+                                                    Kopra Mandiri
+                                                </button>
+                                            )}
                                             {run.status === 'pending_finance' && (
                                                 <>
                                                     <button
                                                         type="button"
-                                                        onClick={() => setConfirmAction({ type: 'verify', run })}
+                                                        onClick={() => openConfirmAction('verify', run)}
                                                         className="px-2.5 py-1 rounded-md bg-[#0B0F17] text-white hover:bg-slate-800 font-medium"
                                                     >
                                                         Setujui
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        onClick={() => setConfirmAction({ type: 'reject', run })}
+                                                        onClick={() => openConfirmAction('reject', run)}
                                                         className="px-2.5 py-1 rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50 font-medium"
                                                     >
                                                         Revisi HR

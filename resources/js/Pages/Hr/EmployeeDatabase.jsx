@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
 import ConfirmModal from '../../Components/ConfirmModal';
+import PlacementBadges from '../../Components/PlacementBadges';
 
 const TABS = [
     { id: 'job', label: 'Pekerjaan', fields: ['employee_code', 'full_name', 'department_id', 'branch_id', 'employment_status', 'join_date', 'email', 'phone'] },
@@ -563,7 +564,31 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                             <p className="mt-1 text-[11px] text-slate-400">Dipakai sebagai dasar perhitungan BPJS & PPh 21 saat proses payroll.</p>
                                         </Field>
                                         <Field label="Nama Bank" error={errors.bank_name}>
-                                            <input type="text" value={data.bank_name} onChange={(e) => setData('bank_name', e.target.value)} placeholder="BCA / Mandiri / BRI" className={inputCls} />
+                                            <input type="text" list="kopra-bank-suggestions" value={data.bank_name} onChange={(e) => setData('bank_name', e.target.value)} placeholder="Bank Mandiri / BCA / BRI / BNI" className={inputCls} />
+                                            <datalist id="kopra-bank-suggestions">
+                                                <option value="Bank Mandiri" />
+                                                <option value="BRI" />
+                                                <option value="BCA" />
+                                                <option value="BNI" />
+                                                <option value="BSI" />
+                                                <option value="CIMB Niaga" />
+                                                <option value="BTN" />
+                                                <option value="Bank Permata" />
+                                                <option value="Bank Danamon" />
+                                                <option value="Bank Mega" />
+                                                <option value="OCBC NISP" />
+                                                <option value="Maybank Indonesia" />
+                                                <option value="Panin Bank" />
+                                                <option value="Bank Jago" />
+                                                <option value="SeaBank" />
+                                                <option value="BTPN" />
+                                                <option value="Bank Muamalat" />
+                                                <option value="BJB" />
+                                                <option value="Bank Sumut" />
+                                                <option value="Bank Jatim" />
+                                                <option value="Bank Jateng" />
+                                                <option value="Bank DKI" />
+                                            </datalist>
                                         </Field>
                                         <Field label="No. Rekening" error={errors.bank_account_number}>
                                             <input type="text" value={data.bank_account_number} onChange={(e) => setData('bank_account_number', e.target.value)} className={`${inputCls} font-mono`} />
@@ -650,6 +675,24 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                             <button type="button" onClick={() => setDetailEmp(null)} className="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
                         </div>
                         <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 sm:col-span-2">
+                                <div className="font-semibold text-slate-800 uppercase tracking-wider text-[11px]">Penugasan Perusahaan &amp; Cabang</div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    {(detailEmp.placement_info?.placements || []).map((pl) => (
+                                        <div key={pl.company_id} className="p-2.5 rounded-lg bg-white border border-slate-200 flex items-center justify-between gap-2">
+                                            <div>
+                                                <div className="font-semibold text-slate-900">{pl.company_name}</div>
+                                                <div className="text-[11px] text-slate-500">{(pl.branches || []).join(', ') || detailEmp.branch?.name || '-'}</div>
+                                            </div>
+                                            {pl.role && (
+                                                <span className="px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-[10px]">
+                                                    {pl.role}
+                                                </span>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
                             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
                                 <div className="font-semibold text-slate-800 uppercase tracking-wider text-[11px]">Pekerjaan</div>
                                 <div className="flex justify-between"><span className="text-slate-500">Cabang</span><span className="font-medium">{detailEmp.branch?.name || '-'}</span></div>
@@ -1041,24 +1084,9 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                             </div>
                                         </div>
                                     </td>
-                                    <td className="px-4 py-3 whitespace-nowrap">
+                                    <td className="px-4 py-3">
                                         <div className="font-medium text-slate-800">{emp.department?.name || '-'}</div>
-                                        <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
-                                            <span>{emp.branch?.name}</span>
-                                            {(() => {
-                                                const wsEntries = Object.values(emp.workspace_assignments || {});
-                                                const wsCount = wsEntries.length;
-                                                const brCount = wsEntries.reduce((acc, arr) => acc + (arr?.length || 0), 0);
-                                                if (wsCount > 1 || brCount > 1) {
-                                                    return (
-                                                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-medium">
-                                                            {wsCount} PT &bull; {brCount} Cabang
-                                                        </span>
-                                                    );
-                                                }
-                                                return null;
-                                            })()}
-                                        </div>
+                                        <PlacementBadges info={emp.placement_info} compact />
                                     </td>
                                     <td className="px-4 py-3 font-mono whitespace-nowrap text-slate-700">{emp.ptkp_status}</td>
                                     <td className="px-4 py-3 text-right font-mono font-medium whitespace-nowrap text-slate-800">{rupiah(emp.basic_salary)}</td>
