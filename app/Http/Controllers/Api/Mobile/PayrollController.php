@@ -10,6 +10,9 @@ class PayrollController extends Controller
 {
     public function index(): JsonResponse
     {
+        if (! app()->bound('currentEmployee')) {
+            return response()->json(['data' => []]);
+        }
         $payslips = Payslip::with('payrollRun:id,period_month,period_year,status')
             ->where('employee_id', app('currentEmployee')->id)
             ->orderByDesc('id')

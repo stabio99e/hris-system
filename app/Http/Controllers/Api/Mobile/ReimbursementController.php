@@ -7,6 +7,7 @@ use App\Models\Reimbursement;
 use App\Services\ReimbursementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ReimbursementController extends Controller
 {
@@ -14,11 +15,39 @@ class ReimbursementController extends Controller
 
     public function index(): JsonResponse
     {
-        $claims = Reimbursement::where('employee_id', app('currentEmployee')->id)
-            ->orderByDesc('created_at')
-            ->paginate(15);
+        $companyId = (int) app('currentCompanyId');
+        $employee = app()->bound('currentEmployee') ? app('currentEmployee') : null;
 
-        return response()->json($claims);
+        $categories = DB::table('reimbursement_categories')
+            ->where('company_id', $companyId)
+            ->select('id', 'name', 'max_limit_per_claim', 'requires_receipt')
+            ->get();
+
+        if ($categories->isEmpty()) {
+            $defaults = ['Transportasi', 'Kesehatan & Medis', 'Perjalanan Dinas', 'Operasional'];
+            foreach ($defaults as $catName) {
+                DB::table('reimbursement_categories')->insert([
+                    'company_id' => $companyId,
+                    'name' => $catName,
+                    'requires_receipt' => true,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+            $categories = DB::table('reimbursement_categories')
+                ->where('company_id', $companyId)
+                ->select('id', 'name', 'max_limit_per_claim', 'requires_receipt')
+                ->get();
+        }
+
+        $claims = $employee
+            ? Reimbursement::where('employee_id', $employee->id)->orderByDesc('created_at')->limit(20)->get()
+            : collect();
+
+        return response()->json([
+            'data' => $claims,
+            'categories' => $categories,
+        ]);
     }
 
     public function store(Request $request): JsonResponse

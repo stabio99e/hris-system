@@ -29,7 +29,7 @@ export default function KopraExportModal({
 
     if (!open || !batch) return null;
 
-    const triggerDownload = (format) => {
+    const triggerDownload = (format = 'xlsx') => {
         const cleanAcc = String(debitAccountNo || '').replace(/\D+/g, '');
         if (!cleanAcc) {
             setErrorMsg('Nomor Rekening Debit Bank Mandiri perusahaan wajib diisi (hanya angka).');
@@ -80,7 +80,9 @@ export default function KopraExportModal({
 
                 <div className="p-6 space-y-4 text-xs">
                     <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-600 leading-relaxed">
-                        File diekspor mengikuti struktur resmi <strong>INPUT TRANSACTION HERE</strong> Kopra Bank Mandiri (baris <strong>HEADER</strong> &amp; 23 kolom <strong>RECORDS</strong> + pemetaan otomatis 140+ kode SWIFT bank domestik seperti <code className="font-mono">BRINIDJA</code>, <code className="font-mono">CENAIDJA</code>, <code className="font-mono">BNINIDJA</code>, <code className="font-mono">BSMDIDJA</code>).
+                        Mengunduh file workbook resmi <strong>Kopra by Mandiri (.xlsx)</strong> lengkap dengan sheet terproteksi{' '}
+                        <strong>INPUT TRANSACTION HERE</strong>, <strong>List of Bank Codes</strong>, <strong>Country Code</strong>, serta{' '}
+                        conditional formatting warna cell otomatis (putih/abu/hitam) siap upload bulk ke portal Kopra Mandiri.
                     </div>
 
                     {errorMsg && (
@@ -103,13 +105,13 @@ export default function KopraExportModal({
                                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-slate-900"
                             />
                             <p className="mt-1 text-[11px] text-slate-400">
-                                Otomatis tersimpan untuk proses ekspor payroll bulan berikutnya (diisi ke sel <code className="font-mono">C14</code>).
+                                Diisi otomatis ke sel <code className="font-mono">C14</code> dan tersimpan untuk periode bulan berikutnya.
                             </p>
                         </div>
 
                         <div>
                             <label className="block font-semibold text-slate-700 mb-1">
-                                Transfer Date (Tanggal Eksekusi) *
+                                Transfer Date (Sel B14) *
                             </label>
                             <input
                                 type="date"
@@ -154,28 +156,28 @@ export default function KopraExportModal({
                         </div>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                    <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                         <a
                             href={`/portal/finance/payments/${batch.id}/export-csv`}
                             className="text-[11px] text-slate-500 hover:text-slate-900 underline"
                         >
-                            Unduh CSV Rekap Umum
+                            Unduh CSV Rekap Internal
                         </a>
 
-                        <div className="flex flex-wrap items-center justify-end gap-2">
+                        <div className="flex items-center justify-end gap-2">
                             <button
                                 type="button"
-                                onClick={() => triggerDownload('xlsx')}
-                                className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 font-semibold hover:bg-slate-50 transition"
+                                onClick={onClose}
+                                className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium hover:bg-slate-50 transition"
                             >
-                                Excel Resmi Kopra (.xlsx)
+                                Batal
                             </button>
                             <button
                                 type="button"
-                                onClick={() => triggerDownload('csv')}
+                                onClick={() => triggerDownload('xlsx')}
                                 className="px-4 py-2 rounded-lg bg-[#0B0F17] text-white font-semibold hover:bg-slate-800 transition"
                             >
-                                Download CSV Kopra (.csv)
+                                Download Template Kopra Mandiri (.xlsx)
                             </button>
                         </div>
                     </div>

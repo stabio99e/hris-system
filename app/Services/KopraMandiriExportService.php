@@ -232,7 +232,6 @@ class KopraMandiriExportService
             return ['is_mandiri' => false, 'code' => ''];
         }
 
-        // Jika sudah berupa kode SWIFT 8 atau 11 karakter (misal BRINIDJA / CENAIDJA)
         if (preg_match('/^[A-Z]{4}ID[A-Z0-9]{2,5}$/', $clean)) {
             $isMandiri = str_starts_with($clean, 'BMRI');
 
@@ -240,10 +239,9 @@ class KopraMandiriExportService
         }
 
         $normalized = preg_replace('/\b(PT|TBK|PERSERO)\b/', ' ', $clean);
-        $normalized = trim(preg_replace('/[^A-Z0-9]+/', ' ', (string) $normalized));
-        $withoutBankPrefix = trim(preg_replace('/^BANK\s+/', '', $normalized));
+        $normalized = trim((string) preg_replace('/[^A-Z0-9]+/', ' ', (string) $normalized));
+        $withoutBankPrefix = trim((string) preg_replace('/^BANK\s+/', '', $normalized));
 
-        // Cek Mandiri Taspen & Mandiri Syariah (BSI) terlebih dahulu agar tidak tertukar dengan Bank Mandiri reguler
         if (str_contains($normalized, 'TASPEN') || str_contains($normalized, 'MANTAP')) {
             return ['is_mandiri' => false, 'code' => 'SIHBIDJ1'];
         }
@@ -260,7 +258,6 @@ class KopraMandiriExportService
             }
         }
 
-        // Substring fallback (urut dari nama terpanjang agar spesifik seperti "BCA SYARIAH" menang atas "BCA")
         $keys = array_keys(self::DOMESTIC_BANK_CODES);
         usort($keys, fn (string $a, string $b) => strlen($b) <=> strlen($a));
         foreach ($keys as $key) {
@@ -273,7 +270,7 @@ class KopraMandiriExportService
     }
 
     /**
-     * Susun payload baris Header & Records sesuai spesifikasi resmi Kopra by Mandiri.
+     * Susun payload baris Header & Records sesuai aturan warna cell (White/Gray/Black) Kopra by Mandiri.
      */
     public function buildKopraPayload(int $companyId, int $batchId, array $options = []): array
     {
@@ -291,12 +288,12 @@ class KopraMandiriExportService
         $saved = $this->getSavedKopraSettings($companyId);
 
         $rawDate = (string) ($options['transfer_date'] ?? now()->format('Y-m-d'));
-        $transferDate = preg_replace('/\D+/', '', $rawDate);
+        $transferDate = (string) preg_replace('/\D+/', '', $rawDate);
         if (strlen($transferDate) !== 8) {
             $transferDate = now()->format('Ymd');
         }
 
-        $debitAccountNo = preg_replace('/\D+/', '', (string) ($options['debit_account_no'] ?? $saved['debit_account_no']));
+        $debitAccountNo = (string) preg_replace('/\D+/', '', (string) ($options['debit_account_no'] ?? $saved['debit_account_no']));
         $interbankMethod = (string) ($options['interbank_method'] ?? $saved['interbank_method'] ?: 'BI FAST');
         if (! in_array($interbankMethod, ['BI FAST', 'Online', 'SKN', 'RTGS', 'In-House'], true)) {
             $interbankMethod = 'BI FAST';
@@ -311,7 +308,6 @@ class KopraMandiriExportService
             $this->saveKopraSettings($companyId, $debitAccountNo, $interbankMethod, $chargeInstruction);
         }
 
-        // Load Payslips via Eloquent agar kolom terenkripsi (bank_account_number & bank_account_holder) terdekripsi otomatis
         $payslips = Payslip::query()
             ->with([
                 'employee:id,company_id,user_id,branch_id,employee_code,full_name,bank_name,bank_account_number,bank_account_holder',
@@ -346,12 +342,10 @@ class KopraMandiriExportService
             $bankMeta = $this->resolveBankCode($emp->bank_name);
             $amount = round((float) $ps->net_salary, 2);
 
-            // Tentukan Transfer Method per baris
             if ($bankMeta['is_mandiri'] || $interbankMethod === 'In-House') {
                 $method = 'In-House';
             } else {
                 $method = $interbankMethod;
-                // Guard limit nominal per metode domestik BI
                 if ($method === 'Online' && $amount > 50000000) {
                     $method = $amount <= 250000000 ? 'BI FAST' : 'RTGS';
                 } elseif ($method === 'BI FAST' && $amount > 250000000) {
@@ -364,10 +358,12 @@ class KopraMandiriExportService
             $destAccName = substr($this->sanitizeAlphanumeric($rawHolder), 0, 33);
 
             $rawCity = (string) (($emp->branch_id ? ($branchCities[$emp->branch_id] ?? '') : '') ?: 'Jakarta');
-            $destAddress = $method === 'In-House' ? '' : substr($this->sanitizeAlphanumeric($rawCity ?: 'Jakarta'), 0, 66);
+            // Hanya isi kolom sesuai sel Putih (Mandatory) & Abu-abu (Optional) pada masing-masing Transfer Method Kopra;
+            // Sel Hitam (Non-Mandatory/Ignored) dikosongkan agar 100% sesuai conditional formatting Kopra Mandiri.
+            $needAddress = in_array($method, ['SKN', 'RTGS'], true);
+            $destAddress = $needAddress ? substr($this->sanitizeAlphanumeric($rawCity ?: 'Jakarta'), 0, 66) : '';
             $destBankCode = $method === 'In-House' ? '' : $bankMeta['code'];
 
-            // Transaction Reference max X(19) sesuai aturan Kopra (contoh asli Mandiri: 10/04/GAJI/2024)
             $txRef = substr(sprintf('%02d/%04d/GAJI/%04d', $periodMonth, $periodYear, $no), 0, 19);
             $remark = substr(
                 $this->sanitizeAlphanumeric(sprintf('Pembayaran Payroll %02d %04d %s', $periodMonth, $periodYear, $emp->full_name)),
@@ -378,36 +374,39 @@ class KopraMandiriExportService
             $rawEmail = $emp->user_id ? trim((string) ($emailsByUser[$emp->user_id] ?? '')) : '';
             $email = (filter_var($rawEmail, FILTER_VALIDATE_EMAIL) && strlen($rawEmail) <= 100) ? $rawEmail : '';
 
-            // Regulatory & Method-specific columns (Q..W)
+            // Kolom Q..W sesuai aturan Kopra per Transfer Method:
+            // - BI FAST: Q = 99 (Numeric), R..W = hitam (kosong)
+            // - SKN / RTGS: Q = hitam (kosong), R = 1 (Personal), S = Y, T = Y, U..W = hitam (kosong)
+            // - In-House / Online: M..W = hitam (kosong)
             $purpose = $method === 'BI FAST' ? '99' : '';
-            $beneficiaryType = $method === 'Online' ? '' : '1'; // 1 = Personal (perorangan/karyawan)
+            $beneficiaryType = in_array($method, ['SKN', 'RTGS'], true) ? '1' : '';
             $resideInId = in_array($method, ['SKN', 'RTGS'], true) ? 'Y' : '';
             $citizenOfId = in_array($method, ['SKN', 'RTGS'], true) ? 'Y' : '';
 
             $records[] = [
-                'no' => $no,                                              // A: No.
-                'transfer_method' => $method,                             // B: Transfer Method
-                'destination_acc_no' => $destAccNo,                       // C: Destination Acc No.
-                'transfer_currency' => 'IDR',                             // D: Transfer Currency
-                'transfer_amount' => $amount,                             // E: Transfer Amount
-                'destination_acc_name' => $destAccName,                   // F: Destination Acc Name
-                'destination_acc_address' => $destAddress,                // G: Destination Acc Address
-                'destination_bank_code' => $destBankCode,                 // H: Destination Bank Code
-                'charge_instruction' => $chargeInstruction,               // I: Charge Instruction
-                'transaction_reference' => $txRef,                        // J: Transaction Reference
-                'remark' => $remark,                                      // K: Remark
-                'beneficiary_email' => $email,                            // L: Beneficiary Notification E-mail
-                'remittance_code' => '',                                  // M: Remittance Code
-                'remittance_info' => '',                                  // N: Remittance Information
-                'sender_receiver_code' => '',                             // O: Sender to Receiver Code
-                'sender_receiver_info' => '',                             // P: Sender to Receiver Information
-                'purpose_of_transaction' => $purpose,                     // Q: Purpose of Transaction
-                'beneficiary_type' => $beneficiaryType,                   // R: Beneficiary Type
-                'reside_in_indonesia' => $resideInId,                     // S: Does Beneficiary reside in Indonesia?
-                'citizen_of_indonesia' => $citizenOfId,                   // T: Is Beneficiary a Citizen of Indonesia?
-                'remitter_identical' => 'N',                              // U: Is Remitter identical to Beneficiary?
-                'remitter_affiliated' => 'N',                             // V: Is Remitter affiliated with Beneficiary?
-                'underlying_doc_code' => '',                              // W: Underlying Document Code
+                'no' => $no,
+                'transfer_method' => $method,
+                'destination_acc_no' => $destAccNo,
+                'transfer_currency' => 'IDR',
+                'transfer_amount' => $amount,
+                'destination_acc_name' => $destAccName,
+                'destination_acc_address' => $destAddress,
+                'destination_bank_code' => $destBankCode,
+                'charge_instruction' => $chargeInstruction,
+                'transaction_reference' => $txRef,
+                'remark' => $remark,
+                'beneficiary_email' => $email,
+                'remittance_code' => '',
+                'remittance_info' => '',
+                'sender_receiver_code' => '',
+                'sender_receiver_info' => '',
+                'purpose_of_transaction' => $purpose,
+                'beneficiary_type' => $beneficiaryType,
+                'reside_in_indonesia' => $resideInId,
+                'citizen_of_indonesia' => $citizenOfId,
+                'remitter_identical' => '',
+                'remitter_affiliated' => '',
+                'underlying_doc_code' => '',
             ];
 
             $no++;
@@ -424,176 +423,10 @@ class KopraMandiriExportService
     }
 
     /**
-     * Generate CSV dengan posisi baris & kolom 100% identik dengan sheet "INPUT TRANSACTION HERE" Kopra Mandiri.
-     */
-    public function exportCsv(int $companyId, int $batchId, array $options = []): array
-    {
-        $payload = $this->buildKopraPayload($companyId, $batchId, $options);
-        $padRow = fn (array $cells): array => array_pad($cells, 23, '');
-
-        $grid = [];
-        // Row 1..9: Header Instructions sesuai template asli Kopra
-        $grid[] = $padRow([]); // Row 1
-        $r2 = $padRow(['', 'Dear valued customers of Bank Mandiri,']);
-        $r2[13] = ': Mandatory';
-        $grid[] = $r2; // Row 2
-        $grid[] = $padRow(['', '1. Do not change the header/record position, column, row, and/or format.']); // Row 3
-        $r4 = $padRow(['', '2. Do not change the name of this sheet.']);
-        $r4[13] = ': Optional';
-        $grid[] = $r4; // Row 4
-        $grid[] = $padRow(['', '3. On the RECORDS section, please choose "Transfer Method" first. The cell color will automatically adjust based on the transfer method that you choose.']); // Row 5
-        $r6 = $padRow(['', '4. White cell is mandatory, gray is optional, black is non-mandatory to be filled (System will ignore black cells if filled).']);
-        $r6[13] = ': Non-Mandatory (System will ignore black cells if filled)';
-        $grid[] = $r6; // Row 6
-        $grid[] = $padRow(['', '5. For Priority Payroll (transaction at 00:00), please input "In-House" Transfer method on all the records. For Multi-Service Payroll (payroll to other bank), please refer to "List of Bank Codes" sheet.']); // Row 7
-        $r8 = $padRow([]);
-        $r8[13] = ': Picklist';
-        $grid[] = $r8; // Row 8
-        $grid[] = $padRow([]); // Row 9
-
-        // Row 10..14: HEADER section
-        $grid[] = $padRow(['', 'HEADER']); // Row 10
-        $grid[] = $padRow(['', 'Transfer Date', 'Debit Account No.']); // Row 11
-        $grid[] = $padRow(['', 'X(8)', 'X(40)']); // Row 12
-        $grid[] = $padRow(['', 'yyyymmdd', 'Numeric Only']); // Row 13
-        $grid[] = $padRow(['', $payload['transfer_date'], $payload['debit_account_no']]); // Row 14
-
-        // Row 15..18: RECORDS header section
-        $r15 = $padRow(['', 'RECORDS']);
-        $r15[16] = 'The following fields are regulatory requirements from Indonesia Central Bank';
-        $grid[] = $r15; // Row 15
-
-        $grid[] = [ // Row 16
-            'No.',
-            'Transfer Method',
-            'Destination Acc No.',
-            'Transfer Currency',
-            'Transfer Amount',
-            'Destination Acc Name',
-            'Destination Acc Address',
-            'Destination Bank Code',
-            'Charge Instruction',
-            'Transaction Reference',
-            'Remark',
-            'Beneficiary Notification E-mail',
-            'Remittance Code',
-            'Remittance Information',
-            'Sender to Receiver Code',
-            'Sender to Receiver Information',
-            'Purpose of Transaction',
-            'Beneficiary Type',
-            'Does Beneficiary reside in Indonesia?',
-            'Is Beneficiary a Citizen of Indonesia?',
-            'Is Remitter identical to Beneficiary?',
-            'Is Remitter affiliated with Beneficiary?',
-            'Underlying Document Code',
-        ];
-
-        $grid[] = [ // Row 17
-            '',
-            'X(9)',
-            'X(35)',
-            'X(3)',
-            'X(18.2)',
-            'X(70) or X(33)',
-            'X(105) or X(66)',
-            'X(11)',
-            'X(3)',
-            'X(19)',
-            'X(200)',
-            'X(100)',
-            'X(3)',
-            'X(140)',
-            'X(3)',
-            'X(140)',
-            'X(4)',
-            '1 to 3',
-            'Y or N',
-            'Y or N',
-            'Y or N',
-            'Y or N',
-            'X(100)',
-        ];
-
-        $grid[] = [ // Row 18
-            '',
-            'Picklist',
-            'Alphanumeric',
-            'Alphabet Only',
-            'Numeric Only',
-            'Alphanumeric',
-            'Alphanumeric',
-            'Alphanumeric',
-            'Alphabet Only',
-            'Alphanumeric',
-            'Alphanumeric',
-            'Alphanumeric',
-            'Alphabet Only',
-            'Alphanumeric',
-            'Alphabet Only',
-            'Alphanumeric',
-            'Numeric Only',
-            'Numeric Only',
-            'Alphabet Only',
-            'Alphabet Only',
-            'Alphabet Only',
-            'Alphabet Only',
-            'Numeric',
-        ];
-
-        // Row 19..N: Employee payroll transaction records
-        foreach ($payload['records'] as $rec) {
-            $grid[] = [
-                (string) $rec['no'],
-                $rec['transfer_method'],
-                $rec['destination_acc_no'],
-                $rec['transfer_currency'],
-                number_format((float) $rec['transfer_amount'], 2, '.', ''),
-                $rec['destination_acc_name'],
-                $rec['destination_acc_address'],
-                $rec['destination_bank_code'],
-                $rec['charge_instruction'],
-                $rec['transaction_reference'],
-                $rec['remark'],
-                $rec['beneficiary_email'],
-                $rec['remittance_code'],
-                $rec['remittance_info'],
-                $rec['sender_receiver_code'],
-                $rec['sender_receiver_info'],
-                $rec['purpose_of_transaction'],
-                $rec['beneficiary_type'],
-                $rec['reside_in_indonesia'],
-                $rec['citizen_of_indonesia'],
-                $rec['remitter_identical'],
-                $rec['remitter_affiliated'],
-                $rec['underlying_doc_code'],
-            ];
-        }
-
-        $fp = fopen('php://temp', 'r+');
-        foreach ($grid as $row) {
-            fputcsv($fp, $row);
-        }
-        rewind($fp);
-        $csvContent = (string) stream_get_contents($fp);
-        fclose($fp);
-
-        $filename = sprintf(
-            'kopra_mandiri_payroll_%04d%02d_%s.csv',
-            $payload['period_year'],
-            $payload['period_month'],
-            strtolower((string) $payload['batch']->reference_number)
-        );
-
-        return [
-            'filename' => $filename,
-            'content' => $csvContent,
-        ];
-    }
-
-    /**
-     * Generate file Excel Resmi Kopra by Mandiri (.xlsx) langsung dari workbook template asli Bank Mandiri
-     * (mempertahankan 4 sheet, conditional formatting, warna cell, picklist & komentar asli).
+     * Generate file Excel Resmi Kopra by Mandiri (.xlsx) yang 100% identik dengan workbook asli Bank Mandiri:
+     * - Mempertahankan 4 sheet (🔒 INPUT TRANSACTION HERE, List of Bank Codes, Country Code, Picklist)
+     * - Mempertahankan SheetProtection, Conditional Formatting (warna putih/abu/hitam otomatis), Data Validation & Comments
+     * - Menggunakan Shared Strings Table (xl/sharedStrings.xml, t="s") dan urutan kolom A..W ketat sesuai standar OpenXML/POI
      */
     public function exportXlsx(int $companyId, int $batchId, array $options = []): array
     {
@@ -616,33 +449,82 @@ class KopraMandiriExportService
         }
 
         $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
-        if ($sheetXml === false) {
+        $ssXml = $zip->getFromName('xl/sharedStrings.xml');
+        if ($sheetXml === false || $ssXml === false) {
             $zip->close();
             @unlink($tmpFile);
-            throw new RuntimeException('Worksheet INPUT TRANSACTION HERE tidak ditemukan.');
+            throw new RuntimeException('Struktur XML template Kopra Mandiri tidak lengkap.');
         }
 
         $ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+        $nsX14ac = 'http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac';
+
+        // Load & index Shared Strings Table (xl/sharedStrings.xml) agar semua teks memakai t="s" asli Excel
+        $ssDom = new DOMDocument();
+        $ssDom->preserveWhiteSpace = true;
+        $ssDom->loadXML($ssXml, LIBXML_PARSEHUGE);
+        $ssRoot = $ssDom->documentElement;
+
+        $ssMap = [];
+        $ssIndex = 0;
+        foreach ($ssRoot->childNodes as $node) {
+            if ($node instanceof DOMElement && $node->localName === 'si') {
+                $tNodes = $node->getElementsByTagName('t');
+                if ($tNodes->length === 1 && $node->getElementsByTagName('r')->length === 0) {
+                    $txt = $tNodes->item(0)->nodeValue ?? '';
+                    if (! array_key_exists($txt, $ssMap)) {
+                        $ssMap[$txt] = $ssIndex;
+                    }
+                }
+                $ssIndex++;
+            }
+        }
+
+        $getSharedStringId = function (string $val) use ($ssDom, $ssRoot, &$ssMap, &$ssIndex, $ns): int {
+            if (array_key_exists($val, $ssMap)) {
+                return $ssMap[$val];
+            }
+            $si = $ssDom->createElementNS($ns, 'si');
+            $t = $ssDom->createElementNS($ns, 't');
+            if ($val !== trim($val)) {
+                $t->setAttribute('xml:space', 'preserve');
+            }
+            $t->appendChild($ssDom->createTextNode($val));
+            $si->appendChild($t);
+            $ssRoot->appendChild($si);
+
+            $id = $ssIndex++;
+            $ssMap[$val] = $id;
+
+            return $id;
+        };
+
+        // Load sheet1.xml (INPUT TRANSACTION HERE)
         $dom = new DOMDocument();
         $dom->preserveWhiteSpace = false;
-        $dom->loadXML($sheetXml);
+        $dom->loadXML($sheetXml, LIBXML_PARSEHUGE);
 
         $xpath = new DOMXPath($dom);
         $xpath->registerNamespace('s', $ns);
 
-        // 1. Update Row 14 Header: B14 (Transfer Date) & C14 (Debit Account No.)
+        // 1. Update Row 14 Header IN-PLACE (menjaga urutan B14, C14, D14..V14 tetap alfabetis!)
         $row14 = $xpath->query('//s:sheetData/s:row[@r="14"]')->item(0);
         if ($row14 instanceof DOMElement) {
-            $this->upsertCell($dom, $xpath, $row14, 'B14', (string) $payload['transfer_date'], '5', 'number', $ns);
-            $this->upsertCell($dom, $xpath, $row14, 'C14', (string) $payload['debit_account_no'], '13', 'string', $ns);
+            $b14 = $xpath->query('s:c[@r="B14"]', $row14)->item(0);
+            if ($b14 instanceof DOMElement) {
+                $this->setCellValueInPlace($dom, $b14, (string) $payload['transfer_date'], 'number', $getSharedStringId, $ns);
+            }
+            $c14 = $xpath->query('s:c[@r="C14"]', $row14)->item(0);
+            if ($c14 instanceof DOMElement) {
+                $this->setCellValueInPlace($dom, $c14, (string) $payload['debit_account_no'], 'string', $getSharedStringId, $ns);
+            }
         }
 
-        // 2. Bersihkan contoh dummy baris 19..24 & tulis data payroll karyawan mulai baris 19
+        // 2. Hapus 6 baris contoh dummy (Reza Bakti di baris 19..24) dan isi data karyawan sebenarnya mulai baris 19
         $records = $payload['records'];
         $totalRecords = count($records);
         $maxTouchRow = max(24, 18 + $totalRecords);
 
-        // Map style asli per kolom pada area RECORDS Kopra Mandiri
         $colStyles = [
             'A' => '22', 'B' => '6', 'C' => '12', 'D' => '4', 'E' => '11',
             'F' => '4',  'G' => '4', 'H' => '4',  'I' => '4', 'J' => '4',
@@ -673,12 +555,14 @@ class KopraMandiriExportService
                     $rowEl = $dom->createElementNS($ns, 'row');
                     $rowEl->setAttribute('r', (string) $rNum);
                     $rowEl->setAttribute('spans', '1:23');
+                    $rowEl->setAttributeNS($nsX14ac, 'x14ac:dyDescent', '0.2');
                     if ($anchorAfter) {
                         $sheetData->insertBefore($rowEl, $anchorAfter);
                     } else {
                         $sheetData->appendChild($rowEl);
                     }
                 } else {
+                    $rowEl->setAttribute('ht', '16');
                     while ($rowEl->firstChild) {
                         $rowEl->removeChild($rowEl->firstChild);
                     }
@@ -704,32 +588,48 @@ class KopraMandiriExportService
                     'N' => ['val' => '', 'type' => 'empty'],
                     'O' => ['val' => '', 'type' => 'empty'],
                     'P' => ['val' => '', 'type' => 'empty'],
-                    'Q' => ['val' => $rec['purpose_of_transaction'], 'type' => $rec['purpose_of_transaction'] === '99' ? 'number' : 'string'],
+                    'Q' => ['val' => $rec['purpose_of_transaction'], 'type' => $rec['purpose_of_transaction'] !== '' ? 'number' : 'empty'],
                     'R' => ['val' => $rec['beneficiary_type'], 'type' => $rec['beneficiary_type'] !== '' ? 'number' : 'empty'],
                     'S' => ['val' => $rec['reside_in_indonesia'], 'type' => 'string'],
                     'T' => ['val' => $rec['citizen_of_indonesia'], 'type' => 'string'],
-                    'U' => ['val' => $rec['remitter_identical'], 'type' => 'string'],
-                    'V' => ['val' => $rec['remitter_affiliated'], 'type' => 'string'],
+                    'U' => ['val' => '', 'type' => 'empty'],
+                    'V' => ['val' => '', 'type' => 'empty'],
                     'W' => ['val' => '', 'type' => 'empty'],
                 ] : [
                     'A' => ['val' => (string) $seqNo, 'type' => 'number'],
                 ];
 
+                // Urutan kolom A..W dijamin berurutan ketat
                 foreach ($colStyles as $col => $styleId) {
                     $entry = $cellMap[$col] ?? ['val' => '', 'type' => 'empty'];
-                    $this->appendStyledCell(
+                    $c = $dom->createElementNS($ns, 'c');
+                    $c->setAttribute('r', $col . $rNum);
+                    $c->setAttribute('s', $styleId);
+                    $this->setCellValueInPlace(
                         $dom,
-                        $rowEl,
-                        $col . $rNum,
+                        $c,
                         (string) $entry['val'],
-                        $styleId,
                         (string) $entry['type'],
+                        $getSharedStringId,
                         $ns
                     );
+                    $rowEl->appendChild($c);
                 }
             }
         }
 
+        // Update ignoredError range untuk kolom nomor rekening C19:C...
+        $ignNode = $xpath->query('//s:ignoredErrors/s:ignoredError[@numberStoredAsText="1"]')->item(0);
+        if ($ignNode instanceof DOMElement && $totalRecords > 0) {
+            $ignNode->setAttribute('sqref', 'C19:C' . max(24, 18 + $totalRecords));
+        }
+
+        // Update atribut uniqueCount pada sharedStrings.xml
+        $ssRoot->setAttribute('uniqueCount', (string) $ssIndex);
+        $oldCount = (int) ($ssRoot->getAttribute('count') ?: $ssIndex);
+        $ssRoot->setAttribute('count', (string) max($oldCount, $ssIndex));
+
+        $zip->addFromString('xl/sharedStrings.xml', $ssDom->saveXML());
         $zip->addFromString('xl/worksheets/sheet1.xml', $dom->saveXML());
         if ($zip->locateName('xl/calcChain.xml') !== false) {
             $zip->deleteName('xl/calcChain.xml');
@@ -740,10 +640,10 @@ class KopraMandiriExportService
         @unlink($tmpFile);
 
         $filename = sprintf(
-            'kopra_mandiri_payroll_%04d%02d_%s.xlsx',
+            'Kopra_Mandiri_Payroll_%04d%02d_%s.xlsx',
             $payload['period_year'],
             $payload['period_month'],
-            strtolower((string) $payload['batch']->reference_number)
+            strtoupper((string) $payload['batch']->reference_number)
         );
 
         return [
@@ -752,57 +652,94 @@ class KopraMandiriExportService
         ];
     }
 
-    private function upsertCell(
-        DOMDocument $dom,
-        DOMXPath $xpath,
-        DOMElement $rowEl,
-        string $cellRef,
-        string $value,
-        string $styleId,
-        string $mode,
-        string $ns
-    ): void {
-        $existing = $xpath->query('s:c[@r="' . $cellRef . '"]', $rowEl)->item(0);
-        if ($existing) {
-            $rowEl->removeChild($existing);
+    /**
+     * Fallback CSV (hanya bila dibutuhkan secara eksplisit).
+     */
+    public function exportCsv(int $companyId, int $batchId, array $options = []): array
+    {
+        $payload = $this->buildKopraPayload($companyId, $batchId, $options);
+
+        $fp = fopen('php://temp', 'r+');
+        fputcsv($fp, [
+            'No.',
+            'Transfer Method',
+            'Destination Acc No.',
+            'Transfer Currency',
+            'Transfer Amount',
+            'Destination Acc Name',
+            'Destination Acc Address',
+            'Destination Bank Code',
+            'Charge Instruction',
+            'Transaction Reference',
+            'Remark',
+            'Beneficiary Notification E-mail',
+            'Purpose of Transaction',
+            'Beneficiary Type',
+            'Does Beneficiary reside in Indonesia?',
+            'Is Beneficiary a Citizen of Indonesia?',
+        ]);
+
+        foreach ($payload['records'] as $rec) {
+            fputcsv($fp, [
+                $rec['no'],
+                $rec['transfer_method'],
+                $rec['destination_acc_no'],
+                $rec['transfer_currency'],
+                number_format((float) $rec['transfer_amount'], 2, '.', ''),
+                $rec['destination_acc_name'],
+                $rec['destination_acc_address'],
+                $rec['destination_bank_code'],
+                $rec['charge_instruction'],
+                $rec['transaction_reference'],
+                $rec['remark'],
+                $rec['beneficiary_email'],
+                $rec['purpose_of_transaction'],
+                $rec['beneficiary_type'],
+                $rec['reside_in_indonesia'],
+                $rec['citizen_of_indonesia'],
+            ]);
         }
 
-        $this->appendStyledCell($dom, $rowEl, $cellRef, $value, $styleId, $mode, $ns);
+        rewind($fp);
+        $csvContent = (string) stream_get_contents($fp);
+        fclose($fp);
+
+        return [
+            'filename' => sprintf('Rekap_Transfer_Payroll_%04d%02d.csv', $payload['period_year'], $payload['period_month']),
+            'content' => "\xEF\xBB\xBF" . $csvContent,
+        ];
     }
 
-    private function appendStyledCell(
+    private function setCellValueInPlace(
         DOMDocument $dom,
-        DOMElement $rowEl,
-        string $cellRef,
+        DOMElement $cell,
         string $value,
-        string $styleId,
         string $mode,
+        callable $getSharedStringId,
         string $ns
     ): void {
-        $c = $dom->createElementNS($ns, 'c');
-        $c->setAttribute('r', $cellRef);
-        $c->setAttribute('s', $styleId);
+        while ($cell->firstChild) {
+            $cell->removeChild($cell->firstChild);
+        }
+        $cell->removeAttribute('t');
 
         if ($value === '' || $mode === 'empty') {
-            $rowEl->appendChild($c);
-
             return;
         }
 
         if ($mode === 'number' && is_numeric($value)) {
             $v = $dom->createElementNS($ns, 'v');
             $v->appendChild($dom->createTextNode($value));
-            $c->appendChild($v);
-        } else {
-            $c->setAttribute('t', 'inlineStr');
-            $is = $dom->createElementNS($ns, 'is');
-            $t = $dom->createElementNS($ns, 't');
-            $t->appendChild($dom->createTextNode($value));
-            $is->appendChild($t);
-            $c->appendChild($is);
+            $cell->appendChild($v);
+
+            return;
         }
 
-        $rowEl->appendChild($c);
+        $ssId = $getSharedStringId($value);
+        $cell->setAttribute('t', 's');
+        $v = $dom->createElementNS($ns, 'v');
+        $v->appendChild($dom->createTextNode((string) $ssId));
+        $cell->appendChild($v);
     }
 
     private function sanitizeAlphanumeric(string $text): string

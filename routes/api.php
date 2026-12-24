@@ -8,20 +8,21 @@ use App\Http\Controllers\Api\Mobile\MobilePortalController;
 use App\Http\Controllers\Api\Mobile\PayrollController;
 use App\Http\Controllers\Api\Mobile\ProfileController;
 use App\Http\Controllers\Api\Mobile\ReimbursementController;
+use App\Http\Middleware\AuthenticateMobileToken;
 use App\Http\Middleware\ResolveWorkspaceContext;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/mobile')->group(function () {
-    // 1. Authentication (Public)
-    Route::post('auth/login', [AuthController::class, 'login']);
+    // 1. Authentication (Public, Rate-limited against brute-force)
+    Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
-    // Authenticated Mobile Routes
-    Route::middleware('auth:sanctum')->group(function () {
+    // Protected Mobile Routes (Requires valid SHA-256 Bearer Token & Active Account)
+    Route::middleware(AuthenticateMobileToken::class)->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::get('auth/me', [AuthController::class, 'me']);
         Route::post('auth/switch-workspace', [AuthController::class, 'switchWorkspace']);
 
-        // Workspace-scoped Routes (requires X-Company-ID & optional X-Branch-ID)
+        // Workspace-scoped Routes (X-Company-ID & optional X-Branch-ID)
         Route::middleware(ResolveWorkspaceContext::class)->group(function () {
             // 2. Home Dashboard
             Route::get('dashboard', [DashboardController::class, 'index']);
@@ -46,10 +47,11 @@ Route::prefix('v1/mobile')->group(function () {
 
             // 7. Payroll & Payslip
             Route::get('payslips', [PayrollController::class, 'index']);
-            Route::get('payslips/{id}', [PayrollController::class, 'show']);
+            Route::get('payslips/{id}', [PayrollController::class, 'show'])->whereNumber('id');
 
             // 8. Training & Certification
             Route::get('trainings', [MobilePortalController::class, 'trainings']);
+            Route::post('trainings/{id}/enroll', [MobilePortalController::class, 'enrollTraining'])->whereNumber('id');
 
             // 9. Performance & KPI
             Route::get('performance', [MobilePortalController::class, 'performance']);
@@ -60,8 +62,9 @@ Route::prefix('v1/mobile')->group(function () {
             // 11. Documents & Employment Contract
             Route::get('documents', [MobilePortalController::class, 'documents']);
 
-            // 12. Notification & Settings
+            // 12. Notifications
             Route::get('notifications', [MobilePortalController::class, 'notifications']);
+            Route::post('notifications/read-all', [MobilePortalController::class, 'markAllNotificationsRead']);
             Route::post('notifications/{id}/read', [MobilePortalController::class, 'markNotificationRead']);
         });
     });

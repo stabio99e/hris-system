@@ -3,76 +3,201 @@
 namespace App\Http\Controllers\Api\Mobile;
 
 use App\Http\Controllers\Controller;
+use App\Models\Company;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class MobilePortalController extends Controller
 {
     public function trainings(): JsonResponse
     {
-        $employee = app('currentEmployee');
+        $companyId = (int) app('currentCompanyId');
+        $employee = app()->bound('currentEmployee') ? app('currentEmployee') : null;
 
-        $enrollments = DB::table('training_enrollments')
-            ->join('trainings', 'trainings.id', '=', 'training_enrollments.training_id')
-            ->where('training_enrollments.employee_id', $employee->id)
-            ->select('trainings.title', 'trainings.start_date', 'trainings.end_date', 'training_enrollments.status', 'training_enrollments.certificate_url')
+        $allTrainings = DB::table('trainings')
+            ->where('company_id', $companyId)
+            ->orderBy('start_date')
             ->get();
 
-        $certifications = DB::table('employee_certifications')
-            ->where('employee_id', $employee->id)
-            ->get();
+        $enrolledByTrainingId = $employee
+            ? DB::table('training_enrollments')
+                ->where('employee_id', $employee->id)
+                ->get()
+                ->keyBy('training_id')
+            : collect();
+
+        $items = $allTrainings->map(function ($tr) use ($enrolledByTrainingId) {
+            $enr = $enrolledByTrainingId[$tr->id] ?? null;
+
+            return [
+                'id' => (int) $tr->id,
+                'title' => $tr->title,
+                'description' => $tr->description ?? '',
+                'trainer_name' => $tr->trainer_name ?? null,
+                'location' => $tr->location ?? 'Online',
+                'start_date' => $tr->start_date,
+                'end_date' => $tr->end_date,
+                'is_registered' => $enr !== null,
+                'enrollment_status' => $enr->status ?? null,
+                'certificate_url' => $enr->certificate_url ?? null,
+            ];
+        })->values();
+
+        $certifications = $employee
+            ? DB::table('employee_certifications')->where('employee_id', $employee->id)->get()
+            : collect();
 
         return response()->json([
-            'trainings' => $enrollments,
+            'data' => $items,
             'certifications' => $certifications,
         ]);
     }
 
+    public function enrollTraining(int $id): JsonResponse
+    {
+        if (! app()->bound('currentEmployee')) {
+            return response()->json(['message' => 'Profil karyawan tidak ditemukan.'], 422);
+        }
+
+        $companyId = (int) app('currentCompanyId');
+        $employee = app('currentEmployee');
+
+        $training = DB::table('trainings')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->first();
+
+        if (! $training) {
+            return response()->json(['message' => 'Program training tidak ditemukan.'], 404);
+        }
+
+        $existing = DB::table('training_enrollments')
+            ->where('training_id', $id)
+            ->where('employee_id', $employee->id)
+            ->first();
+
+        if ($existing) {
+            DB::table('training_enrollments')
+                ->where('id', $existing->id)
+                ->delete();
+
+            return response()->json([
+                'message' => 'Pendaftaran training dibatalkan.',
+                'is_registered' => false,
+            ]);
+        }
+
+        DB::table('training_enrollments')->insert([
+            'training_id' => $id,
+            'employee_id' => $employee->id,
+            'status' => 'enrolled',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return response()->json([
+            'message' => "Berhasil mendaftar program {$training->title}.",
+            'is_registered' => true,
+        ], 201);
+    }
+
     public function performance(): JsonResponse
     {
+        if (! app()->bound('currentEmployee')) {
+            return response()->json([
+                'overall_score' => 0,
+                'grade' => '-',
+                'kpis' => [],
+                'reviews' => [],
+            ]);
+        }
+
         $employee = app('currentEmployee');
 
         $kpis = DB::table('employee_kpis')
             ->where('employee_id', $employee->id)
+            ->whereNull('deleted_at')
+            ->orderBy('id')
             ->get();
 
         $reviews = DB::table('performance_reviews')
             ->where('employee_id', $employee->id)
+            ->orderByDesc('id')
             ->get();
 
+        $totalWeight = 0.0;
+        $weightedScore = 0.0;
+        $mappedKpis = $kpis->map(function ($k) use (&$totalWeight, &$weightedScore) {
+            $target = (float) ($k->target_value ?: 100);
+            $actual = (float) ($k->actual_value ?: 0);
+            $pct = $target > 0 ? min(100.0, round(($actual / $target) * 100, 1)) : 0.0;
+            $weight = (float) ($k->weight ?: 1);
+            $totalWeight += $weight;
+            $weightedScore += ($pct * $weight);
+
+            return [
+                'id' => (int) $k->id,
+                'title' => $k->title,
+                'target_value' => $target,
+                'actual_value' => $actual,
+                'weight' => $weight,
+                'unit' => $k->unit ?? '%',
+                'score_percentage' => $pct,
+            ];
+        })->values();
+
+        $latestReview = $reviews->first();
+        $overall = $latestReview && $latestReview->final_score !== null
+            ? round((float) $latestReview->final_score, 1)
+            : ($totalWeight > 0 ? round($weightedScore / $totalWeight, 1) : 0.0);
+
+        $grade = match (true) {
+            $overall >= 85 => 'Excellent',
+            $overall >= 70 => 'Good',
+            $overall > 0 => 'Fair',
+            default => 'No Review Yet',
+        };
+
         return response()->json([
-            'kpis' => $kpis,
+            'overall_score' => $overall,
+            'grade' => $grade,
+            'kpis' => $mappedKpis,
             'reviews' => $reviews,
         ]);
     }
 
     public function announcements(): JsonResponse
     {
-        $employee = app('currentEmployee');
+        $companyId = (int) app('currentCompanyId');
 
         $announcements = DB::table('announcements')
-            ->where('company_id', $employee->company_id)
+            ->where('company_id', $companyId)
             ->whereNotNull('published_at')
             ->orderByDesc('is_pinned')
             ->orderByDesc('published_at')
-            ->paginate(15);
+            ->limit(20)
+            ->get();
 
-        return response()->json($announcements);
+        return response()->json(['data' => $announcements]);
     }
 
     public function documents(): JsonResponse
     {
-        $employee = app('currentEmployee');
+        $companyId = (int) app('currentCompanyId');
+        $employee = app()->bound('currentEmployee') ? app('currentEmployee') : null;
 
-        $contracts = DB::table('employee_contracts')
-            ->where('employee_id', $employee->id)
-            ->get();
+        $contracts = $employee
+            ? DB::table('employee_contracts')->where('employee_id', $employee->id)->get()
+            : collect();
 
         $documents = DB::table('documents')
-            ->where('company_id', $employee->company_id)
-            ->where(function ($q) use ($employee) {
-                $q->where('employee_id', $employee->id)->orWhere('is_company_wide', true);
-            })
+            ->where('company_id', $companyId)
+            ->when($employee, function ($q) use ($employee) {
+                $q->where(function ($sub) use ($employee) {
+                    $sub->where('employee_id', $employee->id)->orWhere('is_company_wide', true);
+                });
+            }, fn ($q) => $q->where('is_company_wide', true))
             ->get();
 
         return response()->json([
@@ -81,19 +206,184 @@ class MobilePortalController extends Controller
         ]);
     }
 
+    /**
+     * Susun feed notifikasi real-time dari aktivitas pengajuan cuti, reimbursement, slip gaji, pengumuman & training.
+     */
     public function notifications(): JsonResponse
     {
+        $companyId = (int) app('currentCompanyId');
         $user = request()->user();
+        $employee = app()->bound('currentEmployee') ? app('currentEmployee') : null;
 
-        return response()->json([
-            'data' => $user->notifications()->limit(30)->get(),
-        ]);
+        $company = Company::withoutGlobalScopes()->find($companyId);
+        $settings = is_array($company?->settings) ? $company->settings : [];
+        $readMap = is_array($settings['mobile_read_notifications'][$user->id] ?? null)
+            ? $settings['mobile_read_notifications'][$user->id]
+            : [];
+
+        $feed = collect();
+
+        if ($employee) {
+            $leaves = DB::table('leave_requests')
+                ->join('leave_types', 'leave_types.id', '=', 'leave_requests.leave_type_id')
+                ->where('leave_requests.employee_id', $employee->id)
+                ->orderByDesc('leave_requests.updated_at')
+                ->limit(8)
+                ->select('leave_requests.*', 'leave_types.name as leave_name')
+                ->get();
+
+            foreach ($leaves as $lv) {
+                $id = 'leave-' . $lv->id . '-' . $lv->status;
+                $title = match ($lv->status) {
+                    'approved_manager', 'approved_hr', 'approved' => 'Cuti Anda telah disetujui',
+                    'rejected' => 'Pengajuan cuti ditolak',
+                    default => 'Pengajuan cuti sedang diproses',
+                };
+                $feed->push([
+                    'id' => $id,
+                    'category' => 'Approval',
+                    'status_type' => str_contains((string) $lv->status, 'approved') ? 'success' : ($lv->status === 'rejected' ? 'danger' : 'warning'),
+                    'title' => $title,
+                    'subtitle' => "{$lv->leave_name} ({$lv->start_date} s/d {$lv->end_date})",
+                    'created_at' => $lv->updated_at ?? $lv->created_at,
+                    'is_read' => ! empty($readMap[$id]),
+                ]);
+            }
+
+            $claims = DB::table('reimbursements')
+                ->where('employee_id', $employee->id)
+                ->orderByDesc('updated_at')
+                ->limit(8)
+                ->get();
+
+            foreach ($claims as $cl) {
+                $id = 'claim-' . $cl->id . '-' . $cl->status;
+                $title = match ($cl->status) {
+                    'paid' => 'Klaim Reimbursement telah dicairkan',
+                    'verified_finance', 'approved_manager' => 'Klaim Reimbursement disetujui',
+                    'rejected' => 'Klaim Reimbursement ditolak',
+                    default => 'Klaim Reimbursement diajukan',
+                };
+                $feed->push([
+                    'id' => $id,
+                    'category' => 'Approval',
+                    'status_type' => in_array($cl->status, ['paid', 'verified_finance', 'approved_manager'], true) ? 'success' : ($cl->status === 'rejected' ? 'danger' : 'warning'),
+                    'title' => $title,
+                    'subtitle' => "{$cl->title} • Rp " . number_format((float) $cl->total_amount, 0, ',', '.'),
+                    'created_at' => $cl->updated_at ?? $cl->created_at,
+                    'is_read' => ! empty($readMap[$id]),
+                ]);
+            }
+
+            $slips = DB::table('payslips')
+                ->join('payroll_runs', 'payroll_runs.id', '=', 'payslips.payroll_run_id')
+                ->where('payslips.employee_id', $employee->id)
+                ->whereIn('payroll_runs.status', ['verified', 'paid'])
+                ->orderByDesc('payroll_runs.period_year')
+                ->orderByDesc('payroll_runs.period_month')
+                ->limit(4)
+                ->select('payslips.id', 'payslips.payment_status', 'payslips.updated_at', 'payroll_runs.period_month', 'payroll_runs.period_year')
+                ->get();
+
+            foreach ($slips as $sl) {
+                $id = 'payslip-' . $sl->id . '-' . $sl->payment_status;
+                $feed->push([
+                    'id' => $id,
+                    'category' => 'Info',
+                    'status_type' => 'info',
+                    'title' => 'Slip Gaji Tersedia',
+                    'subtitle' => "Slip gaji periode {$sl->period_month}/{$sl->period_year} telah terbit.",
+                    'created_at' => $sl->updated_at,
+                    'is_read' => ! empty($readMap[$id]),
+                ]);
+            }
+        }
+
+        $announcements = DB::table('announcements')
+            ->where('company_id', $companyId)
+            ->whereNotNull('published_at')
+            ->orderByDesc('published_at')
+            ->limit(5)
+            ->get();
+
+        foreach ($announcements as $ann) {
+            $id = 'ann-' . $ann->id;
+            $feed->push([
+                'id' => $id,
+                'category' => 'Info',
+                'status_type' => 'info',
+                'title' => $ann->title,
+                'subtitle' => substr(strip_tags((string) $ann->content), 0, 120),
+                'created_at' => $ann->published_at,
+                'is_read' => ! empty($readMap[$id]),
+            ]);
+        }
+
+        $trainings = DB::table('trainings')
+            ->where('company_id', $companyId)
+            ->orderByDesc('created_at')
+            ->limit(4)
+            ->get();
+
+        foreach ($trainings as $tr) {
+            $id = 'training-' . $tr->id;
+            $feed->push([
+                'id' => $id,
+                'category' => 'Event',
+                'status_type' => 'event',
+                'title' => 'Program Training Perusahaan',
+                'subtitle' => "{$tr->title} ({$tr->start_date})",
+                'created_at' => $tr->created_at,
+                'is_read' => ! empty($readMap[$id]),
+            ]);
+        }
+
+        $sorted = $feed
+            ->sortByDesc(fn ($item) => $item['created_at'] ? Carbon::parse($item['created_at'])->timestamp : 0)
+            ->values()
+            ->map(function (array $item) {
+                $item['time_ago'] = $item['created_at']
+                    ? Carbon::parse($item['created_at'])->diffForHumans(short: true)
+                    : '';
+
+                return $item;
+            });
+
+        return response()->json(['data' => $sorted]);
     }
 
     public function markNotificationRead(string $id): JsonResponse
     {
-        request()->user()->notifications()->where('id', $id)->update(['read_at' => now()]);
+        $companyId = (int) app('currentCompanyId');
+        $user = request()->user();
+        $company = Company::withoutGlobalScopes()->find($companyId);
 
-        return response()->json(['message' => 'Notification marked as read.']);
+        if ($company) {
+            $settings = is_array($company->settings) ? $company->settings : [];
+            $settings['mobile_read_notifications'][$user->id][$id] = true;
+            $company->update(['settings' => $settings]);
+        }
+
+        return response()->json(['message' => 'Notifikasi ditandai sudah dibaca.']);
+    }
+
+    public function markAllNotificationsRead(): JsonResponse
+    {
+        $companyId = (int) app('currentCompanyId');
+        $user = request()->user();
+        $company = Company::withoutGlobalScopes()->find($companyId);
+
+        if ($company) {
+            $list = (array) ($this->notifications()->getData(true)['data'] ?? []);
+            $settings = is_array($company->settings) ? $company->settings : [];
+            foreach ($list as $item) {
+                if (! empty($item['id'])) {
+                    $settings['mobile_read_notifications'][$user->id][$item['id']] = true;
+                }
+            }
+            $company->update(['settings' => $settings]);
+        }
+
+        return response()->json(['message' => 'Seluruh notifikasi ditandai sudah dibaca.']);
     }
 }

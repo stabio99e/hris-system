@@ -14,6 +14,9 @@ class AttendanceController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        if (! app()->bound('currentEmployee')) {
+            return response()->json(['data' => []]);
+        }
         $employee = app('currentEmployee');
         $month = $request->integer('month', now()->month);
         $year = $request->integer('year', now()->year);
@@ -29,6 +32,9 @@ class AttendanceController extends Controller
 
     public function clockIn(Request $request): JsonResponse
     {
+        if (! app()->bound('currentEmployee')) {
+            return response()->json(['message' => 'Akun Master Owner tidak perlu absen karyawan.'], 422);
+        }
         $data = $request->validate([
             'lat' => 'nullable|numeric',
             'lng' => 'nullable|numeric',
@@ -43,6 +49,9 @@ class AttendanceController extends Controller
 
     public function clockOut(Request $request): JsonResponse
     {
+        if (! app()->bound('currentEmployee')) {
+            return response()->json(['message' => 'Akun Master Owner tidak perlu absen karyawan.'], 422);
+        }
         $data = $request->validate([
             'lat' => 'nullable|numeric',
             'lng' => 'nullable|numeric',

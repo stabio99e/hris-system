@@ -547,7 +547,7 @@ class FinancePortalController extends Controller
         ]);
 
         $companyId = (int) app('currentCompanyId');
-        $format = $data['format'] ?? 'csv';
+        $format = $data['format'] ?? 'xlsx';
 
         if ($format === 'xlsx') {
             $xlsx = $this->kopraExportService->exportXlsx($companyId, $id, $data);
