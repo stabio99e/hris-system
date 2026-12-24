@@ -16,6 +16,9 @@ Route::prefix('v1/mobile')->group(function () {
     // 1. Authentication (Public, Rate-limited against brute-force)
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
+    // CORS-safe Employee Photo Proxy (supports Flutter Web CanvasKit + Mobile)
+    Route::get('media/employees/{id}/photo', [ProfileController::class, 'photo'])->whereNumber('id');
+
     // Protected Mobile Routes (Requires valid SHA-256 Bearer Token & Active Account)
     Route::middleware(AuthenticateMobileToken::class)->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);

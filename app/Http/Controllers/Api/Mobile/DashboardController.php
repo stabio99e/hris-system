@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Api\Mobile;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\Company;
+use App\Services\EmployeeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
+    public function __construct(private EmployeeService $employeeService) {}
+
     public function index(): JsonResponse
     {
         $companyId = (int) app('currentCompanyId');
@@ -67,14 +70,13 @@ class DashboardController extends Controller
         $shiftRow = DB::table('employee_schedules')
             ->join('shifts', 'shifts.id', '=', 'employee_schedules.shift_id')
             ->where('employee_schedules.employee_id', $employee->id)
-            ->orderByDesc('employee_schedules.effective_date')
+            ->orderByDesc('employee_schedules.date')
             ->select('shifts.name', 'shifts.start_time', 'shifts.end_time')
             ->first();
 
         if (! $shiftRow) {
             $shiftRow = DB::table('shifts')
                 ->where('company_id', $companyId)
-                ->whereNull('deleted_at')
                 ->select('name', 'start_time', 'end_time')
                 ->first();
         }
@@ -90,9 +92,11 @@ class DashboardController extends Controller
             ? DB::table('departments')->where('id', $employee->department_id)->value('name')
             : null;
 
-        $empData = $employee->load(['branch', 'user']);
+        $empData = $employee->load(['branch', 'manager', 'user']);
         $empData->setAttribute('department_name', $departmentName);
         $empData->setAttribute('company_name', $company?->name);
+        $empData->setAttribute('photo_display_url', $this->employeeService->resolveEmployeePhotoUrl($employee));
+        $empData->setAttribute('supervisor', $this->employeeService->resolveDirectSupervisor($employee));
 
         return response()->json([
             'company' => [

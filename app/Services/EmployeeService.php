@@ -1422,6 +1422,201 @@ class EmployeeService
         }
     }
 
+    public function resolveEmployeePhotoUrl(?Employee $employee): ?string
+    {
+        if (! $employee || ! $employee->photo_url) {
+            return null;
+        }
+
+        $raw = trim((string) $employee->photo_url);
+        if ($raw === '') {
+            return null;
+        }
+        if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {
+            return $raw;
+        }
+
+        $version = $employee->updated_at?->timestamp ?? 1;
+
+        return "/api/v1/mobile/media/employees/{$employee->id}/photo?v={$version}";
+    }
+
+    /**
+     * Resolve direct supervisor/manager for an employee.
+     * Priority:
+     * 1. Explicit employees.manager_id
+     * 2. Active user with Manager role (or manager.* permission) assigned to the same branch,
+     *    preferring the same department first, then any manager on that branch.
+     */
+    public function resolveDirectSupervisor(Employee $employee): ?array
+    {
+        $companyId = (int) $employee->company_id;
+
+        if ($employee->manager_id) {
+            $direct = Employee::withoutGlobalScopes()
+                ->with(['branch:id,name', 'department:id,name'])
+                ->where('company_id', $companyId)
+                ->where('id', $employee->manager_id)
+                ->whereNull('deleted_at')
+                ->first();
+
+            if ($direct) {
+                $roleName = $direct->user_id
+                    ? DB::table('model_has_roles')
+                        ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+                        ->where('model_has_roles.company_id', $companyId)
+                        ->where('model_has_roles.model_type', User::class)
+                        ->where('model_has_roles.model_id', $direct->user_id)
+                        ->value('roles.name')
+                    : null;
+
+                return [
+                    'id' => (int) $direct->id,
+                    'user_id' => $direct->user_id ? (int) $direct->user_id : null,
+                    'full_name' => $direct->full_name,
+                    'employee_code' => $direct->employee_code,
+                    'email' => $direct->email,
+                    'phone' => $direct->phone,
+                    'photo_url' => $this->resolveEmployeePhotoUrl($direct),
+                    'role_name' => $roleName ?: 'manager',
+                    'branch_name' => $direct->branch?->name,
+                    'department_name' => $direct->department?->name,
+                    'source' => 'direct',
+                ];
+            }
+        }
+
+        // Auto-resolve from users assigned a Manager role (or manager.* permission) in the same company & branch
+        $managerPermRoleIds = DB::table('role_has_permissions')
+            ->join('permissions', 'permissions.id', '=', 'role_has_permissions.permission_id')
+            ->whereIn('permissions.name', [
+                'manager.dashboard.view',
+                'manager.directory.manage',
+                'manager.leaves.approve',
+                'manager.attendance.manage',
+                'manager.performance.review',
+            ])
+            ->pluck('role_has_permissions.role_id')
+            ->all();
+
+        $candidates = DB::table('company_users')
+            ->join('users', 'users.id', '=', 'company_users.user_id')
+            ->join('model_has_roles', function ($join) use ($companyId) {
+                $join->on('model_has_roles.model_id', '=', 'company_users.user_id')
+                    ->where('model_has_roles.model_type', User::class)
+                    ->where('model_has_roles.company_id', $companyId);
+            })
+            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->where('company_users.company_id', $companyId)
+            ->where('company_users.status', 'active')
+            ->when($employee->user_id, fn ($q) => $q->where('company_users.user_id', '!=', $employee->user_id))
+            ->whereNotIn('roles.name', ['hr_admin', 'finance', 'employee'])
+            ->where(function ($q) use ($managerPermRoleIds) {
+                $q->where('roles.name', 'manager');
+                if (! empty($managerPermRoleIds)) {
+                    $q->orWhereIn('roles.id', $managerPermRoleIds);
+                }
+            })
+            ->select(
+                'company_users.id as company_user_id',
+                'company_users.user_id',
+                'company_users.default_branch_id',
+                'users.name as user_name',
+                'users.email as user_email',
+                'roles.name as role_name'
+            )
+            ->get()
+            ->unique('user_id')
+            ->values();
+
+        if ($candidates->isEmpty()) {
+            return null;
+        }
+
+        $cuIds = $candidates->pluck('company_user_id')->all();
+        $userIds = $candidates->pluck('user_id')->all();
+
+        $branchMap = DB::table('branch_user')
+            ->whereIn('company_user_id', $cuIds)
+            ->get()
+            ->groupBy('company_user_id')
+            ->map(fn ($rows) => $rows->pluck('branch_id')->map(fn ($id) => (int) $id)->all());
+
+        $empByUser = Employee::withoutGlobalScopes()
+            ->with(['branch:id,name', 'department:id,name'])
+            ->where('company_id', $companyId)
+            ->whereIn('user_id', $userIds)
+            ->whereNull('deleted_at')
+            ->get()
+            ->keyBy('user_id');
+
+        $empBranchId = $employee->branch_id ? (int) $employee->branch_id : null;
+        $empDeptId = $employee->department_id ? (int) $employee->department_id : null;
+
+        $scored = $candidates->map(function ($cand) use ($branchMap, $empByUser, $empBranchId, $empDeptId) {
+            /** @var Employee|null $mgrEmp */
+            $mgrEmp = $empByUser->get($cand->user_id);
+
+            $assignedBranchIds = $branchMap->get($cand->company_user_id, []);
+            if ($cand->default_branch_id) {
+                $assignedBranchIds[] = (int) $cand->default_branch_id;
+            }
+            if ($mgrEmp?->branch_id) {
+                $assignedBranchIds[] = (int) $mgrEmp->branch_id;
+            }
+            $assignedBranchIds = array_values(array_unique($assignedBranchIds));
+
+            $matchesBranch = $empBranchId ? in_array($empBranchId, $assignedBranchIds, true) : true;
+            if (! $matchesBranch) {
+                return null;
+            }
+
+            $matchesDept = $empDeptId && $mgrEmp && (int) $mgrEmp->department_id === $empDeptId;
+            $priority = $matchesDept ? 3 : 2;
+            $isCanonicalManager = $cand->role_name === 'manager' ? 1 : 0;
+
+            return [
+                'priority' => $priority,
+                'canonical' => $isCanonicalManager,
+                'user_id' => (int) $cand->user_id,
+                'candidate' => $cand,
+                'employee' => $mgrEmp,
+                'matched_branch_id' => $empBranchId ?: ($assignedBranchIds[0] ?? null),
+                'source' => $matchesDept ? 'auto_branch_department' : 'auto_branch',
+            ];
+        })->filter()->sortBy([
+            ['priority', 'desc'],
+            ['canonical', 'desc'],
+            ['user_id', 'asc'],
+        ])->values();
+
+        $best = $scored->first();
+        if (! $best) {
+            return null;
+        }
+
+        /** @var Employee|null $mgrEmp */
+        $mgrEmp = $best['employee'];
+        $cand = $best['candidate'];
+        $branchName = $best['matched_branch_id']
+            ? DB::table('branches')->where('id', $best['matched_branch_id'])->value('name')
+            : $mgrEmp?->branch?->name;
+
+        return [
+            'id' => $mgrEmp ? (int) $mgrEmp->id : null,
+            'user_id' => (int) $cand->user_id,
+            'full_name' => $mgrEmp?->full_name ?? $cand->user_name,
+            'employee_code' => $mgrEmp?->employee_code,
+            'email' => $mgrEmp?->email ?? $cand->user_email,
+            'phone' => $mgrEmp?->phone,
+            'photo_url' => $this->resolveEmployeePhotoUrl($mgrEmp),
+            'role_name' => $cand->role_name,
+            'branch_name' => $branchName,
+            'department_name' => $mgrEmp?->department?->name,
+            'source' => $best['source'],
+        ];
+    }
+
     private function assertEmployeeQuota(int $companyId): void
     {
         $company = Company::find($companyId);

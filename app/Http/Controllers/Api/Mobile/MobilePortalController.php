@@ -34,7 +34,7 @@ class MobilePortalController extends Controller
                 'id' => (int) $tr->id,
                 'title' => $tr->title,
                 'description' => $tr->description ?? '',
-                'trainer_name' => $tr->trainer_name ?? null,
+                'trainer_name' => $tr->provider ?? null,
                 'location' => $tr->location ?? 'Online',
                 'start_date' => $tr->start_date,
                 'end_date' => $tr->end_date,
@@ -117,7 +117,6 @@ class MobilePortalController extends Controller
 
         $kpis = DB::table('employee_kpis')
             ->where('employee_id', $employee->id)
-            ->whereNull('deleted_at')
             ->orderBy('id')
             ->get();
 
@@ -131,8 +130,10 @@ class MobilePortalController extends Controller
         $mappedKpis = $kpis->map(function ($k) use (&$totalWeight, &$weightedScore) {
             $target = (float) ($k->target_value ?: 100);
             $actual = (float) ($k->actual_value ?: 0);
-            $pct = $target > 0 ? min(100.0, round(($actual / $target) * 100, 1)) : 0.0;
-            $weight = (float) ($k->weight ?: 1);
+            $pct = $k->score > 0
+                ? min(100.0, round((float) $k->score, 1))
+                : ($target > 0 ? min(100.0, round(($actual / $target) * 100, 1)) : 0.0);
+            $weight = (float) ($k->weight_percentage ?: 1);
             $totalWeight += $weight;
             $weightedScore += ($pct * $weight);
 
@@ -142,7 +143,7 @@ class MobilePortalController extends Controller
                 'target_value' => $target,
                 'actual_value' => $actual,
                 'weight' => $weight,
-                'unit' => $k->unit ?? '%',
+                'unit' => '%',
                 'score_percentage' => $pct,
             ];
         })->values();
