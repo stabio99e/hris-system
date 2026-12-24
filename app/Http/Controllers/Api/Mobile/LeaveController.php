@@ -20,6 +20,7 @@ class LeaveController extends Controller
         return DB::table('leave_types')
             ->where('company_id', $companyId)
             ->where('is_active', true)
+            ->whereNull('deleted_at')
             ->orderBy('id')
             ->select('id', 'code', 'name', 'max_days_per_year', 'is_paid', 'requires_attachment')
             ->get()
@@ -68,6 +69,7 @@ class LeaveController extends Controller
                 ->where('leave_balances.employee_id', $employee->id)
                 ->where('leave_balances.year', $year)
                 ->where('leave_types.is_active', true)
+                ->whereNull('leave_types.deleted_at')
                 ->select(
                     'leave_types.id',
                     'leave_types.code',
@@ -115,6 +117,7 @@ class LeaveController extends Controller
         $hasActiveLeaveType = DB::table('leave_types')
             ->where('company_id', $companyId)
             ->where('is_active', true)
+            ->whereNull('deleted_at')
             ->exists();
 
         if (! $hasActiveLeaveType) {
@@ -129,7 +132,8 @@ class LeaveController extends Controller
                 'integer',
                 Rule::exists('leave_types', 'id')
                     ->where('company_id', $companyId)
-                    ->where('is_active', true),
+                    ->where('is_active', true)
+                    ->whereNull('deleted_at'),
             ],
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
@@ -140,6 +144,7 @@ class LeaveController extends Controller
         $leaveType = DB::table('leave_types')
             ->where('id', (int) $data['leave_type_id'])
             ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
             ->first();
 
         if (! $leaveType) {
@@ -156,11 +161,11 @@ class LeaveController extends Controller
             ], 422);
         }
 
-        $start = Carbon::parse($data['start_date']);
-        $end = Carbon::parse($data['end_date']);
-        $totalDays = $start->diffInDays($end) + 1;
+        $start = Carbon::parse($data['start_date'])->startOfDay();
+        $end = Carbon::parse($data['end_date'])->startOfDay();
+        $totalDays = (int) $start->diffInDays($end) + 1;
 
-        // Enforce Leave Policy: validasi saldo cuti (jika sudah di-generate HR)
+        // Enforce Leave Policy: validasi saldo cuti (atau kuota maksimum bila belum di-generate HR)
         $balance = DB::table('leave_balances')
             ->where('company_id', $companyId)
             ->where('employee_id', $employee->id)
@@ -168,13 +173,22 @@ class LeaveController extends Controller
             ->where('year', $start->year)
             ->first();
 
-        if ($balance && $totalDays > (float) $balance->remaining_days) {
-            $sisa = rtrim(rtrim(number_format((float) $balance->remaining_days, 2, '.', ''), '0'), '.');
+        if ($balance) {
+            if ($totalDays > (float) $balance->remaining_days) {
+                $sisa = rtrim(rtrim(number_format((float) $balance->remaining_days, 2, '.', ''), '0'), '.');
 
+                return response()->json([
+                    'message' => "Sisa saldo {$leaveType->name} tidak mencukupi (tersisa {$sisa} hari, pengajuan {$totalDays} hari).",
+                    'errors' => [
+                        'end_date' => ["Durasi melebihi sisa saldo ({$sisa} hari)."],
+                    ],
+                ], 422);
+            }
+        } elseif ($totalDays > (int) $leaveType->max_days_per_year) {
             return response()->json([
-                'message' => "Sisa saldo {$leaveType->name} tidak mencukupi (tersisa {$sisa} hari, pengajuan {$totalDays} hari).",
+                'message' => "Durasi {$leaveType->name} ({$totalDays} hari) melebihi kuota tahunan ({$leaveType->max_days_per_year} hari).",
                 'errors' => [
-                    'end_date' => ["Durasi melebihi sisa saldo ({$sisa} hari)."],
+                    'end_date' => ["Maksimal {$leaveType->max_days_per_year} hari/tahun."],
                 ],
             ], 422);
         }

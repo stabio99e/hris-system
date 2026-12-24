@@ -11,9 +11,9 @@ class LeaveService
 {
     public function submitRequest(Employee $employee, array $data): LeaveRequest
     {
-        $start = Carbon::parse($data['start_date']);
-        $end = Carbon::parse($data['end_date']);
-        $totalDays = $start->diffInDays($end) + 1;
+        $start = Carbon::parse($data['start_date'])->startOfDay();
+        $end = Carbon::parse($data['end_date'])->startOfDay();
+        $totalDays = (int) $start->diffInDays($end) + 1;
 
         return LeaveRequest::create([
             'company_id' => $employee->company_id,

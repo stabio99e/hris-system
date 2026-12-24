@@ -58,6 +58,7 @@ Route::prefix('v1/mobile')->group(function () {
 
             // 9. Performance & KPI
             Route::get('performance', [MobilePortalController::class, 'performance']);
+            Route::post('performance/self-assessment', [MobilePortalController::class, 'submitSelfAssessment']);
 
             // 10. Company Announcement
             Route::get('announcements', [MobilePortalController::class, 'announcements']);

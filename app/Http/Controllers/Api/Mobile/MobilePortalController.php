@@ -104,25 +104,69 @@ class MobilePortalController extends Controller
 
     public function performance(): JsonResponse
     {
+        $companyId = (int) app('currentCompanyId');
+
         if (! app()->bound('currentEmployee')) {
             return response()->json([
+                'cycles' => [],
+                'selected_cycle' => null,
+                'weighted_kpi_score' => 0,
                 'overall_score' => 0,
                 'grade' => '-',
                 'kpis' => [],
+                'review' => null,
                 'reviews' => [],
             ]);
         }
 
         $employee = app('currentEmployee');
+        $requestedCycleId = request()->integer('kpi_cycle_id');
 
-        $kpis = DB::table('employee_kpis')
-            ->where('employee_id', $employee->id)
-            ->orderBy('id')
-            ->get();
+        $cycles = DB::table('kpi_cycles')
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->orderByRaw("CASE WHEN status = 'active' THEN 0 WHEN status = 'closed' THEN 1 ELSE 2 END")
+            ->orderByDesc('start_date')
+            ->select('id', 'name', 'start_date', 'end_date', 'status')
+            ->get()
+            ->map(function ($c) {
+                $c->id = (int) $c->id;
 
-        $reviews = DB::table('performance_reviews')
-            ->where('employee_id', $employee->id)
-            ->orderByDesc('id')
+                return $c;
+            })
+            ->values();
+
+        $selectedCycle = $requestedCycleId
+            ? $cycles->firstWhere('id', $requestedCycleId)
+            : $cycles->first();
+
+        $selectedCycleId = $selectedCycle?->id;
+
+        $kpisQuery = DB::table('employee_kpis')
+            ->where('company_id', $companyId)
+            ->where('employee_id', $employee->id);
+
+        if ($selectedCycleId) {
+            $kpisQuery->where('kpi_cycle_id', $selectedCycleId);
+        }
+
+        $kpis = $kpisQuery->orderBy('id')->get();
+
+        $reviewsQuery = DB::table('performance_reviews')
+            ->leftJoin('employees as reviewer', 'reviewer.id', '=', 'performance_reviews.reviewer_id')
+            ->where('performance_reviews.company_id', $companyId)
+            ->where('performance_reviews.employee_id', $employee->id);
+
+        if ($selectedCycleId) {
+            $reviewsQuery->where('performance_reviews.kpi_cycle_id', $selectedCycleId);
+        }
+
+        $reviews = $reviewsQuery
+            ->orderByDesc('performance_reviews.id')
+            ->select(
+                'performance_reviews.*',
+                'reviewer.full_name as reviewer_name'
+            )
             ->get();
 
         $totalWeight = 0.0;
@@ -130,28 +174,32 @@ class MobilePortalController extends Controller
         $mappedKpis = $kpis->map(function ($k) use (&$totalWeight, &$weightedScore) {
             $target = (float) ($k->target_value ?: 100);
             $actual = (float) ($k->actual_value ?: 0);
-            $pct = $k->score > 0
+            $pct = (float) $k->score > 0
                 ? min(100.0, round((float) $k->score, 1))
                 : ($target > 0 ? min(100.0, round(($actual / $target) * 100, 1)) : 0.0);
-            $weight = (float) ($k->weight_percentage ?: 1);
+            $weight = (float) ($k->weight_percentage ?: 0);
             $totalWeight += $weight;
             $weightedScore += ($pct * $weight);
 
             return [
                 'id' => (int) $k->id,
+                'kpi_cycle_id' => (int) $k->kpi_cycle_id,
                 'title' => $k->title,
+                'description' => $k->description ?? '',
                 'target_value' => $target,
                 'actual_value' => $actual,
                 'weight' => $weight,
+                'weight_percentage' => $weight,
                 'unit' => '%',
                 'score_percentage' => $pct,
             ];
         })->values();
 
+        $weightedKpiScore = $totalWeight > 0 ? round($weightedScore / $totalWeight, 1) : 0.0;
         $latestReview = $reviews->first();
         $overall = $latestReview && $latestReview->final_score !== null
             ? round((float) $latestReview->final_score, 1)
-            : ($totalWeight > 0 ? round($weightedScore / $totalWeight, 1) : 0.0);
+            : $weightedKpiScore;
 
         $grade = match (true) {
             $overall >= 85 => 'Excellent',
@@ -160,11 +208,136 @@ class MobilePortalController extends Controller
             default => 'No Review Yet',
         };
 
+        $reviewPayload = $latestReview ? [
+            'id' => (int) $latestReview->id,
+            'kpi_cycle_id' => (int) $latestReview->kpi_cycle_id,
+            'reviewer_name' => $latestReview->reviewer_name,
+            'self_rating' => $latestReview->self_rating !== null ? round((float) $latestReview->self_rating, 1) : null,
+            'manager_rating' => $latestReview->manager_rating !== null ? round((float) $latestReview->manager_rating, 1) : null,
+            'final_score' => $latestReview->final_score !== null ? round((float) $latestReview->final_score, 1) : null,
+            'feedback' => $latestReview->feedback ?? '',
+            'status' => $latestReview->status ?? 'pending',
+            'updated_at' => $latestReview->updated_at,
+        ] : null;
+
         return response()->json([
+            'cycles' => $cycles,
+            'selected_cycle' => $selectedCycle,
+            'weighted_kpi_score' => $weightedKpiScore,
             'overall_score' => $overall,
             'grade' => $grade,
             'kpis' => $mappedKpis,
+            'review' => $reviewPayload,
             'reviews' => $reviews,
+        ]);
+    }
+
+    public function submitSelfAssessment(\Illuminate\Http\Request $request): JsonResponse
+    {
+        if (! app()->bound('currentEmployee')) {
+            return response()->json([
+                'message' => 'Akun ini belum terhubung ke profil karyawan aktif.',
+            ], 422);
+        }
+
+        $companyId = (int) app('currentCompanyId');
+        $employee = app('currentEmployee');
+
+        $data = $request->validate([
+            'kpi_cycle_id' => [
+                'required',
+                'integer',
+                \Illuminate\Validation\Rule::exists('kpi_cycles', 'id')
+                    ->where('company_id', $companyId)
+                    ->whereNull('deleted_at'),
+            ],
+            'self_rating' => 'required|numeric|min:1|max:5',
+            'kpi_actuals' => 'nullable|array',
+            'kpi_actuals.*.id' => 'required|integer',
+            'kpi_actuals.*.actual_value' => 'required|numeric|min:0',
+        ], [
+            'self_rating.required' => 'Self rating wajib dipilih (skala 1–5).',
+            'self_rating.min' => 'Self rating minimal 1.',
+            'self_rating.max' => 'Self rating maksimal 5.',
+        ]);
+
+        $cycle = DB::table('kpi_cycles')
+            ->where('id', (int) $data['kpi_cycle_id'])
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if (! $cycle) {
+            return response()->json(['message' => 'Periode KPI tidak ditemukan.'], 404);
+        }
+
+        if ($cycle->status === 'closed') {
+            return response()->json([
+                'message' => 'Periode KPI ini sudah ditutup dan tidak dapat diubah.',
+            ], 422);
+        }
+
+        $existingReview = DB::table('performance_reviews')
+            ->where('company_id', $companyId)
+            ->where('kpi_cycle_id', $cycle->id)
+            ->where('employee_id', $employee->id)
+            ->first();
+
+        if ($existingReview && $existingReview->status === 'completed') {
+            return response()->json([
+                'message' => 'Assessment periode ini sudah difinalisasi oleh Manager.',
+            ], 422);
+        }
+
+        DB::transaction(function () use ($companyId, $employee, $cycle, $data, $existingReview) {
+            if (! empty($data['kpi_actuals'])) {
+                foreach ($data['kpi_actuals'] as $item) {
+                    $kpiRow = DB::table('employee_kpis')
+                        ->where('id', (int) $item['id'])
+                        ->where('company_id', $companyId)
+                        ->where('kpi_cycle_id', $cycle->id)
+                        ->where('employee_id', $employee->id)
+                        ->first();
+
+                    if ($kpiRow) {
+                        $target = (float) $kpiRow->target_value;
+                        $actual = (float) $item['actual_value'];
+                        $score = $target > 0 ? min(100.0, round(($actual / $target) * 100, 2)) : 0.0;
+
+                        DB::table('employee_kpis')
+                            ->where('id', $kpiRow->id)
+                            ->update([
+                                'actual_value' => $actual,
+                                'score' => $score,
+                                'updated_at' => now(),
+                            ]);
+                    }
+                }
+            }
+
+            if ($existingReview) {
+                DB::table('performance_reviews')
+                    ->where('id', $existingReview->id)
+                    ->update([
+                        'self_rating' => (float) $data['self_rating'],
+                        'status' => $existingReview->manager_rating !== null ? $existingReview->status : 'self_reviewed',
+                        'updated_at' => now(),
+                    ]);
+            } else {
+                DB::table('performance_reviews')->insert([
+                    'company_id' => $companyId,
+                    'kpi_cycle_id' => $cycle->id,
+                    'employee_id' => $employee->id,
+                    'self_rating' => (float) $data['self_rating'],
+                    'status' => 'self_reviewed',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        });
+
+        return response()->json([
+            'message' => 'Self-assessment dan realisasi KPI berhasil disimpan.',
         ]);
     }
 

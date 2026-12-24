@@ -706,6 +706,8 @@ class HrPortalController extends Controller
             ->join('leave_types', 'leave_types.id', '=', 'leave_balances.leave_type_id')
             ->where('leave_balances.company_id', $companyId)
             ->where('leave_balances.year', now()->year)
+            ->whereNull('leave_types.deleted_at')
+            ->where('leave_types.is_active', true)
             ->when($branchId, fn ($q) => $q->where('employees.branch_id', $branchId))
             ->orderBy('employees.full_name')
             ->select(
@@ -822,7 +824,11 @@ class HrPortalController extends Controller
         $companyId = app('currentCompanyId');
         $year = now()->year;
         $employees = Employee::where('company_id', $companyId)->where('employment_status', '!=', 'resigned')->pluck('id');
-        $leaveTypes = DB::table('leave_types')->where('company_id', $companyId)->where('is_active', true)->get();
+        $leaveTypes = DB::table('leave_types')
+            ->where('company_id', $companyId)
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->get();
 
         $total = 0;
         DB::transaction(function () use ($companyId, $year, $employees, $leaveTypes, &$total) {

@@ -77,6 +77,7 @@ class DashboardController extends Controller
         if (! $shiftRow) {
             $shiftRow = DB::table('shifts')
                 ->where('company_id', $companyId)
+                ->whereNull('deleted_at')
                 ->select('name', 'start_time', 'end_time')
                 ->first();
         }
@@ -85,6 +86,8 @@ class DashboardController extends Controller
             ->join('leave_types', 'leave_types.id', '=', 'leave_balances.leave_type_id')
             ->where('leave_balances.employee_id', $employee->id)
             ->where('leave_balances.year', now()->year)
+            ->where('leave_types.is_active', true)
+            ->whereNull('leave_types.deleted_at')
             ->select('leave_types.id', 'leave_types.code', 'leave_types.name', 'leave_balances.remaining_days')
             ->get();
 

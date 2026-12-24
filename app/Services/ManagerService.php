@@ -590,6 +590,44 @@ class ManagerService
 
         DB::transaction(function () use ($companyId, $leaveRequest, $managerEmp, $decision, $notes) {
             $approved = $decision === 'approve';
+            $year = (int) Carbon::parse($leaveRequest->start_date)->year;
+            $days = (float) $leaveRequest->total_days;
+
+            $balance = null;
+            $quota = null;
+            if ($approved) {
+                $balance = DB::table('leave_balances')
+                    ->where('company_id', $companyId)
+                    ->where('employee_id', $leaveRequest->employee_id)
+                    ->where('leave_type_id', $leaveRequest->leave_type_id)
+                    ->where('year', $year)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($balance) {
+                    $available = (float) $balance->remaining_days;
+                    if ($days > $available) {
+                        $sisaLabel = rtrim(rtrim(number_format($available, 2, '.', ''), '0'), '.');
+                        $daysLabel = rtrim(rtrim(number_format($days, 2, '.', ''), '0'), '.');
+                        throw ValidationException::withMessages([
+                            'leave' => ["Saldo cuti karyawan tidak mencukupi (tersisa {$sisaLabel} hari, pengajuan {$daysLabel} hari). Tolak pengajuan ini atau minta karyawan merevisi rentang tanggal."],
+                        ]);
+                    }
+                } else {
+                    $quota = (float) (DB::table('leave_types')
+                        ->where('id', $leaveRequest->leave_type_id)
+                        ->value('max_days_per_year') ?? 12);
+
+                    if ($days > $quota) {
+                        $quotaLabel = rtrim(rtrim(number_format($quota, 2, '.', ''), '0'), '.');
+                        $daysLabel = rtrim(rtrim(number_format($days, 2, '.', ''), '0'), '.');
+                        throw ValidationException::withMessages([
+                            'leave' => ["Durasi pengajuan ({$daysLabel} hari) melebihi kuota tahunan jenis cuti ini ({$quotaLabel} hari)."],
+                        ]);
+                    }
+                }
+            }
+
             $leaveRequest->update([
                 'status' => $approved ? 'approved_manager' : 'rejected',
             ]);
@@ -608,17 +646,6 @@ class ManagerService
             }
 
             if ($approved) {
-                $year = (int) Carbon::parse($leaveRequest->start_date)->year;
-                $days = (float) $leaveRequest->total_days;
-
-                $balance = DB::table('leave_balances')
-                    ->where('company_id', $companyId)
-                    ->where('employee_id', $leaveRequest->employee_id)
-                    ->where('leave_type_id', $leaveRequest->leave_type_id)
-                    ->where('year', $year)
-                    ->lockForUpdate()
-                    ->first();
-
                 if ($balance) {
                     $newUsed = (float) $balance->used_days + $days;
                     $newRem = max(0, (float) $balance->entitled_days - $newUsed);
@@ -630,10 +657,6 @@ class ManagerService
                             'updated_at' => now(),
                         ]);
                 } else {
-                    $quota = (float) (DB::table('leave_types')
-                        ->where('id', $leaveRequest->leave_type_id)
-                        ->value('max_days_per_year') ?? 12);
-
                     DB::table('leave_balances')->insert([
                         'company_id' => $companyId,
                         'employee_id' => $leaveRequest->employee_id,
