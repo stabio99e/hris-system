@@ -12,6 +12,7 @@ class Payslip extends Model
 
     protected $fillable = [
         'company_id', 'payroll_run_id', 'employee_id', 'attendance_days',
+        'overtime_minutes', 'overtime_amount', 'bonus_amount', 'bonus_label',
         'meal_allowance_amount', 'basic_salary', 'total_earnings', 'total_deductions',
         'ptkp_status', 'ter_category', 'ter_rate', 'gross_taxable_income', 'pph21_amount',
         'bpjs_kes_company', 'bpjs_kes_employee', 'bpjs_jht_company', 'bpjs_jht_employee',

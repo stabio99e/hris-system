@@ -20,9 +20,9 @@ const ROLE_SOLUTIONS = [
         heading: 'Audit Payroll, PPh 21 TER & Transfer Massal Lebih Presisi',
         desc: 'Pisahkan peran HR dan Finance dengan alur persetujuan berlapis. Verifikasi slip gaji, kelola reimbursement, dan ekspor file CSV transfer massal perbankan dalam satu klik.',
         bullets: [
-            'Perhitungan otomatis BPJS Kesehatan, JHT, JKK, JKM, JP & PPh 21 TER PP 58/2023',
-            'Alur kembalikan ke HR jika ada revisi slip gaji sebelum dicairkan',
-            'Ekspor file CSV bulk payroll untuk mempercepat pencairan gaji massal',
+            'Perhitungan otomatis BPJS Kesehatan, JHT, JKK, JKM, JP, lembur, THR/bonus & PPh 21 TER',
+            'Hitung pesangon (PP 35/2021), Formulir 1721-A1 tahunan & alur revisi HR → Finance',
+            'Ekspor CSV pelaporan PPh 21, BPJS & bulk payroll untuk pencairan gaji massal',
         ],
     },
     {
@@ -188,13 +188,7 @@ export default function Landing() {
                                     <li>&bull; Manajemen shift, cuti, KPI, training &amp; recruitment</li>
                                 </ul>
                             </div>
-                            <div className="mt-6 pt-5 border-t border-slate-100 flex items-center gap-3">
-                                <Link
-                                    href="/register?plan=attendance"
-                                    className="px-4 py-2.5 rounded-md bg-[#0E3A8F] hover:bg-[#0A2D73] text-white text-xs font-bold transition"
-                                >
-                                    Coba Modul Absensi
-                                </Link>
+                            <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between gap-3">
                                 <Link href="/produk#absensi" className="text-xs font-bold text-[#0E3A8F] hover:underline">
                                     Pelajari detail &rarr;
                                 </Link>
@@ -210,21 +204,15 @@ export default function Landing() {
                                 </div>
                                 <h3 className="text-xl font-extrabold text-[#0A1E46]">Payroll Service</h3>
                                 <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-                                    Otomasi penggajian bulanan sesuai regulasi Indonesia — mulai dari BPJS, PPh 21 TER PP 58/2023, reimbursement, hingga ekspor CSV transfer gaji massal.
+                                    Otomasi penggajian bulanan sesuai regulasi Indonesia — mulai dari lembur, THR/bonus, pesangon, BPJS, PPh 21 TER &amp; 1721-A1, hingga ekspor pelaporan &amp; transfer gaji massal.
                                 </p>
                                 <ul className="mt-5 space-y-2 text-xs text-slate-700">
-                                    <li>&bull; Portal HR &amp; Portal Finance dengan alur verifikasi berlapis</li>
-                                    <li>&bull; Slip gaji PDF instan di aplikasi mobile karyawan</li>
-                                    <li>&bull; Ekspor CSV bulk payroll untuk pencairan gaji massal</li>
+                                    <li>&bull; Upah lembur otomatis, THR proporsional, bonus &amp; pesangon (PP 35/2021)</li>
+                                    <li>&bull; Slip gaji, slip pesangon &amp; Formulir 1721-A1 PDF langsung di aplikasi mobile</li>
+                                    <li>&bull; Ekspor pelaporan PPh 21, BPJS &amp; CSV bulk payroll untuk pencairan massal</li>
                                 </ul>
                             </div>
-                            <div className="mt-6 pt-5 border-t border-slate-100 flex items-center gap-3">
-                                <Link
-                                    href="/register?plan=payroll"
-                                    className="px-4 py-2.5 rounded-md bg-[#0E3A8F] hover:bg-[#0A2D73] text-white text-xs font-bold transition"
-                                >
-                                    Coba Payroll Service
-                                </Link>
+                            <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between gap-3">
                                 <Link href="/produk#payroll" className="text-xs font-bold text-[#0E3A8F] hover:underline">
                                     Pelajari detail &rarr;
                                 </Link>

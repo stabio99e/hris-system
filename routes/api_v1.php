@@ -30,8 +30,12 @@ return function (bool $withRouteNames = false): void {
 
     // Signed short-lived Payslip PDF download (15-min HMAC signature via APP_KEY)
     $payslipDl = Route::get('payslips/{id}/download', [PayrollController::class, 'download'])->whereNumber('id');
+    $sevDl = Route::get('severance/{id}/download', [PayrollController::class, 'downloadSeverance'])->whereNumber('id');
+    $tax1721Dl = Route::get('1721-a1/{year}/download', [PayrollController::class, 'download1721A1'])->whereNumber('year');
     if ($withRouteNames) {
         $payslipDl->name('mobile.payslips.download');
+        $sevDl->name('mobile.severance.download');
+        $tax1721Dl->name('mobile.1721a1.download');
     }
 
     // Signed short-lived Document download (15-min HMAC signature via APP_KEY)
@@ -81,6 +85,9 @@ return function (bool $withRouteNames = false): void {
                 Route::get('payslips', [PayrollController::class, 'index']);
                 Route::get('payslips/{id}', [PayrollController::class, 'show'])->whereNumber('id');
                 Route::get('payslips/{id}/download-url', [PayrollController::class, 'downloadUrl'])->whereNumber('id');
+                Route::get('tax-documents', [PayrollController::class, 'taxDocuments']);
+                Route::get('severance/{id}/download-url', [PayrollController::class, 'severanceDownloadUrl'])->whereNumber('id');
+                Route::get('1721-a1/{year}/download-url', [PayrollController::class, 'tax1721DownloadUrl'])->whereNumber('year');
             });
 
             // 8. Training & Certification (Enterprise)

@@ -79,7 +79,7 @@ export default function PublicLayout({ children }) {
                                 alt="TepatHR.ID"
                                 width="148"
                                 height="45"
-                                className="h-9 w-auto object-contain"
+                                className="h-9 w-auto object-contain -ml-1"
                             />
                         </Link>
 
@@ -115,7 +115,7 @@ export default function PublicLayout({ children }) {
                                         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 grid grid-cols-12 gap-6">
                                             <div className="col-span-3 space-y-2.5">
                                                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#0E3A8F]">
-                                                    Modul Absensi &amp; HRIS
+                                                     Absensi &amp; HRIS
                                                 </div>
                                                 <div className="space-y-1">
                                                     {PRODUCT_FLYOUT.absensi.map((sub) => (
@@ -201,9 +201,9 @@ export default function PublicLayout({ children }) {
                                 )}
                             </div>
 
-                            {/* Solusi 2x2 Grid Dropdown */}
+                            {/* Solusi Full-Width Mega Menu (Berdasarkan Peran & Skala Bisnis) */}
                             <div
-                                className="relative h-full flex items-center"
+                                className="h-full flex items-center"
                                 onMouseEnter={() => openMenu('solusi')}
                                 onMouseLeave={scheduleCloseMenu}
                             >
@@ -224,25 +224,83 @@ export default function PublicLayout({ children }) {
                                     <div
                                         onMouseEnter={() => openMenu('solusi')}
                                         onMouseLeave={scheduleCloseMenu}
-                                        className="absolute left-0 top-full pt-1 z-50"
+                                        className="fixed inset-x-0 top-18 bg-white border-b border-slate-200 shadow-xl z-50"
                                     >
-                                        <div className="w-[440px] bg-white border border-slate-200 shadow-xl rounded-xl p-3 grid grid-cols-2 gap-2">
-                                            {[
-                                                { href: '/solusi#hr', title: 'Manager HR & Admin', desc: 'Absensi GPS, shift & dokumen' },
-                                                { href: '/solusi#finance', title: 'Manager Keuangan', desc: 'Payroll, PPh 21 TER & CSV' },
-                                                { href: '/solusi#operasional', title: 'Multi-Cabang & Shift', desc: 'Kontrol outlet & tim lapangan' },
-                                                { href: '/solusi#holding', title: 'Eksekutif & Holding', desc: 'Multi-PT & RBAC terpusat' },
-                                            ].map((item) => (
-                                                <Link
-                                                    key={item.href}
-                                                    href={item.href}
-                                                    onClick={() => setOpenDropdown(null)}
-                                                    className="p-3 rounded-lg hover:bg-[#F4F7FC] transition block"
-                                                >
-                                                    <div className="text-xs font-bold text-[#0A1E46]">{item.title}</div>
-                                                    <div className="text-[11px] text-slate-500 mt-0.5">{item.desc}</div>
-                                                </Link>
-                                            ))}
+                                        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 grid grid-cols-12 gap-6">
+                                            <div className="col-span-4 space-y-2.5">
+                                                <div className="text-[11px] font-bold uppercase tracking-wider text-[#0E3A8F]">
+                                                    Berdasarkan Peran Portal
+                                                </div>
+                                                <div className="grid grid-cols-1 gap-1.5">
+                                                    {[
+                                                        { href: '/solusi/hr-portal', title: 'HR Portal & Admin SDM', desc: 'Absensi GPS, shift, cuti, KPI, training & dokumen privat' },
+                                                        { href: '/solusi/finance-payroll', title: 'Finance Portal & Pajak', desc: 'Audit payroll, BPJS, PPh 21 TER, 1721-A1, pesangon & CSV' },
+                                                        { href: '/solusi/manager-cabang', title: 'Manager Portal (Kepala Cabang)', desc: 'Approval cuti, input/ACC lembur, reimbursement & KPI tim' },
+                                                        { href: '/solusi/aplikasi-karyawan', title: 'Aplikasi Karyawan (ESS Mobile)', desc: 'Check-in selfie, slip gaji, 1721-A1 & pengajuan mandiri' },
+                                                    ].map((item) => (
+                                                        <Link
+                                                            key={item.href}
+                                                            href={item.href}
+                                                            onClick={() => setOpenDropdown(null)}
+                                                            className="p-2.5 rounded-lg hover:bg-[#F4F7FC] transition block"
+                                                        >
+                                                            <div className="text-xs font-bold text-[#0A1E46]">{item.title}</div>
+                                                            <div className="text-[11px] text-slate-500 mt-0.5">{item.desc}</div>
+                                                        </Link>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div className="col-span-5 space-y-2.5">
+                                                <div className="text-[11px] font-bold uppercase tracking-wider text-[#0E3A8F]">
+                                                    Berdasarkan Industri &amp; Skala Perusahaan
+                                                </div>
+                                                <div className="grid grid-cols-1 gap-1.5">
+                                                    {[
+                                                        { href: '/solusi/retail-multi-cabang', title: 'Retail, F&B & Multi-Outlet', desc: 'Radius GPS per outlet, auto-shift & multi-zona waktu (WIB/WITA/WIT)' },
+                                                        { href: '/solusi/tim-hybrid-kpi', title: 'Perusahaan Jasa, Klinik & Tim Hybrid', desc: 'Kebijakan WFH, klaim hadir susulan & self-assessment KPI' },
+                                                        { href: '/solusi/holding-multi-perusahaan', title: 'Holding & Grup Multi-Perusahaan', desc: 'Workspace Switcher multi-PT, RBAC granular & enkripsi AES-256' },
+                                                        { href: '/solusi/kepatuhan-pajak-pesangon', title: 'Kepatuhan Regulasi Pajak & Ketenagakerjaan', desc: 'PPh 21 TER PP 58/2023, Pasal 17 UU HPP, PP 35/2021 & PP 68/2009' },
+                                                    ].map((item) => (
+                                                        <Link
+                                                            key={item.href}
+                                                            href={item.href}
+                                                            onClick={() => setOpenDropdown(null)}
+                                                            className="p-2.5 rounded-lg hover:bg-[#F4F7FC] transition block"
+                                                        >
+                                                            <div className="text-xs font-bold text-[#0A1E46]">{item.title}</div>
+                                                            <div className="text-[11px] text-slate-500 mt-0.5">{item.desc}</div>
+                                                        </Link>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            <div className="col-span-3 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5] p-5 flex flex-col justify-between">
+                                                <div>
+                                                    <div className="text-xs font-bold text-[#0A1E46]">
+                                                        Sesuaikan dengan Alur Perusahaan Anda
+                                                    </div>
+                                                    <p className="text-[11px] text-slate-600 mt-1.5 leading-relaxed">
+                                                        Diskusikan struktur cabang, shift, dan skema payroll perusahaan bersama tim konsultan TepatHR.ID.
+                                                    </p>
+                                                </div>
+                                                <div className="space-y-2 mt-4">
+                                                    <Link
+                                                        href="/konsultasi"
+                                                        onClick={() => setOpenDropdown(null)}
+                                                        className="block text-center py-2 px-3 rounded-lg bg-[#0E3A8F] hover:bg-[#0A2D73] text-white text-xs font-bold transition"
+                                                    >
+                                                        Konsultasikan Kebutuhan &rarr;
+                                                    </Link>
+                                                    <Link
+                                                        href="/solusi"
+                                                        onClick={() => setOpenDropdown(null)}
+                                                        className="block text-center py-2 px-3 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-[#0A1E46] text-xs font-bold transition"
+                                                    >
+                                                        Lihat Semua Solusi
+                                                    </Link>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
                                 )}
@@ -255,6 +313,14 @@ export default function PublicLayout({ children }) {
                                 }`}
                             >
                                 Layanan &amp; Harga
+                            </Link>
+                            <Link
+                                href="/artikel"
+                                className={`px-3.5 py-2 rounded-lg transition ${
+                                    url.startsWith('/artikel') ? 'bg-[#F4F7FC] text-[#0E3A8F]' : 'hover:bg-slate-50 hover:text-[#0E3A8F]'
+                                }`}
+                            >
+                                Artikel
                             </Link>
                             <Link
                                 href="/#faq"
@@ -362,7 +428,7 @@ export default function PublicLayout({ children }) {
                             <img
                                 src="/assets/logo/logo.png"
                                 alt="TepatHR.ID"
-                                className="h-9 w-auto object-contain brightness-0 invert"
+                                className="h-9 w-auto object-contain brightness-0 invert -ml-1"
                             />
                         </Link>
                         <p className="text-slate-300/90 max-w-sm leading-relaxed">
@@ -404,28 +470,42 @@ export default function PublicLayout({ children }) {
                         </ul>
                     </div>
 
-                    {/* Solusi & Akses */}
+                    {/* Download App */}
                     <div className="lg:col-span-3 space-y-3">
-                        <div className="font-bold text-white uppercase tracking-wider text-[11px]">Mulai Sekarang</div>
+                        <div className="font-bold text-white uppercase tracking-wider text-[11px]">Download Now</div>
                         <p className="text-slate-300/90 leading-relaxed">
-                            Coba langsung seluruh alur kerja TepatHR.ID untuk perusahaan Anda selama 14 hari.
+                            Unduh aplikasi karyawan TepatHR.ID untuk absensi GPS selfie, slip gaji, dan pengajuan mandiri.
                         </p>
-                        <div className="pt-1 flex flex-wrap gap-2">
-                            <Link
-                                href="/register"
-                                className="px-4 py-2 rounded-md bg-white text-[#0A1E46] hover:bg-slate-100 font-extrabold text-[11px] uppercase tracking-wider transition"
+                        <div className="pt-1 flex flex-col sm:flex-row lg:flex-col gap-2.5">
+                            <a
+                                href="/produk#ess"
+                                className="inline-flex items-center gap-3 px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 text-white transition"
                             >
-                                Coba 14 Hari
-                            </Link>
-                            <Link
-                                href="/login"
-                                className="px-4 py-2 rounded-md border border-white/25 text-white hover:bg-white/10 font-bold text-[11px] uppercase tracking-wider transition"
+                                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M3.609 1.814L13.792 12 3.61 22.186a.996.996 0 0 1-.61-.92V2.734a1 1 0 0 1 .609-.92zm10.89 10.893l2.302 2.302-10.937 6.333 8.635-8.635zm3.199-3.198l2.807 1.626a1 1 0 0 1 0 1.73l-2.808 1.626L15.206 12l2.492-2.491zM5.864 2.658L16.8 8.99l-2.302 2.302-8.634-8.634z" />
+                                </svg>
+                                <div className="leading-tight text-left">
+                                    <div className="text-[9px] uppercase tracking-wider text-slate-300">Get it on</div>
+                                    <div className="text-xs font-bold text-white">Google Play</div>
+                                </div>
+                            </a>
+                            <a
+                                href="/produk#ess"
+                                className="inline-flex items-center gap-3 px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 text-white transition"
                             >
-                                Masuk Portal
-                            </Link>
+                                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
+                                </svg>
+                                <div className="leading-tight text-left">
+                                    <div className="text-[9px] uppercase tracking-wider text-slate-300">Download on the</div>
+                                    <div className="text-xs font-bold text-white">App Store</div>
+                                </div>
+                            </a>
                         </div>
-                        <div className="pt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
+                        <div className="pt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
+                            <Link href="/artikel" className="hover:text-white">Artikel</Link>
                             <Link href="/solusi" className="hover:text-white">Solusi Industri</Link>
+                            <Link href="/konsultasi" className="hover:text-white">Konsultasi</Link>
                             <Link href="/#faq" className="hover:text-white">FAQ</Link>
                         </div>
                     </div>

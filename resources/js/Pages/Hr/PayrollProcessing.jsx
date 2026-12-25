@@ -9,8 +9,9 @@ const rp = (n) => `Rp ${Number(n || 0).toLocaleString('id-ID')}`;
 const PAYSLIP_PAGE_SIZE = 8;
 const RUNS_PAGE_SIZE = 6;
 
-export default function PayrollProcessing({ runs = [], config = null }) {
+export default function PayrollProcessing({ runs = [], config = null, employees = [], severances = [], annual1721 = [], selectedYear = new Date().getFullYear() }) {
     const { flash = {}, errors: pageErrors = {} } = usePage().props;
+    const [activeTab, setActiveTab] = useState('monthly');
     const [showConfigModal, setShowConfigModal] = useState(false);
     const [detailRun, setDetailRun] = useState(null);
     const [payslipSearch, setPayslipSearch] = useState('');
@@ -21,6 +22,27 @@ export default function PayrollProcessing({ runs = [], config = null }) {
     const [recalcProcessing, setRecalcProcessing] = useState(false);
     const [editingPayslip, setEditingPayslip] = useState(null);
     const [savingPayslip, setSavingPayslip] = useState(false);
+    const [bonusTargetRun, setBonusTargetRun] = useState(null);
+    const [reportMonth, setReportMonth] = useState(new Date().getMonth() + 1);
+    const [reportYear, setReportYear] = useState(selectedYear || new Date().getFullYear());
+
+    const bonusForm = useForm({
+        mode: 'thr_auto',
+        bonus_label: 'THR Keagamaan',
+        bonus_amount: '',
+        multiplier: '1',
+        employee_id: '',
+    });
+
+    const severanceForm = useForm({
+        employee_id: employees[0]?.id ?? '',
+        termination_date: new Date().toISOString().slice(0, 10),
+        termination_type: 'efficiency',
+        years_of_service: '1',
+        monthly_wage: '',
+        uph_amount: '0',
+        notes: '',
+    });
 
     // Sinkronkan detailRun saat data runs diperbarui setelah Hitung Ulang / Revisi Slip
     useEffect(() => {
@@ -60,6 +82,9 @@ export default function PayrollProcessing({ runs = [], config = null }) {
             attendance_days: ps.attendance_days ?? 0,
             basic_salary: Number(ps.basic_salary || 0),
             meal_allowance_amount: Number(ps.meal_allowance_amount || 0),
+            overtime_amount: Number(ps.overtime_amount || 0),
+            bonus_amount: Number(ps.bonus_amount || 0),
+            bonus_label: ps.bonus_label || 'Bonus / THR',
         });
     };
 
@@ -72,6 +97,9 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                 attendance_days: editingPayslip.attendance_days,
                 basic_salary: editingPayslip.basic_salary,
                 meal_allowance_amount: editingPayslip.meal_allowance_amount,
+                overtime_amount: editingPayslip.overtime_amount,
+                bonus_amount: editingPayslip.bonus_amount,
+                bonus_label: editingPayslip.bonus_label,
             },
             {
                 preserveScroll: true,
@@ -79,6 +107,26 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                 onSuccess: () => setEditingPayslip(null),
             }
         );
+    };
+
+    const submitBonus = (e) => {
+        e.preventDefault();
+        if (!bonusTargetRun) return;
+        bonusForm.post(`/portal/hr/payroll/${bonusTargetRun.id}/bonus`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setBonusTargetRun(null);
+                bonusForm.reset('bonus_amount', 'employee_id');
+            },
+        });
+    };
+
+    const submitSeverance = (e) => {
+        e.preventDefault();
+        severanceForm.post('/portal/hr/payroll/severance', {
+            preserveScroll: true,
+            onSuccess: () => severanceForm.reset('monthly_wage', 'uph_amount', 'notes'),
+        });
     };
 
     const confirmRecalculate = () => {
@@ -283,6 +331,7 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                                         <th className="px-3 py-2.5 text-center">Hadir</th>
                                         <th className="px-3 py-2.5 text-right">Gaji Pokok</th>
                                         <th className="px-3 py-2.5 text-right">Uang Makan</th>
+                                        <th className="px-3 py-2.5 text-right">Lembur &amp; Bonus</th>
                                         <th className="px-3 py-2.5 text-right">BPJS Kes (4% / 1%)</th>
                                         <th className="px-3 py-2.5 text-right">BPJS TK (JHT/JKK/JKM/JP)</th>
                                         <th className="px-3 py-2.5 text-right">PPh 21 TER</th>
@@ -295,7 +344,7 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                                 <tbody className="divide-y divide-slate-100">
                                     {visiblePayslips.length === 0 && (
                                         <tr>
-                                            <td colSpan={detailRun.status === 'draft' ? 9 : 8} className="px-4 py-10 text-center text-slate-400">
+                                            <td colSpan={detailRun.status === 'draft' ? 10 : 9} className="px-4 py-10 text-center text-slate-400">
                                                 Tidak ada data karyawan sesuai pencarian.
                                             </td>
                                         </tr>
@@ -358,6 +407,42 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                                                         />
                                                     ) : (
                                                         rp(ps.meal_allowance_amount)
+                                                    )}
+                                                </td>
+                                                <td className="px-3 py-3 text-right font-mono whitespace-nowrap">
+                                                    {isEditing ? (
+                                                        <div className="space-y-1">
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                placeholder="Lembur"
+                                                                value={editingPayslip.overtime_amount}
+                                                                onChange={(e) => setEditingPayslip({ ...editingPayslip, overtime_amount: e.target.value })}
+                                                                className="w-24 border border-slate-300 rounded px-2 py-1 text-right text-xs bg-white block ml-auto"
+                                                            />
+                                                            <input
+                                                                type="number"
+                                                                min="0"
+                                                                placeholder="Bonus/THR"
+                                                                value={editingPayslip.bonus_amount}
+                                                                onChange={(e) => setEditingPayslip({ ...editingPayslip, bonus_amount: e.target.value })}
+                                                                className="w-24 border border-slate-300 rounded px-2 py-1 text-right text-xs bg-white block ml-auto"
+                                                            />
+                                                        </div>
+                                                    ) : (
+                                                        <div>
+                                                            <div className="text-slate-700">
+                                                                Lbr: {rp(ps.overtime_amount)}
+                                                                {Number(ps.overtime_minutes) > 0 && (
+                                                                    <span className="text-[10px] text-slate-400"> ({Math.round(Number(ps.overtime_minutes) / 60 * 10) / 10}j)</span>
+                                                                )}
+                                                            </div>
+                                                            {Number(ps.bonus_amount) > 0 && (
+                                                                <div className="text-[11px] text-[#0E3A8F] font-medium">
+                                                                    {ps.bonus_label || 'Bonus'}: {rp(ps.bonus_amount)}
+                                                                </div>
+                                                            )}
+                                                        </div>
                                                     )}
                                                 </td>
                                                 <td className="px-3 py-3 text-right font-mono whitespace-nowrap">
@@ -474,6 +559,103 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                 </div>
             )}
 
+            {/* Modal Bonus / THR Batch */}
+            {bonusTargetRun && (
+                <div onClick={() => setBonusTargetRun(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+                    <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md">
+                        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+                            <h3 className="text-base font-semibold text-slate-900">
+                                Terapkan Bonus / THR ({bonusTargetRun.period_month}/{bonusTargetRun.period_year})
+                            </h3>
+                            <button type="button" onClick={() => setBonusTargetRun(null)} className="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+                        </div>
+                        <form onSubmit={submitBonus} className="p-6 space-y-4 text-sm">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Metode Perhitungan</label>
+                                <select
+                                    value={bonusForm.data.mode}
+                                    onChange={(e) => {
+                                        const m = e.target.value;
+                                        bonusForm.setData({
+                                            ...bonusForm.data,
+                                            mode: m,
+                                            bonus_label: m === 'thr_auto' ? 'THR Keagamaan' : m === 'salary_multiplier' ? 'Bonus Akhir Tahun' : bonusForm.data.bonus_label,
+                                        });
+                                    }}
+                                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs"
+                                >
+                                    <option value="thr_auto">Otomatis THR (Proporsional Masa Kerja - Permenaker 6/2016)</option>
+                                    <option value="salary_multiplier">Otomatis Pengali Gaji Pokok (Misal 1x, 1.5x, 2x Gaji)</option>
+                                    <option value="fixed">Nominal Tetap / Flat (Rp)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Label Komponen</label>
+                                <input type="text" required value={bonusForm.data.bonus_label} onChange={(e) => bonusForm.setData('bonus_label', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+                            </div>
+                            {bonusForm.data.mode === 'thr_auto' && (
+                                <div className="px-3 py-2.5 rounded-lg bg-[#F4F7FC] border border-[#0E3A8F]/20 text-xs text-slate-700 leading-relaxed">
+                                    Sistem menghitung otomatis dari tanggal bergabung (<code className="font-mono">join_date</code>): masa kerja &ge; 12 bulan dapat <strong>1x Gaji Pokok</strong>, masa kerja 1–11 bulan dihitung proporsional <code className="font-mono">(bulan / 12) &times; Gaji Pokok</code>.
+                                </div>
+                            )}
+                            {bonusForm.data.mode === 'salary_multiplier' && (
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">Pengali Gaji Pokok (contoh: 1, 1.5, 2)</label>
+                                    <input type="number" step="0.1" min="0" max="24" required value={bonusForm.data.multiplier} onChange={(e) => bonusForm.setData('multiplier', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono" />
+                                </div>
+                            )}
+                            {bonusForm.data.mode === 'fixed' && (
+                                <div>
+                                    <label className="block text-xs font-medium text-slate-600 mb-1">Nominal Bonus / THR (Rp)</label>
+                                    <input type="number" min="0" required value={bonusForm.data.bonus_amount} onChange={(e) => bonusForm.setData('bonus_amount', e.target.value)} placeholder="Contoh: 5000000" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono" />
+                                </div>
+                            )}
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Target Karyawan</label>
+                                <select value={bonusForm.data.employee_id} onChange={(e) => bonusForm.setData('employee_id', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs">
+                                    <option value="">Semua Karyawan di Batch Ini</option>
+                                    {(bonusTargetRun.payslips || []).map((ps) => (
+                                        <option key={ps.employee_id} value={ps.employee_id}>
+                                            {ps.employee?.full_name} ({ps.employee?.employee_code})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <button type="button" onClick={() => setBonusTargetRun(null)} className="px-4 py-2 border border-slate-300 rounded-lg text-xs">Batal</button>
+                                <button type="submit" disabled={bonusForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73]">
+                                    {bonusForm.processing ? 'Menerapkan...' : 'Terapkan & Hitung Ulang TER'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Navigation Tabs */}
+            <div className="flex flex-wrap items-center gap-2 mb-6 border-b border-slate-200 pb-3">
+                {[
+                    { id: 'monthly', label: 'Payroll Bulanan (Lembur & Bonus)' },
+                    { id: 'severance', label: 'Pesangon & Slip Pesangon' },
+                    { id: 'compliance', label: '1721-A1 & Pelaporan (PPh 21 / BPJS)' },
+                ].map((tab) => (
+                    <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`px-4 py-2 rounded-lg text-xs font-semibold transition ${
+                            activeTab === tab.id
+                                ? 'bg-[#0E3A8F] text-white shadow-xs'
+                                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                    >
+                        {tab.label}
+                    </button>
+                ))}
+            </div>
+
+            {activeTab === 'monthly' && (
+            <>
             {/* Form Run Payroll */}
             <form onSubmit={submit} className="bg-white p-5 rounded-xl border border-slate-200 mb-6 grid grid-cols-1 md:grid-cols-6 gap-4 items-end">
                 <div>
@@ -566,6 +748,13 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                                         <>
                                             <button
                                                 type="button"
+                                                onClick={() => setBonusTargetRun(run)}
+                                                className="px-2.5 py-1 rounded-md border border-[#0E3A8F]/30 bg-[#F4F7FC] text-xs font-medium text-[#0E3A8F] hover:bg-blue-100/60"
+                                            >
+                                                Bonus / THR
+                                            </button>
+                                            <button
+                                                type="button"
                                                 onClick={() => setRecalcTarget(run)}
                                                 className="px-2.5 py-1 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-800 hover:bg-slate-100"
                                             >
@@ -605,6 +794,195 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                     </div>
                 )}
             </div>
+            </>
+            )}
+
+            {activeTab === 'severance' && (
+                <div className="space-y-6">
+                    <form onSubmit={submitSeverance} className="bg-white p-5 rounded-xl border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                        <div>
+                            <label className="block text-xs font-medium text-slate-600 mb-1">Karyawan</label>
+                            <select required value={severanceForm.data.employee_id} onChange={(e) => severanceForm.setData('employee_id', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs">
+                                <option value="">Pilih Karyawan</option>
+                                {employees.map((emp) => (
+                                    <option key={emp.id} value={emp.id}>{emp.full_name} ({emp.employee_code})</option>
+                                ))}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-600 mb-1">Alasan Berakhir (PP 35/2021)</label>
+                            <select value={severanceForm.data.termination_type} onChange={(e) => severanceForm.setData('termination_type', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs">
+                                <option value="efficiency">Efisiensi / PHK (1x UP + 1x UPMK)</option>
+                                <option value="redundancy">Restrukturisasi / Tutup Usaha (1x UP)</option>
+                                <option value="retirement">Pensiun (1.75x UP + 1x UPMK)</option>
+                                <option value="death">Meninggal Dunia (2x UP + 1x UPMK)</option>
+                                <option value="resignation">Mengundurkan Diri (UPH saja)</option>
+                                <option value="contract_end">Habis Kontrak (Kompensasi)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-600 mb-1">Tanggal Berakhir</label>
+                            <input type="date" required value={severanceForm.data.termination_date} onChange={(e) => severanceForm.setData('termination_date', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-600 mb-1">Masa Kerja (Tahun)</label>
+                            <input type="number" step="0.5" min="0" required value={severanceForm.data.years_of_service} onChange={(e) => severanceForm.setData('years_of_service', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono" />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-600 mb-1">Upah Dasar / Bln (Kosongkan = Gaji Pokok)</label>
+                            <input type="number" min="0" value={severanceForm.data.monthly_wage} onChange={(e) => severanceForm.setData('monthly_wage', e.target.value)} placeholder="Otomatis dari Gaji Pokok" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono" />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-600 mb-1">Uang Penggantian Hak / UPH (Rp)</label>
+                            <input type="number" min="0" value={severanceForm.data.uph_amount} onChange={(e) => severanceForm.setData('uph_amount', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono" />
+                        </div>
+                        <div>
+                            <label className="block text-xs font-medium text-slate-600 mb-1">Catatan</label>
+                            <input type="text" value={severanceForm.data.notes} onChange={(e) => severanceForm.setData('notes', e.target.value)} placeholder="Keterangan tambahan" className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs" />
+                        </div>
+                        <button type="submit" disabled={severanceForm.processing} className="bg-[#0E3A8F] text-white px-4 py-2 rounded-lg text-xs font-semibold hover:bg-[#0A2D73]">
+                            {severanceForm.processing ? 'Menghitung...' : 'Hitung & Simpan Pesangon'}
+                        </button>
+                    </form>
+
+                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <table className="w-full text-sm text-left">
+                            <thead className="bg-slate-50 text-slate-600 text-xs uppercase border-b border-slate-200">
+                                <tr>
+                                    <th className="px-4 py-3">Karyawan</th>
+                                    <th className="px-4 py-3">Tanggal &amp; Tipe</th>
+                                    <th className="px-4 py-3 text-right">UP + UPMK + UPH</th>
+                                    <th className="px-4 py-3 text-right">PPh 21 Final</th>
+                                    <th className="px-4 py-3 text-right">Pesangon Bersih</th>
+                                    <th className="px-4 py-3 text-right">Slip Pesangon</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-xs">
+                                {severances.length === 0 && (
+                                    <tr><td colSpan="6" className="px-4 py-8 text-center text-slate-400">Belum ada perhitungan pesangon.</td></tr>
+                                )}
+                                {severances.map((sev) => (
+                                    <tr key={sev.id} className="hover:bg-slate-50/70">
+                                        <td className="px-4 py-3 font-semibold text-slate-900">
+                                            {sev.employee_name}
+                                            <div className="text-[11px] font-mono text-slate-400 font-normal">{sev.employee_code} &bull; {sev.years_of_service} thn</div>
+                                        </td>
+                                        <td className="px-4 py-3">
+                                            <div>{String(sev.termination_date).slice(0, 10)}</div>
+                                            <div className="text-[11px] text-slate-500 uppercase">{sev.reason || sev.termination_type}</div>
+                                        </td>
+                                        <td className="px-4 py-3 text-right font-mono">{rp(sev.gross_severance ?? sev.gross_amount)}</td>
+                                        <td className="px-4 py-3 text-right font-mono text-rose-600">{rp(sev.pph21_final_amount)}</td>
+                                        <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700">{rp(sev.net_severance ?? sev.net_amount)}</td>
+                                        <td className="px-4 py-3 text-right">
+                                            <a
+                                                href={`/portal/hr/payroll/severance/${sev.id}/pdf`}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-block px-3 py-1.5 rounded-md bg-[#0E3A8F] text-white text-[11px] font-semibold hover:bg-[#0A2D73]"
+                                            >
+                                                Unduh PDF Slip Pesangon
+                                            </a>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
+
+            {activeTab === 'compliance' && (
+                <div className="space-y-6">
+                    <div className="bg-white p-5 rounded-xl border border-slate-200 flex flex-wrap items-end justify-between gap-4">
+                        <div className="flex flex-wrap items-end gap-3">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Masa Pajak (Bulan)</label>
+                                <input type="number" min="1" max="12" value={reportMonth} onChange={(e) => setReportMonth(e.target.value)} className="w-24 border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono" />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Tahun Pajak</label>
+                                <input type="number" min="2020" max="2100" value={reportYear} onChange={(e) => setReportYear(e.target.value)} className="w-28 border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono" />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => router.get('/portal/hr/payroll', { year: reportYear }, { preserveState: true, preserveScroll: true })}
+                                className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                            >
+                                Muat Tahun {reportYear}
+                            </button>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <a
+                                href={`/portal/hr/payroll/reports/pph21-csv?month=${reportMonth}&year=${reportYear}`}
+                                className="px-4 py-2 rounded-lg bg-[#0E3A8F] text-white text-xs font-semibold hover:bg-[#0A2D73]"
+                            >
+                                Ekspor Pelaporan PPh 21 (CSV)
+                            </a>
+                            <a
+                                href={`/portal/hr/payroll/reports/bpjs-csv?month=${reportMonth}&year=${reportYear}`}
+                                className="px-4 py-2 rounded-lg bg-[#0A1E46] text-white text-xs font-semibold hover:bg-slate-800"
+                            >
+                                Ekspor Pelaporan BPJS (CSV)
+                            </a>
+                        </div>
+                    </div>
+
+                    <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                        <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+                            <div>
+                                <h3 className="text-sm font-semibold text-slate-900">Rekonsiliasi Tahunan PPh 21 Pasal 17 UU HPP &amp; Formulir 1721-A1 ({selectedYear})</h3>
+                                <p className="text-xs text-slate-500">Akumulasi bruto setahun, Biaya Jabatan (5% maks 6 jt), JHT/JP, PTKP, PKP, dan selisih kurang/lebih potong Desember.</p>
+                            </div>
+                        </div>
+                        <table className="w-full text-xs text-left">
+                            <thead className="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
+                                <tr>
+                                    <th className="px-4 py-3">Karyawan</th>
+                                    <th className="px-4 py-3 text-center">Bulan</th>
+                                    <th className="px-4 py-3 text-right">Bruto Setahun</th>
+                                    <th className="px-4 py-3 text-right">PKP (Pasal 17)</th>
+                                    <th className="px-4 py-3 text-right">PPh 21 Setahun</th>
+                                    <th className="px-4 py-3 text-right">Dipotong Jan-Nov</th>
+                                    <th className="px-4 py-3 text-right">Selisih Des</th>
+                                    <th className="px-4 py-3 text-right">1721-A1</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                                {annual1721.length === 0 && (
+                                    <tr><td colSpan="8" className="px-4 py-8 text-center text-slate-400">Belum ada data slip gaji untuk tahun pajak {selectedYear}.</td></tr>
+                                )}
+                                {annual1721.map((row) => (
+                                    <tr key={row.employee_id} className="hover:bg-slate-50/70">
+                                        <td className="px-4 py-3">
+                                            <div className="font-semibold text-slate-900">{row.full_name}</div>
+                                            <div className="text-[11px] font-mono text-slate-400">{row.employee_code} &bull; PTKP {row.ptkp_status}</div>
+                                        </td>
+                                        <td className="px-4 py-3 text-center font-mono">{row.months_worked} bln</td>
+                                        <td className="px-4 py-3 text-right font-mono">{rp(row.annual_gross)}</td>
+                                        <td className="px-4 py-3 text-right font-mono">{rp(row.pkp)}</td>
+                                        <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900">{rp(row.annual_pph21_pasal17)}</td>
+                                        <td className="px-4 py-3 text-right font-mono text-slate-600">{rp(row.jan_nov_pph21)}</td>
+                                        <td className={`px-4 py-3 text-right font-mono font-semibold ${row.december_adjustment >= 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                                            {rp(row.december_adjustment)}
+                                        </td>
+                                        <td className="px-4 py-3 text-right">
+                                            <a
+                                                href={`/portal/hr/payroll/1721-a1/${row.employee_id}/${selectedYear}/pdf`}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-block px-3 py-1.5 rounded-md bg-[#0E3A8F] text-white text-[11px] font-semibold hover:bg-[#0A2D73]"
+                                            >
+                                                Unduh 1721-A1 PDF
+                                            </a>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
         </PortalLayout>
     );
 }

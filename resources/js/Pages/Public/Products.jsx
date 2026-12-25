@@ -6,7 +6,7 @@ export default function Products({ plans = [] }) {
     return (
         <PublicLayout>
             <Head>
-                <title>Produk &amp; Modul — TepatHR.ID (Absensi HRIS &amp; Payroll Service)</title>
+                <title>Produk Absensi HRIS &amp; Payroll Service — TepatHR.ID</title>
                 <meta
                     head-key="description"
                     name="description"
@@ -68,10 +68,10 @@ export default function Products({ plans = [] }) {
                         <div className="mt-7 pt-5 border-t border-[#E8EFFA] flex items-center justify-between gap-3">
                             <span className="text-xs text-slate-500">Termasuk Portal HR, Manager &amp; Mobile App</span>
                             <Link
-                                href="/register?plan=attendance"
-                                className="px-4 py-2.5 rounded-xl bg-[#0E3A8F] hover:bg-[#0A2D73] text-white text-xs font-bold shrink-0 transition"
+                                href="/konsultasi?plan=attendance"
+                                className="text-xs font-bold text-[#0E3A8F] hover:underline shrink-0"
                             >
-                                Coba Modul Absensi
+                                Konsultasikan Modul Ini &rarr;
                             </Link>
                         </div>
                     </div>
@@ -86,19 +86,19 @@ export default function Products({ plans = [] }) {
                                 Modul Payroll &amp; Keuangan SDM
                             </h2>
                             <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-                                Otomatiskan proses hitung gaji bulanan sesuai regulasi pajak &amp; ketenagakerjaan Indonesia, lengkap dengan alur audit HR → Finance hingga ekspor CSV transfer gaji massal.
+                                Otomatiskan proses hitung gaji bulanan, lembur, THR/bonus, hingga pesangon sesuai regulasi pajak &amp; ketenagakerjaan Indonesia, lengkap dengan Formulir 1721-A1, pelaporan PPh 21 &amp; BPJS, serta ekspor CSV transfer gaji massal.
                             </p>
 
                             <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700">
                                 {[
                                     'Payroll Otomatis BPJS Kes, JHT, JKK, JKM, JP',
-                                    'PPh 21 Skema TER Sesuai PP 58/2023',
-                                    'Uang Makan & Tunjangan Berbasis Kehadiran',
-                                    'Slip Gaji PDF Instan di Aplikasi Karyawan',
-                                    'Verifikasi Berlapis HR → Finance & Revisi',
-                                    'Reimbursement & Expense Management',
-                                    'Ekspor CSV Bulk Transfer Payroll',
-                                    'Enkripsi NIK, NPWP, BPJS & Rekening AES-256',
+                                    'PPh 21 Skema TER (PP 58/2023) & Pasal 17 UU HPP',
+                                    'Upah Lembur Otomatis, THR & Bonus Akhir Tahun',
+                                    'Hitung Pesangon (PP 35/2021) & PPh 21 Final',
+                                    'Slip Gaji, Slip Pesangon & 1721-A1 PDF di Mobile',
+                                    'Ekspor Pelaporan PPh 21, BPJS & Bulk Transfer CSV',
+                                    'Verifikasi Berlapis HR → Finance & Revisi Slip',
+                                    'Reimbursement, Expense & Enkripsi AES-256',
                                 ].map((f) => (
                                     <div key={f} className="flex items-start gap-2 p-2.5 rounded-xl bg-[#F8FAFD] border border-[#E8EFFA]">
                                         <span className="w-1.5 h-1.5 rounded-full bg-[#F59E0B] mt-1.5 shrink-0" />
@@ -111,10 +111,10 @@ export default function Products({ plans = [] }) {
                         <div className="mt-7 pt-5 border-t border-[#E8EFFA] flex items-center justify-between gap-3">
                             <span className="text-xs text-slate-500">Termasuk Portal HR, Finance &amp; Slip Gaji Mobile</span>
                             <Link
-                                href="/register?plan=payroll"
-                                className="px-4 py-2.5 rounded-xl bg-[#0A1E46] hover:bg-[#0E3A8F] text-white text-xs font-bold shrink-0 transition"
+                                href="/konsultasi?plan=payroll"
+                                className="text-xs font-bold text-[#0E3A8F] hover:underline shrink-0"
                             >
-                                Coba Payroll Service
+                                Konsultasikan Modul Ini &rarr;
                             </Link>
                         </div>
                     </div>

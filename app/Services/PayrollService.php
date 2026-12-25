@@ -9,11 +9,65 @@ use App\Models\PayrollConfig;
 use App\Models\PayrollRun;
 use App\Models\Payslip;
 use App\Models\Pph21TerRate;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class PayrollService
 {
+    private static bool $schemaChecked = false;
+
+    public function ensureSchema(): void
+    {
+        if (self::$schemaChecked) {
+            return;
+        }
+        self::$schemaChecked = true;
+
+        if (Schema::hasTable('payslips')) {
+            Schema::table('payslips', function (Blueprint $table) {
+                if (! Schema::hasColumn('payslips', 'overtime_minutes')) {
+                    $table->unsignedInteger('overtime_minutes')->default(0)->after('meal_allowance_amount');
+                }
+                if (! Schema::hasColumn('payslips', 'overtime_amount')) {
+                    $table->decimal('overtime_amount', 15, 2)->default(0)->after('overtime_minutes');
+                }
+                if (! Schema::hasColumn('payslips', 'bonus_amount')) {
+                    $table->decimal('bonus_amount', 15, 2)->default(0)->after('overtime_amount');
+                }
+                if (! Schema::hasColumn('payslips', 'bonus_label')) {
+                    $table->string('bonus_label', 100)->nullable()->after('bonus_amount');
+                }
+            });
+        }
+
+        if (! Schema::hasTable('severance_payouts')) {
+            Schema::create('severance_payouts', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('company_id')->constrained('companies')->cascadeOnDelete();
+                $table->unsignedBigInteger('branch_id')->nullable();
+                $table->foreignId('employee_id')->constrained('employees')->cascadeOnDelete();
+                $table->date('termination_date');
+                $table->string('reason', 40)->default('efficiency');
+                $table->decimal('years_of_service', 5, 2)->default(0);
+                $table->decimal('base_salary', 15, 2)->default(0);
+                $table->decimal('uang_pesangon', 15, 2)->default(0);
+                $table->decimal('uang_penghargaan', 15, 2)->default(0);
+                $table->decimal('uang_penggantian_hak', 15, 2)->default(0);
+                $table->decimal('gross_severance', 15, 2)->default(0);
+                $table->decimal('pph21_final_amount', 15, 2)->default(0);
+                $table->decimal('net_severance', 15, 2)->default(0);
+                $table->string('status', 20)->default('approved');
+                $table->text('notes')->nullable();
+                $table->unsignedBigInteger('created_by')->nullable();
+                $table->timestamps();
+
+                $table->index(['company_id', 'termination_date']);
+            });
+        }
+    }
+
     public function resolveConfig(int $companyId, ?int $branchId): ?PayrollConfig
     {
         return PayrollConfig::where('company_id', $companyId)
@@ -26,6 +80,8 @@ class PayrollService
 
     public function runPayroll(int $companyId, ?int $branchId, array $data, int $createdBy): PayrollRun
     {
+        $this->ensureSchema();
+
         return DB::transaction(function () use ($companyId, $branchId, $data, $createdBy) {
             $config = $this->resolveConfig($companyId, $branchId);
 
@@ -61,6 +117,8 @@ class PayrollService
      */
     public function recalculatePayrollRun(PayrollRun $payrollRun, ?array $cutoffOverride = null): PayrollRun
     {
+        $this->ensureSchema();
+
         if ($payrollRun->status !== 'draft') {
             throw ValidationException::withMessages([
                 'payroll' => ['Hanya batch payroll berstatus Draft yang dapat dihitung ulang (re-run).'],
@@ -96,6 +154,8 @@ class PayrollService
      */
     public function reviseEmployeePayslip(PayrollRun $run, Payslip $payslip, array $overrides): Payslip
     {
+        $this->ensureSchema();
+
         if ($run->status !== 'draft') {
             throw ValidationException::withMessages([
                 'payroll' => ['Slip gaji hanya dapat direvisi ketika status payroll masih Draft.'],
@@ -118,12 +178,27 @@ class PayrollService
                 ? (float) $overrides['meal_allowance_amount']
                 : (float) $payslip->meal_allowance_amount;
 
-            $computed = $this->computeStatutoryBreakdown($employee, $config, $basicSalary, $mealAllowance);
+            $overtimeAmount = isset($overrides['overtime_amount'])
+                ? (float) $overrides['overtime_amount']
+                : (float) ($payslip->overtime_amount ?? 0);
+
+            $bonusAmount = isset($overrides['bonus_amount'])
+                ? (float) $overrides['bonus_amount']
+                : (float) ($payslip->bonus_amount ?? 0);
+
+            $bonusLabel = array_key_exists('bonus_label', $overrides)
+                ? ($overrides['bonus_label'] !== null && trim((string) $overrides['bonus_label']) !== '' ? trim((string) $overrides['bonus_label']) : null)
+                : $payslip->bonus_label;
+
+            $computed = $this->computeStatutoryBreakdown($employee, $config, $basicSalary, $mealAllowance, $overtimeAmount, $bonusAmount);
 
             $payslip->update(array_merge([
                 'attendance_days' => $attendanceDays,
                 'basic_salary' => $basicSalary,
                 'meal_allowance_amount' => $mealAllowance,
+                'overtime_amount' => $overtimeAmount,
+                'bonus_amount' => $bonusAmount,
+                'bonus_label' => $bonusLabel,
             ], $computed));
 
             $this->refreshRunTotals($run);
@@ -233,7 +308,22 @@ class PayrollService
             ? $mealRate * $attendanceDays
             : $mealRate;
 
-        $computed = $this->computeStatutoryBreakdown($employee, $config, $basicSalary, $mealAllowance);
+        $overtime = $this->calculateApprovedOvertime(
+            (int) $run->company_id,
+            (int) $employee->id,
+            (string) $run->cutoff_start,
+            (string) $run->cutoff_end,
+            $basicSalary
+        );
+
+        $computed = $this->computeStatutoryBreakdown(
+            $employee,
+            $config,
+            $basicSalary,
+            $mealAllowance,
+            $overtime['amount'],
+            0.0
+        );
 
         return Payslip::create(array_merge([
             'company_id' => $run->company_id,
@@ -241,12 +331,279 @@ class PayrollService
             'employee_id' => $employee->id,
             'attendance_days' => $attendanceDays,
             'meal_allowance_amount' => $mealAllowance,
+            'overtime_minutes' => $overtime['minutes'],
+            'overtime_amount' => $overtime['amount'],
+            'bonus_amount' => 0,
+            'bonus_label' => null,
             'basic_salary' => $basicSalary,
             'payment_status' => 'unpaid',
         ], $computed));
     }
 
-    private function computeStatutoryBreakdown(Employee $employee, ?PayrollConfig $config, float $basicSalary, float $mealAllowance): array
+    /**
+     * Hitung upah lembur otomatis dari overtime_requests yang disetujui (Kepmenakertrans 102/2004 & PP 35/2021).
+     * Tarif per jam = Gaji Pokok / 173. Jam ke-1 = 1.5x, jam ke-2 dst = 2.0x.
+     */
+    public function calculateApprovedOvertime(int $companyId, int $employeeId, string $startDate, string $endDate, float $basicSalary): array
+    {
+        if ($basicSalary <= 0) {
+            return ['minutes' => 0, 'amount' => 0.0];
+        }
+
+        $requests = DB::table('overtime_requests')
+            ->where('company_id', $companyId)
+            ->where('employee_id', $employeeId)
+            ->where('status', 'approved')
+            ->whereBetween('date', [$startDate, $endDate])
+            ->get(['duration_minutes']);
+
+        $hourlyRate = $basicSalary / 173.0;
+        $totalMinutes = 0;
+        $totalAmount = 0.0;
+
+        foreach ($requests as $req) {
+            $mins = max(0, (int) $req->duration_minutes);
+            if ($mins === 0) {
+                continue;
+            }
+            $totalMinutes += $mins;
+            $firstHourMins = min($mins, 60);
+            $nextMins = max(0, $mins - 60);
+            $totalAmount += (($firstHourMins / 60.0) * 1.5 * $hourlyRate)
+                + (($nextMins / 60.0) * 2.0 * $hourlyRate);
+        }
+
+        return [
+            'minutes' => $totalMinutes,
+            'amount' => round($totalAmount, 2),
+        ];
+    }
+
+    public function applyBonusToRun(PayrollRun $run, float $bonusAmount, string $bonusLabel, ?int $employeeId = null, string $mode = 'fixed', float $multiplier = 1.0): int
+    {
+        $this->ensureSchema();
+
+        if ($run->status !== 'draft') {
+            throw ValidationException::withMessages([
+                'payroll' => ['Bonus / THR hanya dapat diterapkan pada batch payroll berstatus Draft.'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($run, $bonusAmount, $bonusLabel, $employeeId, $mode, $multiplier) {
+            $config = $this->resolveConfig((int) $run->company_id, $run->branch_id ? (int) $run->branch_id : null);
+            $payslips = Payslip::where('payroll_run_id', $run->id)
+                ->when($employeeId, fn ($q) => $q->where('employee_id', $employeeId))
+                ->get();
+
+            $cutoffEnd = \Carbon\Carbon::parse((string) $run->cutoff_end);
+            $updated = 0;
+
+            foreach ($payslips as $payslip) {
+                $employee = Employee::where('company_id', $run->company_id)->find($payslip->employee_id);
+                if (! $employee) {
+                    continue;
+                }
+
+                $basicSalary = (float) $payslip->basic_salary;
+                $resolvedBonus = match ($mode) {
+                    'thr_auto' => $this->calculateProratedThr($employee->join_date, $cutoffEnd, $basicSalary),
+                    'salary_multiplier' => round($basicSalary * max(0.0, $multiplier), 2),
+                    default => $bonusAmount,
+                };
+
+                $computed = $this->computeStatutoryBreakdown(
+                    $employee,
+                    $config,
+                    $basicSalary,
+                    (float) $payslip->meal_allowance_amount,
+                    (float) ($payslip->overtime_amount ?? 0),
+                    $resolvedBonus
+                );
+                $payslip->update(array_merge([
+                    'bonus_amount' => $resolvedBonus,
+                    'bonus_label' => trim($bonusLabel) !== '' ? trim($bonusLabel) : ($mode === 'thr_auto' ? 'THR Keagamaan' : 'Bonus / THR'),
+                ], $computed));
+                $updated++;
+            }
+
+            $this->refreshRunTotals($run);
+
+            return $updated;
+        });
+    }
+
+    /**
+     * Rumus THR Otomatis (Permenaker No. 6/2016):
+     * - Masa kerja >= 12 bulan: 1x Gaji Pokok
+     * - Masa kerja 1 s/d < 12 bulan: (masa kerja bulan / 12) x Gaji Pokok
+     * - Masa kerja < 1 bulan: 0
+     */
+    private function calculateProratedThr($joinDate, \Carbon\Carbon $referenceDate, float $basicSalary): float
+    {
+        if ($basicSalary <= 0) {
+            return 0.0;
+        }
+        if (! $joinDate) {
+            return round($basicSalary, 2);
+        }
+
+        $join = \Carbon\Carbon::parse($joinDate);
+        if ($join->greaterThan($referenceDate)) {
+            return 0.0;
+        }
+
+        $months = (int) floor($join->diffInDays($referenceDate) / 30);
+        if ($months < 1) {
+            return 0.0;
+        }
+        if ($months >= 12) {
+            return round($basicSalary, 2);
+        }
+
+        return round(($months / 12.0) * $basicSalary, 2);
+    }
+
+    public function calculateAndStoreSeverance(int $companyId, array $data, int $createdBy): object
+    {
+        $this->ensureSchema();
+
+        $employee = Employee::where('company_id', $companyId)->findOrFail((int) $data['employee_id']);
+
+        $monthlyWage = isset($data['monthly_wage']) && (float) $data['monthly_wage'] > 0
+            ? (float) $data['monthly_wage']
+            : ((float) DB::table('employee_salaries')
+                ->join('salary_components', 'salary_components.id', '=', 'employee_salaries.salary_component_id')
+                ->where('employee_salaries.employee_id', $employee->id)
+                ->where('salary_components.code', 'BASIC')
+                ->value('employee_salaries.amount') ?? 0);
+
+        $years = max(0.0, (float) ($data['years_of_service'] ?? 0));
+        $type = (string) ($data['termination_type'] ?? 'efficiency');
+
+        $upMonths = $this->resolveUpMonths($years);
+        $upmkMonths = $this->resolveUpmkMonths($years);
+        $typeFactor = match ($type) {
+            'retirement' => 1.75,
+            'death' => 2.0,
+            'redundancy', 'efficiency' => 1.0,
+            'resignation', 'misconduct' => 0.0,
+            default => 1.0,
+        };
+
+        $upAmount = isset($data['up_amount']) && $data['up_amount'] !== '' && $data['up_amount'] !== null
+            ? round((float) $data['up_amount'], 2)
+            : round($monthlyWage * $upMonths * $typeFactor, 2);
+
+        $upmkAmount = isset($data['upmk_amount']) && $data['upmk_amount'] !== '' && $data['upmk_amount'] !== null
+            ? round((float) $data['upmk_amount'], 2)
+            : round($monthlyWage * $upmkMonths * ($type === 'resignation' || $type === 'misconduct' ? 0.0 : 1.0), 2);
+
+        $uphAmount = round((float) ($data['uph_amount'] ?? 0), 2);
+        $gross = round($upAmount + $upmkAmount + $uphAmount, 2);
+        $pph21Final = $this->computePph21FinalPesangon($gross);
+        $net = max(0.0, round($gross - $pph21Final, 2));
+
+        $id = DB::table('severance_payouts')->insertGetId([
+            'company_id' => $companyId,
+            'branch_id' => $employee->branch_id,
+            'employee_id' => $employee->id,
+            'termination_date' => $data['termination_date'],
+            'reason' => $type,
+            'years_of_service' => $years,
+            'base_salary' => $monthlyWage,
+            'uang_pesangon' => $upAmount,
+            'uang_penghargaan' => $upmkAmount,
+            'uang_penggantian_hak' => $uphAmount,
+            'gross_severance' => $gross,
+            'pph21_final_amount' => $pph21Final,
+            'net_severance' => $net,
+            'notes' => $data['notes'] ?? null,
+            'status' => 'approved',
+            'created_by' => $createdBy,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return DB::table('severance_payouts')->where('id', $id)->first();
+    }
+
+    public function listSeverances(int $companyId): array
+    {
+        $this->ensureSchema();
+
+        return DB::table('severance_payouts')
+            ->join('employees', 'employees.id', '=', 'severance_payouts.employee_id')
+            ->where('severance_payouts.company_id', $companyId)
+            ->orderByDesc('severance_payouts.id')
+            ->get([
+                'severance_payouts.*',
+                'employees.full_name as employee_name',
+                'employees.employee_code',
+            ])
+            ->map(fn ($row) => (array) $row)
+            ->all();
+    }
+
+    public function findSeverance(int $companyId, int $id): ?object
+    {
+        $this->ensureSchema();
+
+        return DB::table('severance_payouts')
+            ->where('company_id', $companyId)
+            ->where('id', $id)
+            ->first();
+    }
+
+    private function resolveUpMonths(float $years): int
+    {
+        if ($years < 1) return 1;
+        if ($years < 2) return 2;
+        if ($years < 3) return 3;
+        if ($years < 4) return 4;
+        if ($years < 5) return 5;
+        if ($years < 6) return 6;
+        if ($years < 7) return 7;
+        if ($years < 8) return 8;
+        return 9;
+    }
+
+    private function resolveUpmkMonths(float $years): int
+    {
+        if ($years < 3) return 0;
+        if ($years < 6) return 2;
+        if ($years < 9) return 3;
+        if ($years < 12) return 4;
+        if ($years < 15) return 5;
+        if ($years < 18) return 6;
+        if ($years < 21) return 7;
+        if ($years < 24) return 8;
+        return 10;
+    }
+
+    /**
+     * Tarif PPh 21 Final Uang Pesangon sesuai PP 68/2009:
+     * 0 - 50 jt: 0% | >50 - 100 jt: 5% | >100 - 500 jt: 15% | >500 jt: 25%
+     */
+    public function computePph21FinalPesangon(float $gross): float
+    {
+        $tax = 0.0;
+        if ($gross > 50000000) {
+            $layer2 = min($gross, 100000000) - 50000000;
+            $tax += $layer2 * 0.05;
+        }
+        if ($gross > 100000000) {
+            $layer3 = min($gross, 500000000) - 100000000;
+            $tax += $layer3 * 0.15;
+        }
+        if ($gross > 500000000) {
+            $layer4 = $gross - 500000000;
+            $tax += $layer4 * 0.25;
+        }
+
+        return round($tax, 2);
+    }
+
+    private function computeStatutoryBreakdown(Employee $employee, ?PayrollConfig $config, float $basicSalary, float $mealAllowance, float $overtimeAmount = 0.0, float $bonusAmount = 0.0): array
     {
         // BPJS Kesehatan (4% company, 1% employee, capped)
         $kesBase = min($basicSalary, (float) ($config->bpjs_kes_max_wage ?? 12000000));
@@ -265,12 +622,12 @@ class PayrollService
         $bpjsJpEmployee = $employee->is_bpjs_tk_active ? round($jpBase * 0.01, 2) : 0;
 
         // PPh 21 TER (PP 58/2023)
-        $grossTaxable = $basicSalary + $mealAllowance + $bpjsKesCompany + $bpjsJkkCompany + $bpjsJkmCompany;
+        $grossTaxable = $basicSalary + $mealAllowance + $overtimeAmount + $bonusAmount + $bpjsKesCompany + $bpjsJkkCompany + $bpjsJkmCompany;
         $terCategory = $this->resolveTerCategory($employee->ptkp_status ?? 'TK/0');
         $terRate = $this->lookupTerRate($terCategory, $grossTaxable);
         $pph21 = round($grossTaxable * $terRate, 2);
 
-        $totalEarnings = $basicSalary + $mealAllowance;
+        $totalEarnings = $basicSalary + $mealAllowance + $overtimeAmount + $bonusAmount;
         $totalDeductions = $bpjsKesEmployee + $bpjsJhtEmployee + $bpjsJpEmployee + $pph21;
         $netSalary = max(0, $totalEarnings - $totalDeductions);
 

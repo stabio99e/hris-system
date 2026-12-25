@@ -74,8 +74,12 @@ class PayslipPdfService
 
         $basic = (float) $payslip->basic_salary;
         $meal = (float) $payslip->meal_allowance_amount;
+        $overtime = (float) ($payslip->overtime_amount ?? 0);
+        $overtimeMins = (int) ($payslip->overtime_minutes ?? 0);
+        $bonus = (float) ($payslip->bonus_amount ?? 0);
+        $bonusLabel = trim((string) ($payslip->bonus_label ?? '')) !== '' ? trim((string) $payslip->bonus_label) : 'Bonus / THR';
         $totalEarnings = (float) $payslip->total_earnings;
-        $otherAllowance = max(0.0, $totalEarnings - $basic - $meal);
+        $otherAllowance = max(0.0, $totalEarnings - $basic - $meal - $overtime - $bonus);
 
         $bpjsKesEmp = (float) $payslip->bpjs_kes_employee;
         $bpjsJhtEmp = (float) $payslip->bpjs_jht_employee;
@@ -160,6 +164,15 @@ class PayslipPdfService
         $ey -= $rowStep;
         $this->kvLine($earnX + 10, $earnX + $halfW - 10, $ey, 'Uang Makan (' . (int) $payslip->attendance_days . ' hr)', $this->rp($meal));
         $ey -= $rowStep;
+        if ($overtime > 0) {
+            $otSuffix = $overtimeMins > 0 ? ' (' . round($overtimeMins / 60, 1) . ' jam)' : '';
+            $this->kvLine($earnX + 10, $earnX + $halfW - 10, $ey, 'Upah Lembur' . $otSuffix, $this->rp($overtime));
+            $ey -= $rowStep;
+        }
+        if ($bonus > 0) {
+            $this->kvLine($earnX + 10, $earnX + $halfW - 10, $ey, $this->truncate($bonusLabel, 24), $this->rp($bonus));
+            $ey -= $rowStep;
+        }
         if ($otherAllowance > 0) {
             $this->kvLine($earnX + 10, $earnX + $halfW - 10, $ey, 'Tunjangan Lainnya', $this->rp($otherAllowance));
             $ey -= $rowStep;
@@ -257,6 +270,77 @@ class PayslipPdfService
     {
         $this->text($xLeft, $y, $label, 8.6, $bold, 0.118, 0.161, 0.231);
         $this->textRight($xRight, $y, $value, 8.8, $bold, 0.067, 0.094, 0.153);
+    }
+
+    /**
+     * Render Slip Pesangon & PPh 21 Final (PP 68/2009) dalam format PDF A4.
+     */
+    public function renderSeverancePdf(object $severance, ?\App\Models\Employee $employee, ?\App\Models\Company $company = null): string
+    {
+        $this->stream = '';
+        $contentWidth = self::PAGE_WIDTH - (self::MARGIN * 2);
+        $left = self::MARGIN;
+        $right = self::PAGE_WIDTH - self::MARGIN;
+
+        $this->fillRect(0, self::PAGE_HEIGHT - 104, self::PAGE_WIDTH, 104, 0.043, 0.169, 0.424);
+        $this->text($left, self::PAGE_HEIGHT - 44, (string) ($company?->name ?? 'TepatHR.ID'), 18, true, 1, 1, 1);
+        $this->text($left, self::PAGE_HEIGHT - 64, 'SLIP PEMBAYARAN UANG PESANGON (CONFIDENTIAL)', 9.5, false, 0.80, 0.88, 1.0);
+        $this->text($left, self::PAGE_HEIGHT - 80, 'Tanggal PHK / Berakhir: ' . substr((string) $severance->termination_date, 0, 10), 10, true, 1, 1, 1);
+
+        $y = self::PAGE_HEIGHT - 126;
+        $infoBoxH = 76.0;
+        $this->fillRect($left, $y - $infoBoxH, $contentWidth, $infoBoxH, 0.969, 0.980, 0.996);
+        $this->strokeRect($left, $y - $infoBoxH, $contentWidth, $infoBoxH, 0.886, 0.910, 0.941, 0.8);
+
+        $colMid = $left + ($contentWidth / 2) + 8;
+        $this->infoRow($left + 14, $y - 20, 'Nama Karyawan', (string) ($employee?->full_name ?? '-'));
+        $this->infoRow($left + 14, $y - 38, 'NIK / Kode', (string) ($employee?->employee_code ?? '-'));
+        $this->infoRow($left + 14, $y - 56, 'Masa Kerja', number_format((float) $severance->years_of_service, 1) . ' tahun');
+
+        $this->infoRow($colMid, $y - 20, 'Alasan Berakhir', strtoupper((string) ($severance->reason ?? $severance->termination_type ?? '-')));
+        $this->infoRow($colMid, $y - 38, 'Upah Dasar / Bln', $this->rp((float) ($severance->base_salary ?? $severance->monthly_wage ?? 0)));
+        $this->infoRow($colMid, $y - 56, 'Status', strtoupper((string) ($severance->status ?? 'APPROVED')));
+
+        $y -= ($infoBoxH + 22);
+
+        $this->fillRect($left, $y - 24, $contentWidth, 24, 0.082, 0.369, 0.937);
+        $this->text($left + 12, $y - 15.5, 'RINCIAN UANG PESANGON & PAJAK FINAL (PP 35/2021 & PP 68/2009)', 9, true, 1, 1, 1);
+
+        $ry = $y - 46;
+        $step = 22.0;
+        $this->kvLine($left + 14, $right - 14, $ry, 'Uang Pesangon (UP)', $this->rp((float) ($severance->uang_pesangon ?? $severance->up_amount ?? 0)));
+        $ry -= $step;
+        $this->kvLine($left + 14, $right - 14, $ry, 'Uang Penghargaan Masa Kerja (UPMK)', $this->rp((float) ($severance->uang_penghargaan ?? $severance->upmk_amount ?? 0)));
+        $ry -= $step;
+        $this->kvLine($left + 14, $right - 14, $ry, 'Uang Penggantian Hak (UPH)', $this->rp((float) ($severance->uang_penggantian_hak ?? $severance->uph_amount ?? 0)));
+        $ry -= $step;
+        $this->kvLine($left + 14, $right - 14, $ry, 'Total Pesangon Bruto', $this->rp((float) ($severance->gross_severance ?? $severance->gross_amount ?? 0)), true);
+        $ry -= $step;
+        $this->kvLine($left + 14, $right - 14, $ry, 'Potongan PPh 21 Final Pesangon (PP 68/2009)', '- ' . $this->rp((float) $severance->pph21_final_amount));
+
+        $boxBottom = $ry - 14;
+        $this->strokeRect($left, $boxBottom, $contentWidth, ($y - 24) - $boxBottom, 0.886, 0.910, 0.941, 0.8);
+
+        $y = $boxBottom - 20;
+        $thpH = 44.0;
+        $this->fillRect($left, $y - $thpH, $contentWidth, $thpH, 0.937, 0.965, 1.0);
+        $this->strokeRect($left, $y - $thpH, $contentWidth, $thpH, 0.082, 0.369, 0.937, 1.2);
+        $this->text($left + 16, $y - 26, 'TOTAL PESANGON BERSIH DITERIMA', 10.5, true, 0.043, 0.169, 0.424);
+        $this->textRight($right - 16, $y - 27, $this->rp((float) ($severance->net_severance ?? $severance->net_amount ?? 0)), 15, true, 0.082, 0.369, 0.937);
+
+        $y -= ($thpH + 28);
+        $printedAt = now()->timezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB';
+        $this->text($left, $y, 'Dokumen ini diterbitkan secara elektronik oleh sistem TepatHR.ID.', 8.5, false, 0.392, 0.455, 0.545);
+        $this->text($left, $y - 13, "Dicetak pada: {$printedAt}", 8, false, 0.580, 0.639, 0.722);
+        $this->textRight($right, $y, 'Disetujui oleh HR & Finance', 9, true, 0.118, 0.161, 0.231);
+        $this->line($right - 150, $y - 36, $right, $y - 36, 0.796, 0.835, 0.882, 0.7);
+        $this->textRight($right, $y - 49, (string) ($company?->name ?? 'TepatHR.ID'), 8.5, false, 0.392, 0.455, 0.545);
+
+        $this->line($left, 46, $right, 46, 0.886, 0.910, 0.941, 0.6);
+        $this->text($left, 32, 'TepatHR.ID - Smart HR Solution for Your Business', 7.5, false, 0.580, 0.639, 0.722);
+        $this->textRight($right, 32, "Severance ID #{$severance->id} | Halaman 1/1", 7.5, false, 0.580, 0.639, 0.722);
+
+        return $this->buildPdfDocument($this->stream);
     }
 
     private function rp(float $amount): string

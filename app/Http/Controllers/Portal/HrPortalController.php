@@ -10,7 +10,9 @@ use App\Models\Employee;
 use App\Models\PayrollRun;
 use App\Services\DocumentService;
 use App\Services\EmployeeService;
+use App\Services\PayrollComplianceService;
 use App\Services\PayrollService;
+use App\Services\PayslipPdfService;
 use App\Services\PricingService;
 use App\Services\TrainingService;
 use App\Services\WorkspaceService;
@@ -21,11 +23,14 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class HrPortalController extends Controller
 {
     public function __construct(
         private PayrollService $payrollService,
+        private PayrollComplianceService $payrollComplianceService,
+        private PayslipPdfService $payslipPdfService,
         private EmployeeService $employeeService,
         private WorkspaceService $workspaceService,
         private PricingService $pricingService,
@@ -1221,10 +1226,13 @@ class HrPortalController extends Controller
         return back()->with('success', "Berhasil generate {$total} saldo cuti karyawan untuk tahun {$year}.");
     }
 
-    public function payroll(): Response
+    public function payroll(Request $request): Response
     {
         $companyId = app('currentCompanyId');
         $branchId = app()->bound('currentBranchId') && app('currentBranchId') ? (int) app('currentBranchId') : null;
+        $selectedYear = (int) ($request->query('year') ?: now()->year);
+
+        $this->payrollService->ensureSchema();
 
         $runs = PayrollRun::with([
             'payslips.employee:id,company_id,user_id,branch_id,department_id,employee_code,full_name,employment_status',
@@ -1276,9 +1284,21 @@ class HrPortalController extends Controller
             ->whereNull('branch_id')
             ->first();
 
+        $employees = Employee::where('company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->orderBy('full_name')
+            ->get(['id', 'employee_code', 'full_name', 'ptkp_status', 'employment_status']);
+
+        $severances = $this->payrollService->listSeverances((int) $companyId);
+        $annual1721 = $this->payrollComplianceService->getAnnual1721Summary((int) $companyId, $selectedYear, $branchId);
+
         return Inertia::render('Hr/PayrollProcessing', [
             'runs' => $runs,
             'config' => $config,
+            'employees' => $employees,
+            'severances' => $severances,
+            'annual1721' => $annual1721,
+            'selectedYear' => $selectedYear,
         ]);
     }
 
@@ -1334,6 +1354,9 @@ class HrPortalController extends Controller
             'attendance_days' => 'required|integer|min:0|max:31',
             'basic_salary' => 'required|numeric|min:0',
             'meal_allowance_amount' => 'required|numeric|min:0',
+            'overtime_amount' => 'nullable|numeric|min:0',
+            'bonus_amount' => 'nullable|numeric|min:0',
+            'bonus_label' => 'nullable|string|max:100',
         ]);
 
         $run = PayrollRun::findOrFail($runId);
@@ -1341,7 +1364,110 @@ class HrPortalController extends Controller
 
         $this->payrollService->reviseEmployeePayslip($run, $payslip, $data);
 
-        return back()->with('success', 'Slip gaji karyawan berhasil direvisi (BPJS, PPh 21 TER & total payroll otomatis diperbarui).');
+        return back()->with('success', 'Slip gaji karyawan berhasil direvisi (Lembur, Bonus, BPJS, PPh 21 TER & total payroll otomatis diperbarui).');
+    }
+
+    public function applyPayrollBonus(Request $request, int $id): RedirectResponse
+    {
+        $data = $request->validate([
+            'mode' => 'nullable|string|in:fixed,thr_auto,salary_multiplier',
+            'bonus_amount' => 'nullable|numeric|min:0',
+            'multiplier' => 'nullable|numeric|min:0|max:24',
+            'bonus_label' => 'required|string|max:100',
+            'employee_id' => 'nullable|integer|exists:employees,id',
+        ]);
+
+        $run = PayrollRun::findOrFail($id);
+        $count = $this->payrollService->applyBonusToRun(
+            $run,
+            (float) ($data['bonus_amount'] ?? 0),
+            (string) $data['bonus_label'],
+            ! empty($data['employee_id']) ? (int) $data['employee_id'] : null,
+            (string) ($data['mode'] ?? 'fixed'),
+            (float) ($data['multiplier'] ?? 1.0)
+        );
+
+        return back()->with('success', "{$data['bonus_label']} berhasil diterapkan ke {$count} slip gaji & PPh 21 TER diperbarui.");
+    }
+
+    public function storeSeverance(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'employee_id' => 'required|integer|exists:employees,id',
+            'termination_date' => 'required|date',
+            'termination_type' => 'required|string|in:efficiency,redundancy,retirement,death,resignation,misconduct,contract_end',
+            'years_of_service' => 'required|numeric|min:0|max:60',
+            'monthly_wage' => 'nullable|numeric|min:0',
+            'up_amount' => 'nullable|numeric|min:0',
+            'upmk_amount' => 'nullable|numeric|min:0',
+            'uph_amount' => 'nullable|numeric|min:0',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $this->payrollService->calculateAndStoreSeverance(
+            (int) app('currentCompanyId'),
+            $data,
+            (int) $request->user()->id
+        );
+
+        return back()->with('success', 'Perhitungan Pesangon & PPh 21 Final berhasil disimpan. Slip Pesangon siap diunduh.');
+    }
+
+    public function downloadSeverancePdf(int $id): HttpResponse
+    {
+        $companyId = (int) app('currentCompanyId');
+        $severance = $this->payrollService->findSeverance($companyId, $id);
+        abort_unless($severance !== null, 404, 'Data pesangon tidak ditemukan.');
+
+        $employee = Employee::withoutGlobalScopes()->find($severance->employee_id);
+        $company = Company::withoutGlobalScopes()->find($companyId);
+        $pdf = $this->payslipPdfService->renderSeverancePdf($severance, $employee, $company);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="slip-pesangon-' . $severance->id . '.pdf"',
+        ]);
+    }
+
+    public function download1721A1Pdf(int $employeeId, int $year): HttpResponse
+    {
+        $companyId = (int) app('currentCompanyId');
+        $pdf = $this->payrollComplianceService->render1721A1Pdf($companyId, $employeeId, $year);
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => "attachment; filename=\"formulir-1721-a1-{$employeeId}-{$year}.pdf\"",
+        ]);
+    }
+
+    public function exportPph21Report(Request $request): HttpResponse
+    {
+        $month = (int) ($request->query('month') ?: now()->month);
+        $year = (int) ($request->query('year') ?: now()->year);
+        $companyId = (int) app('currentCompanyId');
+        $branchId = app()->bound('currentBranchId') && app('currentBranchId') ? (int) app('currentBranchId') : null;
+
+        $csv = $this->payrollComplianceService->exportPph21Csv($companyId, $month, $year, $branchId);
+
+        return response($csv['content'], 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $csv['filename'] . '"',
+        ]);
+    }
+
+    public function exportBpjsReport(Request $request): HttpResponse
+    {
+        $month = (int) ($request->query('month') ?: now()->month);
+        $year = (int) ($request->query('year') ?: now()->year);
+        $companyId = (int) app('currentCompanyId');
+        $branchId = app()->bound('currentBranchId') && app('currentBranchId') ? (int) app('currentBranchId') : null;
+
+        $csv = $this->payrollComplianceService->exportBpjsCsv($companyId, $month, $year, $branchId);
+
+        return response($csv['content'], 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $csv['filename'] . '"',
+        ]);
     }
 
     public function runPayroll(Request $request): RedirectResponse

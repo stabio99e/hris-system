@@ -23,7 +23,7 @@
         ];
 
         if (request()->is('produk')) {
-            $seoTitle = 'Produk & Modul — TepatHR.ID (Absensi HRIS, Payroll Service & Aplikasi Karyawan)';
+            $seoTitle = 'Produk & Modul — TepatHR.ID Absensi HRIS, Payroll Service & Aplikasi Karyawan';
             $seoDesc = 'Pelajari modul TepatHR.ID: Modul Absensi & Core HRIS, Payroll Service (BPJS & PPh 21 TER), serta Aplikasi Karyawan Mandiri (ESS). Coba langsung selama 14 hari.';
             $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Produk & Fitur', 'item' => $appUrl . '/produk'];
         } elseif (request()->is('solusi')) {

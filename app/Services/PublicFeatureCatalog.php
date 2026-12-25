@@ -174,9 +174,9 @@ class PublicFeatureCatalog
                 ],
                 'capabilities' => [
                     ['title' => 'BPJS Kesehatan & Ketenagakerjaan Lengkap', 'desc' => 'Menghitung otomatis porsi perusahaan dan karyawan untuk BPJS Kesehatan, JHT, JKK, JKM, dan JP.'],
-                    ['title' => 'Tunjangan Uang Makan Berbasis Kehadiran', 'desc' => 'Nominal tunjangan makan otomatis mengikuti jumlah hari hadir aktual karyawan (pada Full Service).'],
-                    ['title' => 'Payroll Multi-Cabang & Multi-Perusahaan', 'desc' => 'Jalankan payroll sekaligus untuk seluruh cabang atau spesifik per cabang tertentu.'],
-                    ['title' => 'Revisi Slip Gaji Tanpa Ulang dari Nol', 'desc' => 'HR dapat merevisi komponen slip gaji karyawan tertentu lalu mengirim ulang ke Finance.'],
+                    ['title' => 'Lembur Otomatis, THR Proporsional & Bonus', 'desc' => 'Akumulasi lembur disetujui (1.5x/2x), THR Permenaker 6/2016 berdasarkan masa kerja, serta bonus akhir tahun.'],
+                    ['title' => 'Pesangon (PP 35/2021) & PPh 21 Final', 'desc' => 'Hitung Uang Pesangon, UPMK, UPH, dan PPh 21 Final (PP 68/2009) lengkap dengan Slip Pesangon PDF.'],
+                    ['title' => 'Revisi Slip Gaji & Pelaporan BPJS CSV', 'desc' => 'HR dapat merevisi komponen slip gaji lalu mengunduh laporan iuran BPJS bulanan dalam format CSV.'],
                 ],
                 'workflow' => [
                     ['step' => '01', 'title' => 'Konfigurasi Komponen Payroll', 'desc' => 'Atur gaji pokok, tunjangan, dan kepesertaan BPJS masing-masing karyawan.'],
@@ -198,10 +198,10 @@ class PublicFeatureCatalog
                     'Distribusi slip gaji manual via email/WhatsApp satu per satu rawan salah kirim.',
                 ],
                 'capabilities' => [
-                    ['title' => 'Klasifikasi Otomatis TER A, B & C', 'desc' => 'Sistem otomatis menentukan kategori TER berdasarkan status PTKP (TK/0 s.d. K/3) setiap karyawan.'],
-                    ['title' => 'Rincian Pajak Transparan di Slip Gaji', 'desc' => 'Menampilkan jelas kategori TER, persentase tarif efektif, dan nominal potongan PPh 21.'],
-                    ['title' => 'Slip Gaji PDF Siap Unduh di Mobile', 'desc' => 'Begitu status pembayaran Paid, karyawan langsung dapat melihat dan mengunduh slip gaji PDF bulanan.'],
-                    ['title' => 'Filter Riwayat Slip Gaji Bulanan', 'desc' => 'Karyawan mudah mencari arsip slip gaji bulan-bulan sebelumnya untuk keperluan KPR/bank.'],
+                    ['title' => 'Klasifikasi Otomatis TER A, B & C + Pasal 17', 'desc' => 'Menghitung PPh 21 TER bulanan (PP 58/2023) serta rekonsiliasi tahunan Pasal 17 UU HPP di bulan Desember.'],
+                    ['title' => 'Formulir 1721-A1 & Slip Pesangon PDF', 'desc' => 'Terbitkan bukti potong tahunan 1721-A1 dan Slip Pesangon PDF yang juga dapat diunduh karyawan dari mobile.'],
+                    ['title' => 'Slip Gaji PDF Siap Unduh di Mobile', 'desc' => 'Karyawan langsung dapat melihat dan mengunduh slip gaji, slip pesangon, dan 1721-A1 PDF di aplikasi.'],
+                    ['title' => 'Ekspor Pelaporan PPh 21 Bulanan (CSV)', 'desc' => 'Unduh rekap pemotongan PPh 21 bulanan dalam format CSV untuk memudahkan pelaporan pajak perusahaan.'],
                 ],
                 'workflow' => [
                     ['step' => '01', 'title' => 'Tetapkan Status PTKP Karyawan', 'desc' => 'Pilih status PTKP pada profil karyawan (TK/0 hingga K/3).'],

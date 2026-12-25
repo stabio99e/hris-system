@@ -1,63 +1,10 @@
 import React, { useState } from 'react';
-import { Link, useForm, usePage } from '@inertiajs/react';
-
-const SLIDES = [
-    {
-        title: 'Software HR Terbaik untuk Bisnis Modern',
-        desc: 'Pantau kehadiran GPS & kamera selfie, kelola payroll BPJS & PPh 21 TER, serta satukan tim dalam satu dashboard HR.',
-        tag: 'Terintegrasi dengan Employee Mobile',
-    },
-    {
-        title: 'Multi-Company & Multi-Branch',
-        desc: 'Kelola banyak perusahaan dan cabang dalam satu akun dengan isolasi data yang aman dan perpindahan workspace instan.',
-        tag: 'Switch Workspace Secara Instan',
-    },
-    {
-        title: 'Payroll & Pajak TER Otomatis',
-        desc: 'Perhitungan BPJS Kesehatan, BPJS Ketenagakerjaan, PPh 21 skema TER PP 58/2023, hingga ekspor CSV payroll massal.',
-        tag: 'Akurat & Siap Verifikasi Finance',
-    },
-];
-
-function HrBrandPreviewCard() {
-    return (
-        <div className="w-full max-w-md mx-auto bg-white rounded-2xl border border-white/20 shadow-2xl p-5 text-left text-slate-900">
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
-                <img src="/assets/logo/logo.png" alt="TepatHR.ID" className="h-7 w-auto object-contain" />
-                <span className="px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold">
-                    Live Sync
-                </span>
-            </div>
-            <div className="grid grid-cols-2 gap-3 mt-4">
-                <div className="p-3.5 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5]">
-                    <div className="text-[11px] font-medium text-slate-500">Total Payroll</div>
-                    <div className="text-lg font-extrabold text-[#0A1E46] mt-0.5">Rp 148,2 Jt</div>
-                    <div className="text-[11px] font-semibold text-[#0E3A8F] mt-0.5">PPh 21 TER Ready</div>
-                </div>
-                <div className="p-3.5 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5]">
-                    <div className="text-[11px] font-medium text-slate-500">Hadir Hari Ini</div>
-                    <div className="text-lg font-extrabold text-[#0A1E46] mt-0.5">98,4%</div>
-                    <div className="text-[11px] font-semibold text-emerald-600 mt-0.5">GPS &amp; Selfie Verified</div>
-                </div>
-            </div>
-            <div className="mt-3.5 p-3 rounded-xl bg-[#0A1E46] text-white flex items-center justify-between">
-                <div>
-                    <div className="text-[11px] text-blue-200">Ekspor Pembayaran Gaji</div>
-                    <div className="text-xs font-bold mt-0.5">Bulk Transfer Payroll CSV</div>
-                </div>
-                <span className="px-2.5 py-1 rounded-lg bg-[#FBBF24] text-[#0A1E46] text-[11px] font-extrabold">
-                    1 Klik
-                </span>
-            </div>
-        </div>
-    );
-}
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 
 export default function Login() {
     const { props } = usePage();
     const flashSuccess = props?.flash?.success;
     const [showPassword, setShowPassword] = useState(false);
-    const [slide, setSlide] = useState(0);
     const { data, setData, post, processing, errors } = useForm({
         email: '',
         password: '',
@@ -70,57 +17,54 @@ export default function Login() {
     };
 
     return (
-        <div className="min-h-screen w-full bg-[#F4F7FC] text-slate-900 grid grid-cols-1 lg:grid-cols-2 font-sans">
-            {/* Left: Full-height Form */}
-            <div className="flex flex-col justify-center px-6 py-12 sm:px-14 lg:px-20 bg-white">
-                <div className="w-full max-w-sm mx-auto">
-                    <Link href="/" className="inline-flex items-center mb-8">
+        <div className="min-h-screen w-full bg-white text-slate-900 grid grid-cols-1 lg:grid-cols-2 p-3 sm:p-5 lg:p-6 gap-6 font-sans">
+            <Head title="Masuk — TepatHR.ID" />
+
+            {/* Left Column: Logo + Centered Form + Footer */}
+            <div className="flex flex-col justify-between px-4 sm:px-10 lg:px-12 py-4">
+                <div>
+                    <Link href="/" className="inline-flex items-center">
                         <img
                             src="/assets/logo/logo.png"
                             alt="TepatHR.ID"
-                            className="h-10 w-auto object-contain"
+                            className="h-9 w-auto object-contain -ml-1"
                         />
                     </Link>
+                </div>
 
-                    <h1 className="text-2xl font-extrabold tracking-tight text-[#0A1E46]">
-                        Masuk ke TepatHR.ID
-                    </h1>
-                    <p className="mt-1 text-xs text-slate-500">
-                        Akses workspace HR, Manager, atau Finance perusahaan Anda.
-                    </p>
-
-                    {/* Segmented Tab Switcher */}
-                    <div className="mt-6 p-1 bg-[#F1F5FD] border border-[#DCE5F5] rounded-xl grid grid-cols-2 text-xs font-semibold">
-                        <Link href="/login" className="py-2 text-center rounded-lg bg-[#0E3A8F] text-white shadow-xs">
-                            Masuk
-                        </Link>
-                        <Link href="/register" className="py-2 text-center rounded-lg text-slate-600 hover:text-[#0E3A8F]">
-                            Daftar Gratis
-                        </Link>
+                <div className="w-full max-w-sm mx-auto my-auto py-10">
+                    <div className="text-center mb-7">
+                        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0A1E46]">
+                            Selamat Datang Kembali
+                        </h1>
+                        <p className="mt-2 text-xs sm:text-sm text-slate-500">
+                            Masukkan email dan kata sandi untuk masuk ke akun Anda.
+                        </p>
                     </div>
 
                     {flashSuccess && (
-                        <div className="mt-5 px-3.5 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 leading-relaxed">
+                        <div className="mb-5 px-3.5 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 leading-relaxed">
                             {flashSuccess}
                         </div>
                     )}
 
-                    <form onSubmit={submit} className="mt-6 space-y-4">
+                    <form onSubmit={submit} className="space-y-4">
                         <div>
-                            <label className="block text-xs font-semibold text-[#0A1E46] mb-1.5">Email</label>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
                             <input
                                 type="email"
                                 required
+                                autoFocus
                                 value={data.email}
                                 onChange={(e) => setData('email', e.target.value)}
                                 placeholder="nama@perusahaan.co.id"
-                                className="w-full rounded-xl border border-[#D4E0F2] bg-white py-2.5 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3A8F]/20 focus:border-[#0E3A8F] transition"
+                                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0E3A8F]/20 focus:border-[#0E3A8F] transition"
                             />
-                            {errors.email && <p className="mt-1 text-xs text-rose-600">{errors.email}</p>}
+                            {errors.email && <p className="mt-1.5 text-xs text-rose-600">{errors.email}</p>}
                         </div>
 
                         <div>
-                            <label className="block text-xs font-semibold text-[#0A1E46] mb-1.5">Kata Sandi</label>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1.5">Kata Sandi</label>
                             <div className="relative">
                                 <input
                                     type={showPassword ? 'text' : 'password'}
@@ -128,7 +72,7 @@ export default function Login() {
                                     value={data.password}
                                     onChange={(e) => setData('password', e.target.value)}
                                     placeholder="••••••••"
-                                    className="w-full rounded-xl border border-[#D4E0F2] bg-white py-2.5 pl-3.5 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3A8F]/20 focus:border-[#0E3A8F] transition"
+                                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-3.5 pr-10 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#0E3A8F]/20 focus:border-[#0E3A8F] transition"
                                 />
                                 <button
                                     type="button"
@@ -144,7 +88,7 @@ export default function Login() {
                             </div>
                         </div>
 
-                        <div className="flex items-center justify-between text-xs pt-1">
+                        <div className="flex items-center justify-between text-xs pt-0.5">
                             <label className="inline-flex items-center gap-2 cursor-pointer text-slate-600">
                                 <input
                                     type="checkbox"
@@ -154,55 +98,53 @@ export default function Login() {
                                 />
                                 Ingat saya
                             </label>
-                            <Link href="/" className="font-semibold text-[#0E3A8F] hover:text-[#0A1E46]">
-                                Kembali ke Beranda
+                            <Link href="/konsultasi" className="font-semibold text-[#0E3A8F] hover:underline">
+                                Butuh Bantuan?
                             </Link>
                         </div>
 
                         <button
                             type="submit"
                             disabled={processing}
-                            className="w-full py-3 px-4 rounded-xl bg-[#0E3A8F] text-white text-sm font-bold hover:bg-[#0A2D73] transition disabled:opacity-50 shadow-sm"
+                            className="w-full py-3 px-4 rounded-xl bg-[#0E3A8F] text-white text-sm font-bold hover:bg-[#0A2D73] transition disabled:opacity-50"
                         >
                             {processing ? 'Memproses...' : 'Masuk ke Portal'}
                         </button>
                     </form>
+
+                    <p className="mt-6 text-center text-xs text-slate-500">
+                        Belum punya akun perusahaan?{' '}
+                        <Link href="/register" className="font-bold text-[#0E3A8F] hover:underline">
+                            Coba 14 Hari Sekarang.
+                        </Link>
+                    </p>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>Copyright &copy; 2026 TepatHR.ID</span>
+                    <Link href="/" className="hover:text-[#0E3A8F]">
+                        Kembali ke Beranda
+                    </Link>
                 </div>
             </div>
 
-            {/* Right: Brand Royal Blue Panel matching Landing Page */}
-            <div className="hidden lg:flex flex-col justify-between bg-[#0E3A8F] text-white p-14 text-center relative overflow-hidden">
-                <div className="mt-8 space-y-3 relative z-10">
-                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs font-semibold text-white">
-                        <span className="w-2 h-2 rounded-full bg-[#FBBF24]" />
-                        <span>{SLIDES[slide].tag}</span>
-                    </div>
-                    <h2 className="text-3xl font-extrabold tracking-tight text-white max-w-lg mx-auto leading-tight">
-                        {SLIDES[slide].title}
+            {/* Right Column: Rounded Royal Blue Showcase Card */}
+            <div className="hidden lg:flex flex-col justify-between rounded-3xl bg-[#0E3A8F] text-white pt-12 px-10 xl:px-14 pb-0 overflow-hidden">
+                <div className="max-w-lg">
+                    <h2 className="text-3xl xl:text-[34px] font-extrabold tracking-tight text-white leading-tight">
+                        Kelola tim, absensi &amp; payroll dalam satu dashboard.
                     </h2>
-                    <p className="text-sm text-blue-100 max-w-md mx-auto leading-relaxed">
-                        {SLIDES[slide].desc}
+                    <p className="mt-3 text-sm text-blue-100/90 leading-relaxed">
+                        Masuk untuk mengakses portal HR, Manager, dan Finance perusahaan Anda secara terintegrasi.
                     </p>
-                    <div className="flex justify-center gap-1.5 pt-2">
-                        {SLIDES.map((_, idx) => (
-                            <button
-                                key={idx}
-                                type="button"
-                                onClick={() => setSlide(idx)}
-                                className={`h-1.5 rounded-full transition-all ${
-                                    slide === idx ? 'w-7 bg-[#FBBF24]' : 'w-2 bg-white/35'
-                                }`}
-                            />
-                        ))}
-                    </div>
                 </div>
 
-                <div className="my-auto py-8 relative z-10">
-                    <HrBrandPreviewCard />
-                </div>
-
-                <div className="text-xs text-blue-200/80 relative z-10">
-                    &copy; 2026 TepatHR.ID — Smart HR Solution for Your Business.
+                <div className="mt-8 rounded-t-2xl overflow-hidden border border-white/15 border-b-0 bg-white shadow-2xl">
+                    <img
+                        src="/assets/images/hero-hris-3d.jpg"
+                        alt="Tampilan Dashboard HRIS & Payroll TepatHR.ID"
+                        className="w-full h-auto object-cover"
+                    />
                 </div>
             </div>
         </div>
