@@ -157,7 +157,7 @@ export default function HrDashboard({
                         {recentAttendances.map((a) => (
                             <tr key={a.id}>
                                 <td className="px-4 py-2.5 font-medium">{a.full_name} <span className="text-slate-400 font-mono">({a.employee_code})</span></td>
-                                <td className="px-4 py-2.5 font-mono">{a.clock_in_at ? String(a.clock_in_at).slice(11, 16) : '-'}</td>
+                                <td className="px-4 py-2.5 font-mono">{a.clock_in_local ? `${a.clock_in_local} ${a.timezone_label || 'WIB'}` : (a.clock_in_at ? String(a.clock_in_at).slice(11, 16) : '-')}</td>
                                 <td className="px-4 py-2.5 capitalize">{a.status}</td>
                             </tr>
                         ))}

@@ -531,7 +531,7 @@ class ManagerPortalController extends Controller
 
         $totalWeight = (float) $kpiItems->sum('weight_percentage');
         $weightedKpi = $totalWeight > 0
-            ? (float) $kpiItems->sum(fn ($i) => ((float) $i->score * (float) $i->weight_percentage) / 100)
+            ? (float) $kpiItems->sum(fn ($i) => (float) $i->score * (float) $i->weight_percentage) / $totalWeight
             : ((float) $data['manager_rating'] * 20.0);
 
         // Final score blends 70% objective weighted KPI score + 30% Manager qualitative rating (scaled 0-100)

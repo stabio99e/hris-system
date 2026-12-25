@@ -2,7 +2,22 @@ import React, { useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
 
-const fmtTime = (dt) => (dt ? String(dt).slice(11, 16) : '-');
+const fmtTime = (dt, local, tz = 'WIB') => {
+    if (local) return `${local} ${tz}`;
+    if (!dt) return '-';
+    const d = new Date(String(dt).replace(' ', 'T') + (/[zZ]|[+-]\d{2}:\d{2}$/.test(String(dt)) ? '' : 'Z'));
+    if (Number.isNaN(d.getTime())) return String(dt).slice(11, 16);
+    return `${d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).replace('.', ':')} ${tz}`;
+};
+
+const fmtLate = (mins, formatted) => {
+    if (formatted) return formatted;
+    const total = Math.max(0, Number(mins || 0));
+    if (total < 60) return `${total}m`;
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    return m > 0 ? `${h}j ${m}m` : `${h}j`;
+};
 
 export default function MonitoringAbsensi({ attendances = { data: [], links: [] }, stats = {}, filters = {} }) {
     const rows = attendances.data || [];
@@ -114,10 +129,10 @@ export default function MonitoringAbsensi({ attendances = { data: [], links: [] 
                                     </td>
                                     <td className="px-4 py-3 whitespace-nowrap">{r.branch_name || '-'}</td>
                                     <td className="px-4 py-3 font-mono whitespace-nowrap">
-                                        {fmtTime(r.clock_in_at)}
-                                        {r.late_minutes > 0 && <span className="ml-1 text-rose-600">({r.late_minutes}m telat)</span>}
+                                        {fmtTime(r.clock_in_at, r.clock_in_local, r.timezone_label || 'WIB')}
+                                        {r.late_minutes > 0 && <span className="ml-1 text-rose-600">({fmtLate(r.late_minutes, r.late_formatted)} telat)</span>}
                                     </td>
-                                    <td className="px-4 py-3 font-mono whitespace-nowrap">{fmtTime(r.clock_out_at)}</td>
+                                    <td className="px-4 py-3 font-mono whitespace-nowrap">{fmtTime(r.clock_out_at, r.clock_out_local, r.timezone_label || 'WIB')}</td>
                                     <td className="px-4 py-3 font-mono whitespace-nowrap">{Math.floor((r.work_duration_minutes || 0) / 60)}j {(r.work_duration_minutes || 0) % 60}m</td>
                                     <td className="px-4 py-3 whitespace-nowrap space-x-2">
                                         {r.clock_in_lat && r.clock_in_lng ? (

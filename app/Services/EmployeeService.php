@@ -35,7 +35,7 @@ class EmployeeService
      */
     public function list(?int $branchId = null, ?string $search = null, ?int $departmentId = null, int $perPage = 15)
     {
-        $paginator = Employee::with(['branch:id,name', 'department:id,code,name'])
+        $paginator = Employee::with(['branch:id,name', 'department:id,code,name', 'manager:id,employee_code,full_name'])
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->when($departmentId, fn ($q) => $q->where('department_id', $departmentId))
             ->when($search, function ($q, $term) {
@@ -50,6 +50,13 @@ class EmployeeService
             ->withQueryString();
 
         $salaries = $this->basicSalaryMap($paginator->getCollection()->pluck('id')->all());
+        $positionIds = $paginator->getCollection()->pluck('position_id')->filter()->unique()->values()->all();
+        $positionsMap = empty($positionIds)
+            ? []
+            : DB::table('positions')
+                ->whereIn('id', $positionIds)
+                ->pluck('title', 'id')
+                ->all();
         $userIds = $paginator->getCollection()->pluck('user_id')->filter()->unique()->values()->all();
         $accounts = $this->accountMetaMap(
             app()->bound('currentCompanyId') ? (int) app('currentCompanyId') : 0,
@@ -61,8 +68,9 @@ class EmployeeService
             app()->bound('currentCompanyId') ? (int) app('currentCompanyId') : 0
         );
 
-        return $paginator->through(function (Employee $e) use ($salaries, $accounts, $wsAssignmentsByUser, $placementDetailsMap) {
+        return $paginator->through(function (Employee $e) use ($salaries, $positionsMap, $accounts, $wsAssignmentsByUser, $placementDetailsMap) {
             $e->setAttribute('basic_salary', (float) ($salaries[$e->id] ?? 0));
+            $e->setAttribute('position_title', $e->position_id ? ($positionsMap[$e->position_id] ?? null) : null);
             $meta = $e->user_id ? ($accounts[$e->user_id] ?? null) : null;
             $e->setAttribute('account_role', $meta['role'] ?? null);
             $e->setAttribute('account_email', $meta['email'] ?? null);
@@ -87,6 +95,13 @@ class EmployeeService
         return [
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('company_id', $companyId)],
             'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
+            'position_id' => ['nullable', 'integer', Rule::exists('positions', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
+            'manager_id' => array_filter([
+                'nullable',
+                'integer',
+                Rule::exists('employees', 'id')->where('company_id', $companyId)->whereNull('deleted_at'),
+                $ignoreId ? Rule::notIn([$ignoreId]) : null,
+            ]),
             'employee_code' => [
                 'required', 'string', 'max:50',
                 Rule::unique('employees', 'employee_code')->where('company_id', $companyId)->whereNull('deleted_at')->ignore($ignoreId),

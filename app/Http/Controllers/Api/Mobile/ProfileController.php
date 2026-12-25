@@ -43,7 +43,11 @@ class ProfileController extends Controller
         $departmentName = $employee->department_id
             ? DB::table('departments')->where('id', $employee->department_id)->value('name')
             : null;
+        $positionTitle = $employee->position_id
+            ? DB::table('positions')->where('id', $employee->position_id)->whereNull('deleted_at')->value('title')
+            : null;
         $employee->setAttribute('department_name', $departmentName);
+        $employee->setAttribute('position_title', $positionTitle);
         $employee->setAttribute('company_name', $company?->name);
         $employee->setAttribute('photo_display_url', $this->employeeService->resolveEmployeePhotoUrl($employee));
         $employee->setAttribute('supervisor', $this->employeeService->resolveDirectSupervisor($employee));

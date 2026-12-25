@@ -366,7 +366,7 @@ export default function TeamDirectory({
                                                     ? 'bg-amber-50 text-amber-700 border-amber-200'
                                                     : 'bg-slate-100 text-slate-700 border-slate-200'
                                             }`}>
-                                                {m.today_attendance.status} ({String(m.today_attendance.clock_in_at || '').slice(11, 16) || '-'})
+                                                {m.today_attendance.status} ({m.today_attendance.clock_in_local ? `${m.today_attendance.clock_in_local} ${m.today_attendance.timezone_label || 'WIB'}` : (String(m.today_attendance.clock_in_at || '').slice(11, 16) || '-')})
                                             </span>
                                         ) : (
                                             <span className="text-slate-400">Belum Clock-In</span>

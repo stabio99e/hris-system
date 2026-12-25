@@ -5,13 +5,18 @@ namespace App\Http\Controllers\Api\Mobile;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\Company;
+use App\Services\AttendanceService;
 use App\Services\EmployeeService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
-    public function __construct(private EmployeeService $employeeService) {}
+    public function __construct(
+        private EmployeeService $employeeService,
+        private AttendanceService $attendanceService,
+    ) {}
 
     public function index(): JsonResponse
     {
@@ -52,9 +57,13 @@ class DashboardController extends Controller
                     'branch' => null,
                 ],
                 'shift' => [
-                    'name' => 'Regular Shift',
-                    'start_time' => '08:00',
-                    'end_time' => '17:00',
+                    'name' => 'Belum Ada Jadwal Shift',
+                    'start_time' => '-',
+                    'end_time' => '-',
+                    'is_day_off' => false,
+                    'is_wfh' => false,
+                    'has_schedule' => false,
+                    'source' => 'unscheduled',
                 ],
                 'today_attendance' => null,
                 'leave_balances' => [],
@@ -63,24 +72,20 @@ class DashboardController extends Controller
             ]);
         }
 
+        $attConfig = $this->attendanceService->resolveEffectiveConfig($employee);
+        $tz = $attConfig['branch']['timezone'] ?? 'Asia/Jakarta';
+        $todayLocal = Carbon::now($tz)->toDateString();
+
         $todayAttendance = Attendance::where('employee_id', $employee->id)
-            ->whereDate('date', today())
+            ->whereDate('date', $todayLocal)
             ->first();
 
-        $shiftRow = DB::table('employee_schedules')
-            ->join('shifts', 'shifts.id', '=', 'employee_schedules.shift_id')
-            ->where('employee_schedules.employee_id', $employee->id)
-            ->orderByDesc('employee_schedules.date')
-            ->select('shifts.name', 'shifts.start_time', 'shifts.end_time')
-            ->first();
-
-        if (! $shiftRow) {
-            $shiftRow = DB::table('shifts')
-                ->where('company_id', $companyId)
-                ->whereNull('deleted_at')
-                ->select('name', 'start_time', 'end_time')
-                ->first();
+        if ($todayAttendance) {
+            $todayAttendance = $this->attendanceService->decorateAttendance($todayAttendance, $tz);
         }
+
+        $todayShift = $this->attendanceService->resolveTodayShift($employee, $tz);
+        $upcomingSchedules = $this->attendanceService->getUpcomingSchedules($employee, 7, $tz);
 
         $leaveBalances = DB::table('leave_balances')
             ->join('leave_types', 'leave_types.id', '=', 'leave_balances.leave_type_id')
@@ -94,9 +99,13 @@ class DashboardController extends Controller
         $departmentName = $employee->department_id
             ? DB::table('departments')->where('id', $employee->department_id)->value('name')
             : null;
+        $positionTitle = $employee->position_id
+            ? DB::table('positions')->where('id', $employee->position_id)->whereNull('deleted_at')->value('title')
+            : null;
 
         $empData = $employee->load(['branch', 'manager', 'user']);
         $empData->setAttribute('department_name', $departmentName);
+        $empData->setAttribute('position_title', $positionTitle);
         $empData->setAttribute('company_name', $company?->name);
         $empData->setAttribute('photo_display_url', $this->employeeService->resolveEmployeePhotoUrl($employee));
         $empData->setAttribute('supervisor', $this->employeeService->resolveDirectSupervisor($employee));
@@ -107,11 +116,9 @@ class DashboardController extends Controller
                 'name' => $company?->name ?? 'Workspace',
             ],
             'employee' => $empData,
-            'shift' => [
-                'name' => $shiftRow->name ?? 'Regular Shift',
-                'start_time' => isset($shiftRow->start_time) ? substr((string) $shiftRow->start_time, 0, 5) : '08:00',
-                'end_time' => isset($shiftRow->end_time) ? substr((string) $shiftRow->end_time, 0, 5) : '17:00',
-            ],
+            'shift' => $todayShift,
+            'attendance_config' => $attConfig,
+            'upcoming_schedules' => $upcomingSchedules,
             'today_attendance' => $todayAttendance,
             'leave_balances' => $leaveBalances,
             'upcoming_trainings' => $upcomingTrainings,

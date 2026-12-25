@@ -16,8 +16,17 @@ Route::prefix('v1/mobile')->group(function () {
     // 1. Authentication (Public, Rate-limited against brute-force)
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
-    // CORS-safe Employee Photo Proxy (supports Flutter Web CanvasKit + Mobile)
+    // CORS-safe Media Proxies (supports Flutter Web CanvasKit + Mobile)
     Route::get('media/employees/{id}/photo', [ProfileController::class, 'photo'])->whereNumber('id');
+    Route::get('media/attachments', [ReimbursementController::class, 'serveAttachment']);
+    // Signed short-lived Payslip PDF download (15-min HMAC signature via APP_KEY)
+    Route::get('payslips/{id}/download', [PayrollController::class, 'download'])
+        ->whereNumber('id')
+        ->name('mobile.payslips.download');
+    // Signed short-lived Document download (15-min HMAC signature via APP_KEY)
+    Route::get('documents/{id}/download', [MobilePortalController::class, 'downloadDocument'])
+        ->whereNumber('id')
+        ->name('mobile.documents.download');
 
     // Protected Mobile Routes (Requires valid SHA-256 Bearer Token & Active Account)
     Route::middleware(AuthenticateMobileToken::class)->group(function () {
@@ -47,14 +56,18 @@ Route::prefix('v1/mobile')->group(function () {
             // 6. Reimbursement
             Route::get('reimbursements', [ReimbursementController::class, 'index']);
             Route::post('reimbursements', [ReimbursementController::class, 'store']);
+            Route::post('attachments', [ReimbursementController::class, 'uploadAttachment']);
 
             // 7. Payroll & Payslip
             Route::get('payslips', [PayrollController::class, 'index']);
             Route::get('payslips/{id}', [PayrollController::class, 'show'])->whereNumber('id');
+            Route::get('payslips/{id}/download-url', [PayrollController::class, 'downloadUrl'])->whereNumber('id');
 
             // 8. Training & Certification
             Route::get('trainings', [MobilePortalController::class, 'trainings']);
             Route::post('trainings/{id}/enroll', [MobilePortalController::class, 'enrollTraining'])->whereNumber('id');
+            Route::post('trainings/{id}/check-in', [MobilePortalController::class, 'checkInTraining'])->whereNumber('id');
+            Route::post('trainings/{id}/late-claim', [MobilePortalController::class, 'submitTrainingLateClaim'])->whereNumber('id');
 
             // 9. Performance & KPI
             Route::get('performance', [MobilePortalController::class, 'performance']);
@@ -65,10 +78,13 @@ Route::prefix('v1/mobile')->group(function () {
 
             // 11. Documents & Employment Contract
             Route::get('documents', [MobilePortalController::class, 'documents']);
+            Route::post('documents/requests', [MobilePortalController::class, 'storeDocumentRequest']);
+            Route::get('documents/{id}/download-url', [MobilePortalController::class, 'documentDownloadUrl'])->whereNumber('id');
 
             // 12. Notifications
             Route::get('notifications', [MobilePortalController::class, 'notifications']);
             Route::post('notifications/read-all', [MobilePortalController::class, 'markAllNotificationsRead']);
+            Route::get('notifications/{id}', [MobilePortalController::class, 'notificationDetail']);
             Route::post('notifications/{id}/read', [MobilePortalController::class, 'markNotificationRead']);
         });
     });

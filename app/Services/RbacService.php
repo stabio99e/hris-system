@@ -372,7 +372,7 @@ class RbacService
     public function getAccessiblePortals(User $user, int $companyId, bool $isOwner = false): array
     {
         if ($isOwner) {
-            return ['hr'];
+            return ['hr', 'manager', 'finance'];
         }
 
         $ctx = $this->getUserAccessContext($user, $companyId, false);

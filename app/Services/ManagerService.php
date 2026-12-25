@@ -251,10 +251,11 @@ class ManagerService
         $todayAtt = empty($ids)
             ? collect()
             : DB::table('attendances')
-                ->where('company_id', $companyId)
-                ->whereIn('employee_id', $ids)
-                ->whereDate('date', today())
-                ->select('employee_id', 'clock_in_at', 'clock_out_at', 'status')
+                ->leftJoin('branches', 'branches.id', '=', 'attendances.branch_id')
+                ->where('attendances.company_id', $companyId)
+                ->whereIn('attendances.employee_id', $ids)
+                ->whereDate('attendances.date', now('Asia/Jakarta')->toDateString())
+                ->select('attendances.employee_id', 'attendances.clock_in_at', 'attendances.clock_out_at', 'attendances.status', 'branches.timezone as branch_timezone')
                 ->get()
                 ->keyBy('employee_id');
 
@@ -304,6 +305,9 @@ class ManagerService
                     'status' => $att->status,
                     'clock_in_at' => $att->clock_in_at,
                     'clock_out_at' => $att->clock_out_at,
+                    'clock_in_local' => AttendanceService::formatLocalTime($att->clock_in_at, $att->branch_timezone ?: 'Asia/Jakarta'),
+                    'clock_out_local' => AttendanceService::formatLocalTime($att->clock_out_at, $att->branch_timezone ?: 'Asia/Jakarta'),
+                    'timezone_label' => AttendanceService::timezoneLabel($att->branch_timezone ?: 'Asia/Jakarta'),
                 ] : null,
                 'leave_balances' => ($leaveBalances[$e->id] ?? collect())->values()->all(),
                 'kpi_weighted_score' => isset($kpiAvgMap[$e->id]) ? (float) $kpiAvgMap[$e->id] : null,
@@ -393,10 +397,22 @@ class ManagerService
                 'employees.full_name',
                 'employees.employee_code',
                 'shifts.name as shift_name',
-                'branches.name as branch_name'
+                'branches.name as branch_name',
+                'branches.timezone as branch_timezone'
             )
             ->paginate(15)
-            ->withQueryString();
+            ->withQueryString()
+            ->through(function ($row) {
+                $tz = $row->branch_timezone ?: 'Asia/Jakarta';
+                $row->clock_in_local = AttendanceService::formatLocalTime($row->clock_in_at, $tz);
+                $row->clock_out_local = AttendanceService::formatLocalTime($row->clock_out_at, $tz);
+                $row->timezone_label = AttendanceService::timezoneLabel($tz);
+                $row->late_formatted = (int) ($row->late_minutes ?? 0) > 0
+                    ? AttendanceService::formatDurationMinutes((int) $row->late_minutes)
+                    : null;
+
+                return $row;
+            });
 
         $overtimes = DB::table('overtime_requests')
             ->join('employees', 'employees.id', '=', 'overtime_requests.employee_id')
@@ -835,7 +851,7 @@ class ManagerService
 
             $totalWeight = (float) $items->sum('weight_percentage');
             $weightedKpiScore = $totalWeight > 0
-                ? round($items->sum(fn ($i) => ($i['score'] * $i['weight_percentage']) / 100), 2)
+                ? round($items->sum(fn ($i) => $i['score'] * $i['weight_percentage']) / $totalWeight, 2)
                 : 0.0;
 
             $rev = $reviewsByEmp[$e->id] ?? null;

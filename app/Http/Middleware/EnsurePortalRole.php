@@ -33,7 +33,7 @@ class EnsurePortalRole
             ->where('is_owner', true)
             ->exists();
 
-        if ($isOwner && $portal === 'hr') {
+        if ($isOwner && in_array($portal, ['hr', 'manager', 'finance'], true)) {
             return $next($request);
         }
 

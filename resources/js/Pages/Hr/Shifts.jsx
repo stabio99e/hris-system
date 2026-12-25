@@ -13,7 +13,7 @@ const DAYS = [
     { id: 7, label: 'Min' },
 ];
 
-export default function Shifts({ shifts = [], departments = [], branches = [], employees = [], recentSchedules = { data: [], links: [] }, shiftTab = 'all', scheduleCounts = { all: 0, off: 0, by_shift: {} } }) {
+export default function Shifts({ shifts = [], currentBranchId = null, departments = [], branches = [], employees = [], recentSchedules = { data: [], links: [] }, shiftTab = 'all', scheduleCounts = { all: 0, off: 0, by_shift: {} } }) {
     const { flash = {}, errors: pageErrors = {} } = usePage().props;
     const scheduleRows = recentSchedules.data || [];
     const [showModal, setShowModal] = useState(false);
@@ -26,7 +26,7 @@ export default function Shifts({ shifts = [], departments = [], branches = [], e
         router.get('/portal/hr/shifts', { shift_tab: tab }, { preserveState: true, preserveScroll: true, replace: true });
     };
 
-    const { data, setData, post, put, processing, reset } = useForm({ name: '', start_time: '08:00', end_time: '17:00' });
+    const { data, setData, post, put, processing, reset } = useForm({ name: '', start_time: '08:00', end_time: '17:00', branch_id: currentBranchId ? String(currentBranchId) : '' });
     const importForm = useForm({ file: null });
     const scheduleForm = useForm({
         mode: 'auto_rotate',
@@ -72,7 +72,7 @@ export default function Shifts({ shifts = [], departments = [], branches = [], e
 
     const startEdit = (s) => {
         setEditingId(s.id);
-        setData({ name: s.name, start_time: s.start_time, end_time: s.end_time });
+        setData({ name: s.name, start_time: s.start_time, end_time: s.end_time, branch_id: s.branch_id ? String(s.branch_id) : '' });
         setShowModal(true);
     };
 
@@ -128,6 +128,14 @@ export default function Shifts({ shifts = [], departments = [], branches = [], e
                                     <input type="time" required value={data.end_time} onChange={(e) => setData('end_time', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
                                 </div>
                             </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Cakupan Cabang</label>
+                                <select value={data.branch_id} onChange={(e) => setData('branch_id', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                                    <option value="">Semua Cabang (Global)</option>
+                                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                                </select>
+                                <p className="mt-1 text-[11px] text-slate-400">Pilih cabang tertentu agar shift tidak muncul di cabang lain.</p>
+                            </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
                                 <button type="submit" disabled={processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">{editingId ? 'Update' : 'Simpan'}</button>
@@ -151,6 +159,14 @@ export default function Shifts({ shifts = [], departments = [], branches = [], e
                                 <a href="/portal/hr/shifts/template" className="text-emerald-600 font-semibold hover:underline ml-2 shrink-0">Download</a>
                             </div>
                             <input type="file" accept=".csv,.txt" required onChange={(e) => importForm.setData('file', e.target.files[0])} className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-700 file:font-semibold" />
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Cakupan Cabang</label>
+                                <select value={data.branch_id} onChange={(e) => setData('branch_id', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                                    <option value="">Semua Cabang (Global)</option>
+                                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                                </select>
+                                <p className="mt-1 text-[11px] text-slate-400">Pilih cabang tertentu agar shift tidak muncul di cabang lain.</p>
+                            </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowImportModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
                                 <button type="submit" disabled={importForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold">Import</button>
@@ -248,6 +264,14 @@ export default function Shifts({ shifts = [], departments = [], branches = [], e
                                     })}
                                 </div>
                             </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Cakupan Cabang</label>
+                                <select value={data.branch_id} onChange={(e) => setData('branch_id', e.target.value)} className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+                                    <option value="">Semua Cabang (Global)</option>
+                                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                                </select>
+                                <p className="mt-1 text-[11px] text-slate-400">Pilih cabang tertentu agar shift tidak muncul di cabang lain.</p>
+                            </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowScheduleModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
                                 <button type="submit" disabled={scheduleForm.processing || (scheduleForm.data.mode === 'specific' && !scheduleForm.data.shift_id)} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50">
@@ -267,18 +291,25 @@ export default function Shifts({ shifts = [], departments = [], branches = [], e
                         <a href="/portal/hr/shifts/template" className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50">Download Template</a>
                         <button onClick={() => setShowImportModal(true)} className="px-3 py-1.5 bg-slate-800 text-white text-xs font-medium rounded-lg hover:bg-slate-900">Import Excel/CSV</button>
                         <button onClick={() => { scheduleForm.setData('shift_id', shifts[0]?.id || ''); setShowScheduleModal(true); }} className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-medium rounded-lg hover:bg-indigo-700">Auto-Generate Jadwal</button>
-                        <button onClick={() => { setEditingId(null); reset(); setShowModal(true); }} className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-medium rounded-lg hover:bg-emerald-700">+ Tambah Shift</button>
+                        <button onClick={() => { setEditingId(null); reset(); setData({ name: '', start_time: '08:00', end_time: '17:00', branch_id: currentBranchId ? String(currentBranchId) : '' }); setShowModal(true); }} className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-medium rounded-lg hover:bg-emerald-700">+ Tambah Shift</button>
                     </div>
                 </div>
                 <table className="w-full text-sm text-left">
                     <thead className="bg-slate-50 text-slate-600 border-b border-slate-200 text-xs uppercase">
-                        <tr><th className="px-4 py-3">Nama Shift</th><th className="px-4 py-3">Jam Masuk</th><th className="px-4 py-3">Jam Pulang</th><th className="px-4 py-3 text-right">Aksi</th></tr>
+                        <tr><th className="px-4 py-3">Nama Shift</th><th className="px-4 py-3">Cabang</th><th className="px-4 py-3">Jam Masuk</th><th className="px-4 py-3">Jam Pulang</th><th className="px-4 py-3 text-right">Aksi</th></tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                        {shifts.length === 0 && <tr><td colSpan="4" className="px-4 py-8 text-center text-slate-400">Belum ada shift.</td></tr>}
+                        {shifts.length === 0 && <tr><td colSpan="5" className="px-4 py-8 text-center text-slate-400">Belum ada shift.</td></tr>}
                         {shifts.map((s) => (
                             <tr key={s.id}>
                                 <td className="px-4 py-3 font-medium">{s.name}</td>
+                                <td className="px-4 py-3 text-xs">
+                                    {s.branch_name ? (
+                                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">{s.branch_name}</span>
+                                    ) : (
+                                        <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-medium">Semua Cabang (Global)</span>
+                                    )}
+                                </td>
                                 <td className="px-4 py-3 font-mono text-xs">{s.start_time}</td>
                                 <td className="px-4 py-3 font-mono text-xs">{s.end_time}</td>
                                 <td className="px-4 py-3 text-right space-x-2">

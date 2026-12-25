@@ -8,9 +8,11 @@ use App\Models\Branch;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\PayrollRun;
+use App\Services\DocumentService;
 use App\Services\EmployeeService;
 use App\Services\PayrollService;
 use App\Services\PricingService;
+use App\Services\TrainingService;
 use App\Services\WorkspaceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +29,8 @@ class HrPortalController extends Controller
         private EmployeeService $employeeService,
         private WorkspaceService $workspaceService,
         private PricingService $pricingService,
+        private DocumentService $documentService,
+        private TrainingService $trainingService,
     ) {}
 
     public function dashboard(): Response
@@ -76,13 +80,21 @@ class HrPortalController extends Controller
 
         $recentAttendances = DB::table('attendances')
             ->join('employees', 'employees.id', '=', 'attendances.employee_id')
+            ->leftJoin('branches', 'branches.id', '=', 'attendances.branch_id')
             ->where('attendances.company_id', $companyId)
             ->when($branchId, fn ($q) => $q->where('attendances.branch_id', $branchId))
-            ->whereDate('attendances.date', today())
+            ->whereDate('attendances.date', now('Asia/Jakarta')->toDateString())
             ->orderByDesc('attendances.clock_in_at')
             ->limit(5)
-            ->select('attendances.id', 'employees.full_name', 'employees.employee_code', 'attendances.clock_in_at', 'attendances.status')
-            ->get();
+            ->select('attendances.id', 'employees.full_name', 'employees.employee_code', 'attendances.clock_in_at', 'attendances.status', 'branches.timezone as branch_timezone')
+            ->get()
+            ->map(function ($row) {
+                $tz = $row->branch_timezone ?: 'Asia/Jakarta';
+                $row->clock_in_local = \App\Services\AttendanceService::formatLocalTime($row->clock_in_at, $tz);
+                $row->timezone_label = \App\Services\AttendanceService::timezoneLabel($tz);
+
+                return $row;
+            });
 
         return Inertia::render('Hr/HrDashboard', [
             'stats' => [
@@ -106,7 +118,7 @@ class HrPortalController extends Controller
     {
         $companyId = app('currentCompanyId');
         $branchId = app()->bound('currentBranchId') ? (int) app('currentBranchId') : null;
-        $date = $request->string('date')->toString() ?: today()->toDateString();
+        $date = $request->string('date')->toString() ?: now('Asia/Jakarta')->toDateString();
         $status = $request->string('status')->toString() ?: '';
         $search = $request->string('search')->toString() ?: '';
 
@@ -148,10 +160,22 @@ class HrPortalController extends Controller
                 'attendances.status',
                 'employees.employee_code',
                 'employees.full_name',
-                'branches.name as branch_name'
+                'branches.name as branch_name',
+                'branches.timezone as branch_timezone'
             )
             ->paginate(15)
-            ->withQueryString();
+            ->withQueryString()
+            ->through(function ($row) {
+                $tz = $row->branch_timezone ?: 'Asia/Jakarta';
+                $row->clock_in_local = \App\Services\AttendanceService::formatLocalTime($row->clock_in_at, $tz);
+                $row->clock_out_local = \App\Services\AttendanceService::formatLocalTime($row->clock_out_at, $tz);
+                $row->timezone_label = \App\Services\AttendanceService::timezoneLabel($tz);
+                $row->late_formatted = (int) ($row->late_minutes ?? 0) > 0
+                    ? \App\Services\AttendanceService::formatDurationMinutes((int) $row->late_minutes)
+                    : null;
+
+                return $row;
+            });
 
         return Inertia::render('Hr/MonitoringAbsensi', [
             'attendances' => $records,
@@ -176,6 +200,7 @@ class HrPortalController extends Controller
 
         return Inertia::render('Hr/EmployeeDatabase', [
             'employees' => $this->employeeService->list($branchId, $search, $departmentId, 15),
+            'currentBranchId' => $branchId,
             'filters' => [
                 'search' => $search ?? '',
                 'department_id' => $departmentId ?? '',
@@ -185,6 +210,16 @@ class HrPortalController extends Controller
                 ->where('company_id', $companyId)
                 ->whereNull('deleted_at')
                 ->select('id', 'code', 'name')
+                ->get(),
+            'positions' => DB::table('positions')
+                ->where('company_id', $companyId)
+                ->whereNull('deleted_at')
+                ->orderBy('title')
+                ->select('id', 'title', 'department_id')
+                ->get(),
+            'managers' => Employee::where('employment_status', '!=', 'resigned')
+                ->orderBy('full_name')
+                ->select('id', 'employee_code', 'full_name', 'branch_id', 'department_id')
                 ->get(),
             'roles' => DB::table('roles')
                 ->where('company_id', $companyId)
@@ -390,11 +425,45 @@ class HrPortalController extends Controller
 
     public function organization(): Response
     {
+        $companyId = (int) app('currentCompanyId');
+
         $departments = DB::table('departments')
-            ->where('company_id', app('currentCompanyId'))
+            ->where('company_id', $companyId)
             ->whereNull('deleted_at')
+            ->orderBy('name')
             ->get();
-        return Inertia::render('Hr/Organization', ['departments' => $departments]);
+
+        $posCounts = DB::table('employees')
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->whereNotNull('position_id')
+            ->selectRaw('position_id, COUNT(*) as total')
+            ->groupBy('position_id')
+            ->pluck('total', 'position_id');
+
+        $positions = DB::table('positions')
+            ->leftJoin('departments', 'departments.id', '=', 'positions.department_id')
+            ->where('positions.company_id', $companyId)
+            ->whereNull('positions.deleted_at')
+            ->orderBy('positions.title')
+            ->select(
+                'positions.id',
+                'positions.code',
+                'positions.title',
+                'positions.department_id',
+                'departments.name as department_name'
+            )
+            ->get()
+            ->map(function ($p) use ($posCounts) {
+                $p->employees_count = (int) ($posCounts[$p->id] ?? 0);
+
+                return $p;
+            });
+
+        return Inertia::render('Hr/Organization', [
+            'departments' => $departments,
+            'positions' => $positions,
+        ]);
     }
 
     public function storeOrganization(Request $request): RedirectResponse
@@ -473,31 +542,287 @@ class HrPortalController extends Controller
 
         fclose($handle);
 
-        return back();
+        return back()->with('success', 'Import departemen berhasil.');
+    }
+
+    public function storePosition(Request $request): RedirectResponse
+    {
+        $companyId = (int) app('currentCompanyId');
+        $data = $request->validate([
+            'code' => 'nullable|string|max:50',
+            'title' => 'required|string|max:255',
+            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
+        ]);
+
+        DB::table('positions')->insert([
+            'company_id' => $companyId,
+            'code' => ! empty($data['code']) ? strtoupper(trim($data['code'])) : null,
+            'title' => trim($data['title']),
+            'department_id' => $data['department_id'] ?: null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('success', 'Jabatan / Posisi berhasil ditambahkan.');
+    }
+
+    public function updatePosition(Request $request, int $id): RedirectResponse
+    {
+        $companyId = (int) app('currentCompanyId');
+        $data = $request->validate([
+            'code' => 'nullable|string|max:50',
+            'title' => 'required|string|max:255',
+            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
+        ]);
+
+        $updated = DB::table('positions')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->update([
+                'code' => ! empty($data['code']) ? strtoupper(trim($data['code'])) : null,
+                'title' => trim($data['title']),
+                'department_id' => $data['department_id'] ?: null,
+                'updated_at' => now(),
+            ]);
+
+        abort_unless($updated >= 0, 404);
+
+        return back()->with('success', 'Jabatan / Posisi berhasil diperbarui.');
+    }
+
+    public function destroyPosition(int $id): RedirectResponse
+    {
+        DB::table('positions')
+            ->where('id', $id)
+            ->where('company_id', app('currentCompanyId'))
+            ->whereNull('deleted_at')
+            ->update(['deleted_at' => now(), 'updated_at' => now()]);
+
+        return back()->with('success', 'Jabatan / Posisi berhasil dihapus.');
+    }
+
+    public function downloadPositionTemplate()
+    {
+        $csv = "\xEF\xBB\xBFcode,title,department_code\nMGR-FIN,Finance Manager,FIN\nSTF-FIN,Staff Finance,FIN\nSWE,Software Engineer,IT\nHR-SPV,HR Supervisor,HR\n";
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="template_jabatan.csv"',
+        ]);
+    }
+
+    public function importPositions(Request $request): RedirectResponse
+    {
+        $request->validate([
+            'file' => 'required|file|mimes:csv,txt|max:5120',
+        ]);
+
+        $companyId = (int) app('currentCompanyId');
+        $deptByCode = DB::table('departments')
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->whereNotNull('code')
+            ->get(['id', 'code'])
+            ->mapWithKeys(fn ($d) => [strtoupper(trim($d->code)) => $d->id])
+            ->all();
+
+        $handle = fopen($request->file('file')->getRealPath(), 'r');
+        $firstLine = (string) fgets($handle);
+        $delimiter = substr_count($firstLine, ';') > substr_count($firstLine, ',') ? ';' : ',';
+        rewind($handle);
+        fgetcsv($handle, 0, $delimiter);
+
+        $count = 0;
+        while (($row = fgetcsv($handle, 0, $delimiter)) !== false) {
+            $title = trim((string) ($row[1] ?? ''));
+            if ($title === '') {
+                continue;
+            }
+            $code = strtoupper(trim((string) ($row[0] ?? '')));
+            $deptCode = strtoupper(trim((string) ($row[2] ?? '')));
+
+            DB::table('positions')->insert([
+                'company_id' => $companyId,
+                'code' => $code !== '' ? $code : null,
+                'title' => $title,
+                'department_id' => $deptCode !== '' ? ($deptByCode[$deptCode] ?? null) : null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $count++;
+        }
+
+        fclose($handle);
+
+        return back()->with('success', "{$count} jabatan berhasil diimpor.");
     }
 
     public function attendanceConfig(): Response
     {
-        $config = DB::table('attendance_configs')->where('company_id', app('currentCompanyId'))->first();
-        return Inertia::render('Hr/AttendanceConfig', ['config' => $config]);
+        $companyId = (int) app('currentCompanyId');
+        $branchId = app()->bound('currentBranchId') ? (int) app('currentBranchId') : null;
+
+        $globalConfig = DB::table('attendance_configs')
+            ->where('company_id', $companyId)
+            ->whereNull('branch_id')
+            ->first();
+
+        $branchConfigs = DB::table('attendance_configs')
+            ->where('company_id', $companyId)
+            ->whereNotNull('branch_id')
+            ->get()
+            ->keyBy('branch_id');
+
+        $branches = DB::table('branches')
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->orderByDesc('is_headquarters')
+            ->orderBy('name')
+            ->get()
+            ->map(function ($b) use ($branchConfigs) {
+                $b->id = (int) $b->id;
+                $b->latitude = $b->latitude !== null ? (float) $b->latitude : null;
+                $b->longitude = $b->longitude !== null ? (float) $b->longitude : null;
+                $b->radius_meters = (int) ($b->radius_meters ?? 100);
+                $b->is_headquarters = (bool) $b->is_headquarters;
+                $b->has_custom_config = isset($branchConfigs[$b->id]);
+                $b->custom_config = $branchConfigs[$b->id] ?? null;
+
+                return $b;
+            })
+            ->values();
+
+        $activeBranchConfig = ($branchId && isset($branchConfigs[$branchId]))
+            ? $branchConfigs[$branchId]
+            : null;
+
+        return Inertia::render('Hr/AttendanceConfig', [
+            'config' => $activeBranchConfig ?? $globalConfig,
+            'globalConfig' => $globalConfig,
+            'branches' => $branches,
+            'selectedBranchId' => $branchId ?: null,
+            'hasBranchOverride' => $activeBranchConfig !== null,
+        ]);
     }
 
     public function saveAttendanceConfig(Request $request): RedirectResponse
     {
+        $companyId = (int) app('currentCompanyId');
         $data = $request->validate([
+            'branch_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('branches', 'id')->where('company_id', $companyId)->whereNull('deleted_at'),
+            ],
+            'use_global' => 'nullable|boolean',
             'require_selfie' => 'required|boolean',
             'require_gps' => 'required|boolean',
             'allow_wfh' => 'required|boolean',
-            'max_radius_meters' => 'required|integer|min:10',
-            'late_tolerance_minutes' => 'required|integer|min:0',
+            'max_radius_meters' => 'required|integer|min:10|max:50000',
+            'late_tolerance_minutes' => 'required|integer|min:0|max:240',
+            'auto_checkout_time' => 'nullable|date_format:H:i',
         ]);
 
-        DB::table('attendance_configs')->updateOrInsert(
-            ['company_id' => app('currentCompanyId'), 'branch_id' => null],
-            array_merge($data, ['updated_at' => now(), 'created_at' => now()])
-        );
+        $targetBranchId = ! empty($data['branch_id']) ? (int) $data['branch_id'] : null;
 
-        return back()->with('success', 'Konfigurasi absensi berhasil disimpan.');
+        if ($targetBranchId && ! empty($data['use_global'])) {
+            DB::table('attendance_configs')
+                ->where('company_id', $companyId)
+                ->where('branch_id', $targetBranchId)
+                ->delete();
+
+            return back()->with('success', 'Cabang dikembalikan mengikuti konfigurasi default perusahaan.');
+        }
+
+        $payload = [
+            'require_selfie' => (bool) $data['require_selfie'],
+            'require_gps' => (bool) $data['require_gps'],
+            'allow_wfh' => (bool) $data['allow_wfh'],
+            'max_radius_meters' => (int) $data['max_radius_meters'],
+            'late_tolerance_minutes' => (int) $data['late_tolerance_minutes'],
+            'auto_checkout_time' => ! empty($data['auto_checkout_time']) ? $data['auto_checkout_time'] . ':00' : null,
+            'updated_at' => now(),
+        ];
+
+        $existing = DB::table('attendance_configs')
+            ->where('company_id', $companyId)
+            ->when(
+                $targetBranchId === null,
+                fn ($q) => $q->whereNull('branch_id'),
+                fn ($q) => $q->where('branch_id', $targetBranchId)
+            )
+            ->first();
+
+        if ($existing) {
+            DB::table('attendance_configs')->where('id', $existing->id)->update($payload);
+        } else {
+            DB::table('attendance_configs')->insert(array_merge($payload, [
+                'company_id' => $companyId,
+                'branch_id' => $targetBranchId,
+                'created_at' => now(),
+            ]));
+        }
+
+        // Sinkronkan radius cabang bila menyimpan aturan khusus cabang
+        if ($targetBranchId) {
+            DB::table('branches')
+                ->where('id', $targetBranchId)
+                ->where('company_id', $companyId)
+                ->update([
+                    'radius_meters' => (int) $data['max_radius_meters'],
+                    'updated_at' => now(),
+                ]);
+        }
+
+        $label = $targetBranchId ? 'cabang' : 'default perusahaan';
+
+        return back()->with('success', "Konfigurasi absensi ({$label}) berhasil disimpan.");
+    }
+
+    public function updateBranchLocation(Request $request, int $id): RedirectResponse
+    {
+        $companyId = (int) app('currentCompanyId');
+
+        $branch = DB::table('branches')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if (! $branch) {
+            abort(404, 'Cabang tidak ditemukan.');
+        }
+
+        $data = $request->validate([
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
+            'radius_meters' => 'required|integer|min:10|max:50000',
+            'timezone' => 'required|in:Asia/Jakarta,Asia/Makassar,Asia/Jayapura',
+            'city' => 'nullable|string|max:120',
+            'address' => 'nullable|string|max:500',
+        ], [
+            'latitude.required' => 'Latitude wajib diisi.',
+            'latitude.between' => 'Latitude harus antara -90 sampai 90.',
+            'longitude.required' => 'Longitude wajib diisi.',
+            'longitude.between' => 'Longitude harus antara -180 sampai 180.',
+            'radius_meters.min' => 'Radius minimal 10 meter.',
+        ]);
+
+        DB::table('branches')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->update([
+                'latitude' => round((float) $data['latitude'], 7),
+                'longitude' => round((float) $data['longitude'], 7),
+                'radius_meters' => (int) $data['radius_meters'],
+                'timezone' => $data['timezone'],
+                'city' => $data['city'] ?? $branch->city,
+                'address' => $data['address'] ?? $branch->address,
+                'updated_at' => now(),
+            ]);
+
+        return back()->with('success', "Koordinat GPS cabang {$branch->name} berhasil disimpan.");
     }
 
     public function shifts(Request $request): Response
@@ -526,8 +851,20 @@ class HrPortalController extends Controller
             ->groupBy('employee_schedules.is_day_off', 'employee_schedules.shift_id')
             ->get();
 
+        $shiftsQuery = DB::table('shifts')
+            ->leftJoin('branches', 'branches.id', '=', 'shifts.branch_id')
+            ->where('shifts.company_id', $companyId)
+            ->whereNull('shifts.deleted_at')
+            ->when($branchId, fn ($q) => $q->where(function ($sub) use ($branchId) {
+                $sub->where('shifts.branch_id', $branchId)->orWhereNull('shifts.branch_id');
+            }))
+            ->select('shifts.*', 'branches.name as branch_name')
+            ->orderByRaw('shifts.branch_id IS NULL')
+            ->orderBy('shifts.id');
+
         return Inertia::render('Hr/Shifts', [
-            'shifts' => DB::table('shifts')->where('company_id', $companyId)->whereNull('deleted_at')->get(),
+            'shifts' => $shiftsQuery->get(),
+            'currentBranchId' => $branchId,
             'departments' => DB::table('departments')->where('company_id', $companyId)->whereNull('deleted_at')->select('id', 'name')->get(),
             'branches' => Branch::select('id', 'name')->get(),
             'employees' => Employee::where('employment_status', '!=', 'resigned')
@@ -546,35 +883,43 @@ class HrPortalController extends Controller
 
     public function storeShift(Request $request): RedirectResponse
     {
+        $companyId = app('currentCompanyId');
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'start_time' => 'required',
             'end_time' => 'required',
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('company_id', $companyId)],
         ]);
 
+        if (! $request->exists('branch_id')) {
+            $data['branch_id'] = app()->bound('currentBranchId') ? app('currentBranchId') : null;
+        }
+
         DB::table('shifts')->insert(array_merge($data, [
-            'company_id' => app('currentCompanyId'),
+            'company_id' => $companyId,
             'created_at' => now(),
             'updated_at' => now(),
         ]));
 
-        return back();
+        return back()->with('success', 'Shift berhasil ditambahkan.');
     }
 
     public function updateShift(Request $request, int $id): RedirectResponse
     {
+        $companyId = app('currentCompanyId');
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'start_time' => 'required',
             'end_time' => 'required',
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->where('company_id', $companyId)],
         ]);
 
         DB::table('shifts')
             ->where('id', $id)
-            ->where('company_id', app('currentCompanyId'))
+            ->where('company_id', $companyId)
             ->update(array_merge($data, ['updated_at' => now()]));
 
-        return back();
+        return back()->with('success', 'Shift berhasil diperbarui.');
     }
 
     public function destroyShift(int $id): RedirectResponse
@@ -615,6 +960,7 @@ class HrPortalController extends Controller
             }
             DB::table('shifts')->insert([
                 'company_id' => $companyId,
+                'branch_id' => app()->bound('currentBranchId') ? app('currentBranchId') : null,
                 'name' => trim((string) $row[0]),
                 'start_time' => trim((string) ($row[1] ?? '08:00')),
                 'end_time' => trim((string) ($row[2] ?? '17:00')),
@@ -656,10 +1002,14 @@ class HrPortalController extends Controller
             ->when(! empty($data['employee_id']), fn ($q) => $q->where('id', $data['employee_id']))
             ->when(! empty($data['department_id']), fn ($q) => $q->where('department_id', $data['department_id']))
             ->when(! empty($data['branch_id']), fn ($q) => $q->where('branch_id', $data['branch_id']))
-            ->pluck('id');
+            ->get(['id', 'branch_id']);
 
-        $shiftIds = DB::table('shifts')->where('company_id', $companyId)->whereNull('deleted_at')->pluck('id')->all();
-        if ($data['mode'] === 'auto_rotate' && empty($shiftIds)) {
+        $allShifts = DB::table('shifts')
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->get(['id', 'branch_id']);
+
+        if ($data['mode'] === 'auto_rotate' && $allShifts->isEmpty()) {
             return back()->withErrors(['shift_id' => 'Buat minimal 1 shift terlebih dahulu.']);
         }
 
@@ -668,17 +1018,27 @@ class HrPortalController extends Controller
         $workDays = array_map('intval', $data['work_days']);
         $totalAssigned = 0;
 
-        DB::transaction(function () use ($companyId, $employees, $shiftIds, $start, $end, $workDays, $data, &$totalAssigned) {
-            foreach ($employees as $empIndex => $empId) {
+        DB::transaction(function () use ($companyId, $employees, $allShifts, $start, $end, $workDays, $data, &$totalAssigned) {
+            foreach ($employees as $empIndex => $emp) {
+                $empShiftIds = $allShifts
+                    ->filter(fn ($s) => $s->branch_id === null || (int) $s->branch_id === (int) $emp->branch_id)
+                    ->pluck('id')
+                    ->values()
+                    ->all();
+
+                if ($data['mode'] === 'auto_rotate' && empty($empShiftIds)) {
+                    continue;
+                }
+
                 for ($date = $start->copy(); $date->lte($end); $date->addDay()) {
                     $isDayOff = ! in_array($date->dayOfWeekIso, $workDays, true);
                     $weekOffset = (int) floor($start->diffInDays($date) / 7);
                     $assignedShiftId = $data['mode'] === 'auto_rotate'
-                        ? $shiftIds[($empIndex + $weekOffset) % count($shiftIds)]
+                        ? $empShiftIds[($empIndex + $weekOffset) % count($empShiftIds)]
                         : $data['shift_id'];
 
                     DB::table('employee_schedules')->updateOrInsert(
-                        ['employee_id' => $empId, 'date' => $date->toDateString()],
+                        ['employee_id' => $emp->id, 'date' => $date->toDateString()],
                         [
                             'company_id' => $companyId,
                             'shift_id' => $isDayOff ? null : $assignedShiftId,
@@ -1216,24 +1576,539 @@ class HrPortalController extends Controller
 
     public function trainings(): Response
     {
-        $trainings = DB::table('trainings')->where('company_id', app('currentCompanyId'))->get();
-        return Inertia::render('Hr/ModuleOverview', [
-            'title' => 'Training Management',
-            'description' => 'Program pelatihan dan sertifikasi karyawan.',
-            'items' => $trainings,
-            'columns' => ['title' => 'Judul Training', 'type' => 'Tipe', 'start_date' => 'Tanggal'],
+        $companyId = (int) app('currentCompanyId');
+        $branchId = app()->bound('currentBranchId') ? (int) app('currentBranchId') : null;
+
+        return Inertia::render('Hr/TrainingManagement', $this->trainingService->getHrOverview($companyId, $branchId));
+    }
+
+    public function storeTraining(Request $request): RedirectResponse
+    {
+        $this->trainingService->ensureSchema();
+        $companyId = (int) app('currentCompanyId');
+        $data = $request->validate([
+            'title' => 'required|string|max:255',
+            'description' => 'nullable|string|max:3000',
+            'provider' => 'nullable|string|max:255',
+            'type' => ['required', Rule::in(array_keys(TrainingService::TRAINING_TYPES))],
+            'start_date' => 'required|date',
+            'end_date' => 'required|date|after_or_equal:start_date',
+            'start_time' => 'nullable|date_format:H:i',
+            'end_time' => 'nullable|date_format:H:i',
+            'location' => 'nullable|string|max:255',
+            'max_participants' => 'nullable|integer|min:1|max:10000',
+            'auto_record_attendance' => 'boolean',
+            'require_attendance_proof' => 'boolean',
+        ]);
+
+        DB::table('trainings')->insert([
+            'company_id' => $companyId,
+            'title' => trim($data['title']),
+            'description' => $data['description'] ?? null,
+            'provider' => $data['provider'] ?? null,
+            'type' => $data['type'],
+            'start_date' => $data['start_date'],
+            'end_date' => $data['end_date'],
+            'start_time' => ! empty($data['start_time']) ? $data['start_time'] : null,
+            'end_time' => ! empty($data['end_time']) ? $data['end_time'] : null,
+            'location' => $data['location'] ?? null,
+            'max_participants' => $data['max_participants'] ?? null,
+            'auto_record_attendance' => (bool) ($data['auto_record_attendance'] ?? true),
+            'require_attendance_proof' => (bool) ($data['require_attendance_proof'] ?? true),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('success', 'Program training / kegiatan berhasil ditambahkan.');
+    }
+
+    public function updateTraining(Request $request, int $id): RedirectResponse
+    {
+        $this->trainingService->ensureSchema();
+        $companyId = (int) app('currentCompanyId');
+        $data = $request->validate([
+            'title' => 'required|string|max:255',
+            'description' => 'nullable|string|max:3000',
+            'provider' => 'nullable|string|max:255',
+            'type' => ['required', Rule::in(array_keys(TrainingService::TRAINING_TYPES))],
+            'start_date' => 'required|date',
+            'end_date' => 'required|date|after_or_equal:start_date',
+            'start_time' => 'nullable|date_format:H:i',
+            'end_time' => 'nullable|date_format:H:i',
+            'location' => 'nullable|string|max:255',
+            'max_participants' => 'nullable|integer|min:1|max:10000',
+            'auto_record_attendance' => 'boolean',
+            'require_attendance_proof' => 'boolean',
+        ]);
+
+        DB::table('trainings')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->update([
+                'title' => trim($data['title']),
+                'description' => $data['description'] ?? null,
+                'provider' => $data['provider'] ?? null,
+                'type' => $data['type'],
+                'start_date' => $data['start_date'],
+                'end_date' => $data['end_date'],
+                'start_time' => ! empty($data['start_time']) ? $data['start_time'] : null,
+                'end_time' => ! empty($data['end_time']) ? $data['end_time'] : null,
+                'location' => $data['location'] ?? null,
+                'max_participants' => $data['max_participants'] ?? null,
+                'auto_record_attendance' => (bool) ($data['auto_record_attendance'] ?? true),
+                'require_attendance_proof' => (bool) ($data['require_attendance_proof'] ?? true),
+                'updated_at' => now(),
+            ]);
+
+        return back()->with('success', 'Program training / kegiatan berhasil diperbarui.');
+    }
+
+    public function destroyTraining(int $id): RedirectResponse
+    {
+        $this->trainingService->ensureSchema();
+        DB::table('trainings')
+            ->where('id', $id)
+            ->where('company_id', (int) app('currentCompanyId'))
+            ->whereNull('deleted_at')
+            ->update(['deleted_at' => now(), 'updated_at' => now()]);
+
+        return back()->with('success', 'Program training berhasil dihapus.');
+    }
+
+    public function addTrainingParticipant(Request $request, int $id): RedirectResponse
+    {
+        $data = $request->validate([
+            'employee_id' => 'required|integer',
+            'mark_attended' => 'boolean',
+            'claim_date' => 'nullable|date',
+            'hr_note' => 'nullable|string|max:1000',
+        ]);
+
+        $res = $this->trainingService->addAndMaybeMarkParticipant(
+            (int) app('currentCompanyId'),
+            $id,
+            (int) $data['employee_id'],
+            (bool) ($data['mark_attended'] ?? true),
+            $data['claim_date'] ?? null,
+            $data['hr_note'] ?? null,
+            (int) $request->user()->id,
+        );
+
+        $msg = $res['synced']
+            ? "{$res['employee_name']} ditandai hadir & absensi harian ({$res['date']}) otomatis tersinkron."
+            : "{$res['employee_name']} berhasil ditambahkan sebagai peserta.";
+
+        return back()->with('success', $msg);
+    }
+
+    public function reviewTrainingAttendance(Request $request, int $id): RedirectResponse
+    {
+        $data = $request->validate([
+            'decision' => ['required', Rule::in(['approved', 'rejected', 'sync_only'])],
+            'claim_date' => 'nullable|date',
+            'hr_note' => 'nullable|string|max:1000',
+            'certificate_url' => 'nullable|string|max:500',
+            'score' => 'nullable|numeric|min:0|max:100',
+        ]);
+
+        $res = $this->trainingService->reviewAttendance(
+            (int) app('currentCompanyId'),
+            $id,
+            $data['decision'],
+            $data['claim_date'] ?? null,
+            $data['hr_note'] ?? null,
+            $data['certificate_url'] ?? null,
+            isset($data['score']) && $data['score'] !== '' ? (float) $data['score'] : null,
+            (int) $request->user()->id,
+        );
+
+        $msg = $res['status'] === 'rejected'
+            ? "Klaim kehadiran {$res['employee_name']} ditolak."
+            : "Kehadiran {$res['employee_name']} disetujui & absensi harian ({$res['date']}) tersinkron otomatis.";
+
+        return back()->with('success', $msg);
+    }
+
+    public function documents(Request $request): Response
+    {
+        $this->documentService->ensureSchema();
+        $companyId = (int) app('currentCompanyId');
+        $branchId = app()->bound('currentBranchId') ? (int) app('currentBranchId') : null;
+
+        $search = trim((string) $request->query('search', ''));
+        $categoryFilter = trim((string) $request->query('category', ''));
+        $scopeFilter = trim((string) $request->query('scope', ''));
+        $reqStatusFilter = trim((string) $request->query('request_status', ''));
+
+        $categories = $this->documentService->listCategories($companyId);
+
+        $documents = DB::table('documents')
+            ->leftJoin('employees', 'employees.id', '=', 'documents.employee_id')
+            ->leftJoin('branches', 'branches.id', '=', 'documents.branch_id')
+            ->leftJoin('users as uploader', 'uploader.id', '=', 'documents.uploaded_by')
+            ->where('documents.company_id', $companyId)
+            ->whereNull('documents.deleted_at')
+            ->when($branchId, function ($q) use ($branchId) {
+                $q->where(function ($sub) use ($branchId) {
+                    $sub->where('documents.is_company_wide', true)
+                        ->orWhere('documents.branch_id', $branchId)
+                        ->orWhere('employees.branch_id', $branchId);
+                });
+            })
+            ->when($categoryFilter !== '', fn ($q) => $q->where('documents.category', $categoryFilter))
+            ->when($scopeFilter === 'company', fn ($q) => $q->where('documents.is_company_wide', true))
+            ->when($scopeFilter === 'employee', fn ($q) => $q->where('documents.is_company_wide', false))
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('documents.title', 'like', "%{$search}%")
+                        ->orWhere('documents.category', 'like', "%{$search}%")
+                        ->orWhere('employees.full_name', 'like', "%{$search}%")
+                        ->orWhere('employees.employee_code', 'like', "%{$search}%");
+                });
+            })
+            ->orderByDesc('documents.created_at')
+            ->select(
+                'documents.*',
+                'employees.full_name as employee_name',
+                'employees.employee_code as employee_code',
+                'branches.name as branch_name',
+                'uploader.name as uploader_name'
+            )
+            ->paginate(15, ['*'], 'doc_page')
+            ->withQueryString();
+
+        $requests = DB::table('document_requests')
+            ->join('employees', 'employees.id', '=', 'document_requests.employee_id')
+            ->leftJoin('branches', 'branches.id', '=', 'document_requests.branch_id')
+            ->leftJoin('document_categories', 'document_categories.id', '=', 'document_requests.category_id')
+            ->leftJoin('documents', 'documents.id', '=', 'document_requests.document_id')
+            ->leftJoin('users as processor', 'processor.id', '=', 'document_requests.processed_by')
+            ->where('document_requests.company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('employees.branch_id', $branchId))
+            ->when($reqStatusFilter !== '', fn ($q) => $q->where('document_requests.status', $reqStatusFilter))
+            ->orderByRaw("CASE WHEN document_requests.status = 'pending' THEN 0 WHEN document_requests.status = 'processing' THEN 1 ELSE 2 END")
+            ->orderByDesc('document_requests.created_at')
+            ->select(
+                'document_requests.*',
+                'employees.full_name as employee_name',
+                'employees.employee_code as employee_code',
+                'branches.name as branch_name',
+                'document_categories.name as category_name',
+                'document_categories.code as category_code',
+                'documents.title as issued_document_title',
+                'processor.name as processor_name'
+            )
+            ->paginate(15, ['*'], 'req_page')
+            ->withQueryString();
+
+        $employees = Employee::where('company_id', $companyId)
+            ->where('employment_status', '!=', 'resigned')
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->orderBy('full_name')
+            ->select('id', 'employee_code', 'full_name', 'branch_id')
+            ->get();
+
+        $baseDocQuery = DB::table('documents')
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at');
+
+        $baseReqQuery = DB::table('document_requests')
+            ->join('employees', 'employees.id', '=', 'document_requests.employee_id')
+            ->where('document_requests.company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('employees.branch_id', $branchId));
+
+        return Inertia::render('Hr/DocumentManagement', [
+            'documents' => $documents,
+            'requests' => $requests,
+            'categories' => $categories,
+            'employees' => $employees,
+            'summary' => [
+                'total_documents' => (clone $baseDocQuery)->count(),
+                'company_documents' => (clone $baseDocQuery)->where('is_company_wide', true)->count(),
+                'pending_requests' => (clone $baseReqQuery)->whereIn('document_requests.status', ['pending', 'processing'])->count(),
+                'completed_requests' => (clone $baseReqQuery)->where('document_requests.status', 'completed')->count(),
+            ],
+            'filters' => [
+                'search' => $search,
+                'category' => $categoryFilter,
+                'scope' => $scopeFilter,
+                'request_status' => $reqStatusFilter,
+            ],
         ]);
     }
 
-    public function documents(): Response
+    public function storeDocument(Request $request): RedirectResponse
     {
-        $docs = DB::table('documents')->where('company_id', app('currentCompanyId'))->get();
-        return Inertia::render('Hr/ModuleOverview', [
-            'title' => 'Document Management',
-            'description' => 'Arsip kontrak kerja (PKWT/PKWTT) dan kebijakan perusahaan.',
-            'items' => $docs,
-            'columns' => ['title' => 'Judul Dokumen', 'category' => 'Kategori'],
+        $this->documentService->ensureSchema();
+        $companyId = (int) app('currentCompanyId');
+
+        $data = $request->validate([
+            'title' => 'required|string|max:255',
+            'category' => 'required|string|max:120',
+            'description' => 'nullable|string|max:1000',
+            'is_company_wide' => 'boolean',
+            'employee_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('employees', 'id')->where('company_id', $companyId)->whereNull('deleted_at'),
+            ],
+            'file' => 'required|file|mimes:pdf,jpg,jpeg,png,doc,docx|max:10240',
+        ], [
+            'title.required' => 'Judul dokumen wajib diisi.',
+            'category.required' => 'Kategori dokumen wajib dipilih.',
+            'file.required' => 'File dokumen wajib diunggah.',
+            'file.mimes' => 'Format file harus PDF, JPG, PNG, DOC, atau DOCX.',
+            'file.max' => 'Ukuran file maksimal 10 MB.',
         ]);
+
+        $isCompanyWide = (bool) ($data['is_company_wide'] ?? false);
+        if (! $isCompanyWide && empty($data['employee_id'])) {
+            return back()->withErrors(['employee_id' => 'Pilih karyawan penerima atau centang berlaku untuk seluruh perusahaan.']);
+        }
+
+        $branchId = app()->bound('currentBranchId') ? (int) app('currentBranchId') : null;
+        if (! $isCompanyWide && ! empty($data['employee_id'])) {
+            $empBranch = Employee::withoutGlobalScopes()->where('id', $data['employee_id'])->value('branch_id');
+            if ($empBranch) {
+                $branchId = (int) $empBranch;
+            }
+        }
+
+        $stored = $this->documentService->storeUploadedFile($companyId, $request->file('file'), 'documents');
+
+        DB::table('documents')->insert([
+            'company_id' => $companyId,
+            'branch_id' => $isCompanyWide ? null : $branchId,
+            'employee_id' => $isCompanyWide ? null : (int) $data['employee_id'],
+            'category' => trim($data['category']),
+            'title' => trim($data['title']),
+            'description' => $data['description'] ?? null,
+            'file_url' => $stored['file_url'],
+            'file_size' => $stored['file_size'],
+            'is_company_wide' => $isCompanyWide,
+            'uploaded_by' => $request->user()->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('success', "Dokumen \"{$data['title']}\" berhasil diunggah.");
+    }
+
+    public function destroyDocument(int $id): RedirectResponse
+    {
+        $this->documentService->ensureSchema();
+        $companyId = (int) app('currentCompanyId');
+
+        DB::table('documents')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->update(['deleted_at' => now(), 'updated_at' => now()]);
+
+        return back()->with('success', 'Dokumen berhasil dihapus dari arsip aktif.');
+    }
+
+    public function downloadDocument(int $id)
+    {
+        $this->documentService->ensureSchema();
+        $companyId = (int) app('currentCompanyId');
+
+        $doc = DB::table('documents')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->first();
+
+        if (! $doc) {
+            abort(404, 'Dokumen tidak ditemukan.');
+        }
+
+        $resolved = $this->documentService->resolveDownloadFile($doc);
+        if (! $resolved) {
+            abort(404, 'File dokumen tidak ditemukan di server.');
+        }
+
+        if (isset($resolved['external_url'])) {
+            return redirect()->away($resolved['external_url']);
+        }
+
+        return response()->download($resolved['path'], $resolved['filename']);
+    }
+
+    public function storeDocumentCategory(Request $request): RedirectResponse
+    {
+        $this->documentService->ensureSchema();
+        $companyId = (int) app('currentCompanyId');
+
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'code' => 'required|string|max:40',
+            'description' => 'nullable|string|max:500',
+            'allow_employee_request' => 'boolean',
+            'requires_note' => 'boolean',
+            'is_active' => 'boolean',
+        ], [
+            'name.required' => 'Nama kategori wajib diisi.',
+            'code.required' => 'Kode kategori wajib diisi.',
+        ]);
+
+        DB::table('document_categories')->insert([
+            'company_id' => $companyId,
+            'name' => trim($data['name']),
+            'code' => strtoupper(preg_replace('/\s+/', '_', trim($data['code']))),
+            'description' => $data['description'] ?? null,
+            'allow_employee_request' => (bool) ($data['allow_employee_request'] ?? false),
+            'requires_note' => (bool) ($data['requires_note'] ?? true),
+            'is_active' => (bool) ($data['is_active'] ?? true),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('success', "Kategori \"{$data['name']}\" berhasil ditambahkan.");
+    }
+
+    public function updateDocumentCategory(Request $request, int $id): RedirectResponse
+    {
+        $this->documentService->ensureSchema();
+        $companyId = (int) app('currentCompanyId');
+
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'code' => 'required|string|max:40',
+            'description' => 'nullable|string|max:500',
+            'allow_employee_request' => 'boolean',
+            'requires_note' => 'boolean',
+            'is_active' => 'boolean',
+        ]);
+
+        DB::table('document_categories')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->update([
+                'name' => trim($data['name']),
+                'code' => strtoupper(preg_replace('/\s+/', '_', trim($data['code']))),
+                'description' => $data['description'] ?? null,
+                'allow_employee_request' => (bool) ($data['allow_employee_request'] ?? false),
+                'requires_note' => (bool) ($data['requires_note'] ?? true),
+                'is_active' => (bool) ($data['is_active'] ?? true),
+                'updated_at' => now(),
+            ]);
+
+        return back()->with('success', 'Kategori dokumen berhasil diperbarui.');
+    }
+
+    public function destroyDocumentCategory(int $id): RedirectResponse
+    {
+        $this->documentService->ensureSchema();
+        $companyId = (int) app('currentCompanyId');
+
+        DB::table('document_categories')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->update(['deleted_at' => now(), 'updated_at' => now()]);
+
+        return back()->with('success', 'Kategori dokumen berhasil dihapus.');
+    }
+
+    public function processDocumentRequest(Request $request, int $id): RedirectResponse
+    {
+        $this->documentService->ensureSchema();
+        $companyId = (int) app('currentCompanyId');
+
+        $docReq = DB::table('document_requests')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->first();
+
+        if (! $docReq) {
+            abort(404, 'Pengajuan surat tidak ditemukan.');
+        }
+
+        $data = $request->validate([
+            'action' => 'required|in:processing,complete,reject',
+            'hr_notes' => 'nullable|string|max:1000',
+            'title' => 'nullable|string|max:255',
+            'file' => 'nullable|file|mimes:pdf,jpg,jpeg,png,doc,docx|max:10240',
+        ]);
+
+        if ($data['action'] === 'processing') {
+            DB::table('document_requests')
+                ->where('id', $id)
+                ->update([
+                    'status' => 'processing',
+                    'hr_notes' => $data['hr_notes'] ?? $docReq->hr_notes,
+                    'processed_by' => $request->user()->id,
+                    'processed_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+            return back()->with('success', "Pengajuan {$docReq->request_number} ditandai sedang diproses.");
+        }
+
+        if ($data['action'] === 'reject') {
+            if (trim((string) ($data['hr_notes'] ?? '')) === '') {
+                return back()->withErrors(['hr_notes' => 'Alasan penolakan wajib diisi.']);
+            }
+
+            DB::table('document_requests')
+                ->where('id', $id)
+                ->update([
+                    'status' => 'rejected',
+                    'hr_notes' => trim((string) $data['hr_notes']),
+                    'processed_by' => $request->user()->id,
+                    'processed_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+            return back()->with('success', "Pengajuan {$docReq->request_number} telah ditolak.");
+        }
+
+        // Complete: require uploaded file (or existing linked document)
+        if (! $request->hasFile('file') && ! $docReq->document_id) {
+            return back()->withErrors(['file' => 'Unggah file surat jadi (PDF, JPG, PNG, DOC, DOCX) untuk menyelesaikan pengajuan.']);
+        }
+
+        DB::transaction(function () use ($request, $companyId, $docReq, $data) {
+            $documentId = $docReq->document_id;
+
+            if ($request->hasFile('file')) {
+                $catName = $docReq->category_id
+                    ? (DB::table('document_categories')->where('id', $docReq->category_id)->value('name') ?? 'Surat Karyawan')
+                    : 'Surat Karyawan';
+
+                $stored = $this->documentService->storeUploadedFile($companyId, $request->file('file'), 'documents');
+                $empBranch = Employee::withoutGlobalScopes()->where('id', $docReq->employee_id)->value('branch_id');
+
+                $documentId = DB::table('documents')->insertGetId([
+                    'company_id' => $companyId,
+                    'branch_id' => $empBranch ?: $docReq->branch_id,
+                    'employee_id' => $docReq->employee_id,
+                    'category' => $catName,
+                    'title' => trim((string) ($data['title'] ?? '')) ?: $docReq->title,
+                    'description' => "Diterbitkan dari pengajuan {$docReq->request_number}",
+                    'file_url' => $stored['file_url'],
+                    'file_size' => $stored['file_size'],
+                    'is_company_wide' => false,
+                    'uploaded_by' => $request->user()->id,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            DB::table('document_requests')
+                ->where('id', $docReq->id)
+                ->update([
+                    'status' => 'completed',
+                    'document_id' => $documentId,
+                    'hr_notes' => $data['hr_notes'] ?? null,
+                    'processed_by' => $request->user()->id,
+                    'processed_at' => now(),
+                    'updated_at' => now(),
+                ]);
+        });
+
+        return back()->with('success', "Surat untuk pengajuan {$docReq->request_number} berhasil diterbitkan dan tersedia di aplikasi karyawan.");
     }
 
     public function reports(): Response

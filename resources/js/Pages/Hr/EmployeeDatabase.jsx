@@ -5,7 +5,7 @@ import ConfirmModal from '../../Components/ConfirmModal';
 import PlacementBadges from '../../Components/PlacementBadges';
 
 const TABS = [
-    { id: 'job', label: 'Pekerjaan', fields: ['employee_code', 'full_name', 'department_id', 'branch_id', 'employment_status', 'join_date', 'email', 'phone'] },
+    { id: 'job', label: 'Pekerjaan', fields: ['employee_code', 'full_name', 'department_id', 'position_id', 'manager_id', 'branch_id', 'employment_status', 'join_date', 'email', 'phone'] },
     { id: 'identity', label: 'Identitas', fields: ['nik_ktp', 'gender', 'birth_date', 'marital_status', 'address'] },
     { id: 'tax', label: 'Pajak & BPJS', fields: ['npwp', 'ptkp_status', 'bpjs_kes_number', 'bpjs_tk_number', 'is_bpjs_kes_active', 'is_bpjs_tk_active'] },
     { id: 'salary', label: 'Gaji & Bank', fields: ['basic_salary', 'bank_name', 'bank_account_number', 'bank_account_holder'] },
@@ -14,6 +14,8 @@ const TABS = [
 const EMPTY = {
     branch_id: '',
     department_id: '',
+    position_id: '',
+    manager_id: '',
     employee_code: '',
     full_name: '',
     photo: null,
@@ -54,7 +56,7 @@ function Field({ label, error, children, className = '' }) {
     );
 }
 
-export default function EmployeeDatabase({ employees = { data: [], links: [], total: 0 }, filters = {}, branches = [], departments = [], roles = [], ptkpOptions = [] }) {
+export default function EmployeeDatabase({ employees = { data: [], links: [], total: 0 }, currentBranchId = null, filters = {}, branches = [], departments = [], positions = [], managers = [], roles = [], ptkpOptions = [] }) {
     const { flash = {}, errors: pageErrors = {}, workspaces = [], currentCompanyId = null } = usePage().props;
     const rows = employees.data || [];
     const [showModal, setShowModal] = useState(false);
@@ -73,7 +75,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
 
     const { data, setData, post, put, processing, reset, errors, clearErrors } = useForm({
         ...EMPTY,
-        branch_id: branches[0]?.id || '',
+        branch_id: currentBranchId ? String(currentBranchId) : (branches[0]?.id || ''),
     });
     const importForm = useForm({ file: null });
     const accountForm = useForm({ email: '', password: '', role: 'employee' });
@@ -121,7 +123,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
         setEditingId(null);
         reset();
         clearErrors();
-        setData({ ...EMPTY, branch_id: branches[0]?.id || '', employee_code: nextCode('') });
+        setData({ ...EMPTY, branch_id: currentBranchId ? String(currentBranchId) : (branches[0]?.id || ''), employee_code: nextCode('') });
         setActiveTab('job');
         setShowModal(true);
     };
@@ -133,6 +135,8 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
             ...EMPTY,
             ...Object.fromEntries(Object.keys(EMPTY).map((k) => [k, emp[k] ?? EMPTY[k]])),
             department_id: emp.department_id || '',
+            position_id: emp.position_id || '',
+            manager_id: emp.manager_id || '',
             join_date: toDateInput(emp.join_date),
             birth_date: toDateInput(emp.birth_date),
             basic_salary: emp.basic_salary ?? '',
@@ -461,6 +465,28 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                         <Field label="NIK / Kode Karyawan *" error={errors.employee_code}>
                                             <input type="text" value={data.employee_code} onChange={(e) => setData('employee_code', e.target.value.toUpperCase())} className={`${inputCls} font-mono`} />
                                         </Field>
+                                        <Field label="Jabatan / Posisi (Opsional)" error={errors.position_id}>
+                                            <select value={data.position_id} onChange={(e) => setData('position_id', e.target.value)} className={inputCls}>
+                                                <option value="">— Belum Ditentukan —</option>
+                                                {positions.map((p) => (
+                                                    <option key={p.id} value={p.id}>
+                                                        {p.title}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </Field>
+                                        <Field label="Atasan Langsung / Manager (Opsional)" error={errors.manager_id}>
+                                            <select value={data.manager_id} onChange={(e) => setData('manager_id', e.target.value)} className={inputCls}>
+                                                <option value="">— Otomatis sesuai Cabang/Role —</option>
+                                                {managers
+                                                    .filter((m) => Number(m.id) !== Number(editingId))
+                                                    .map((m) => (
+                                                        <option key={m.id} value={m.id}>
+                                                            {m.full_name} ({m.employee_code})
+                                                        </option>
+                                                    ))}
+                                            </select>
+                                        </Field>
                                         <Field label="Nama Lengkap *" error={errors.full_name} className="sm:col-span-2">
                                             <input type="text" value={data.full_name} onChange={(e) => setData('full_name', e.target.value)} className={inputCls} />
                                         </Field>
@@ -695,6 +721,8 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                             </div>
                             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
                                 <div className="font-semibold text-slate-800 uppercase tracking-wider text-[11px]">Pekerjaan</div>
+                                <div className="flex justify-between"><span className="text-slate-500">Jabatan</span><span className="font-medium">{detailEmp.position_title || '-'}</span></div>
+                                <div className="flex justify-between"><span className="text-slate-500">Atasan / Manager</span><span className="font-medium">{detailEmp.manager ? `${detailEmp.manager.full_name} (${detailEmp.manager.employee_code})` : 'Otomatis'}</span></div>
                                 <div className="flex justify-between"><span className="text-slate-500">Cabang</span><span className="font-medium">{detailEmp.branch?.name || '-'}</span></div>
                                 <div className="flex justify-between"><span className="text-slate-500">Status</span><span className="font-medium capitalize">{detailEmp.employment_status}</span></div>
                                 <div className="flex justify-between"><span className="text-slate-500">Tgl Bergabung</span><span className="font-medium">{toDateInput(detailEmp.join_date) || '-'}</span></div>
@@ -1085,8 +1113,16 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                         </div>
                                     </td>
                                     <td className="px-4 py-3">
-                                        <div className="font-medium text-slate-800">{emp.department?.name || '-'}</div>
+                                        <div className="font-medium text-slate-800">
+                                            {emp.department?.name || '-'}
+                                            {emp.position_title && <span className="text-slate-400 font-normal"> &bull; {emp.position_title}</span>}
+                                        </div>
                                         <PlacementBadges info={emp.placement_info} compact />
+                                        {emp.manager && (
+                                            <div className="mt-0.5 text-[10.5px] text-slate-500">
+                                                Atasan: <span className="font-medium text-slate-700">{emp.manager.full_name}</span>
+                                            </div>
+                                        )}
                                     </td>
                                     <td className="px-4 py-3 font-mono whitespace-nowrap text-slate-700">{emp.ptkp_status}</td>
                                     <td className="px-4 py-3 text-right font-mono font-medium whitespace-nowrap text-slate-800">{rupiah(emp.basic_salary)}</td>

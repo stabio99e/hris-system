@@ -167,8 +167,15 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
         Route::get('organization/template', [HrPortalController::class, 'downloadOrganizationTemplate']);
         Route::post('organization/import', [HrPortalController::class, 'importOrganization']);
 
+        Route::post('organization/positions', [HrPortalController::class, 'storePosition']);
+        Route::put('organization/positions/{id}', [HrPortalController::class, 'updatePosition'])->whereNumber('id');
+        Route::delete('organization/positions/{id}', [HrPortalController::class, 'destroyPosition'])->whereNumber('id');
+        Route::get('organization/positions/template', [HrPortalController::class, 'downloadPositionTemplate']);
+        Route::post('organization/positions/import', [HrPortalController::class, 'importPositions']);
+
         Route::get('attendance-config', [HrPortalController::class, 'attendanceConfig']);
         Route::post('attendance-config', [HrPortalController::class, 'saveAttendanceConfig']);
+        Route::put('attendance-config/branches/{id}', [HrPortalController::class, 'updateBranchLocation'])->whereNumber('id');
 
         Route::get('shifts', [HrPortalController::class, 'shifts']);
         Route::post('shifts', [HrPortalController::class, 'storeShift']);
@@ -199,7 +206,19 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->g
         Route::get('performance/kpis/template', [HrPortalController::class, 'downloadKpiTemplate']);
         Route::post('performance/kpis/import', [HrPortalController::class, 'importKpis']);
         Route::get('trainings', [HrPortalController::class, 'trainings']);
+        Route::post('trainings', [HrPortalController::class, 'storeTraining']);
+        Route::put('trainings/{id}', [HrPortalController::class, 'updateTraining'])->whereNumber('id');
+        Route::delete('trainings/{id}', [HrPortalController::class, 'destroyTraining'])->whereNumber('id');
+        Route::post('trainings/{id}/participants', [HrPortalController::class, 'addTrainingParticipant'])->whereNumber('id');
+        Route::post('trainings/enrollments/{id}/review', [HrPortalController::class, 'reviewTrainingAttendance'])->whereNumber('id');
         Route::get('documents', [HrPortalController::class, 'documents']);
+        Route::post('documents', [HrPortalController::class, 'storeDocument']);
+        Route::delete('documents/{id}', [HrPortalController::class, 'destroyDocument'])->whereNumber('id');
+        Route::get('documents/{id}/download', [HrPortalController::class, 'downloadDocument'])->whereNumber('id');
+        Route::post('documents/categories', [HrPortalController::class, 'storeDocumentCategory']);
+        Route::put('documents/categories/{id}', [HrPortalController::class, 'updateDocumentCategory'])->whereNumber('id');
+        Route::delete('documents/categories/{id}', [HrPortalController::class, 'destroyDocumentCategory'])->whereNumber('id');
+        Route::post('documents/requests/{id}/process', [HrPortalController::class, 'processDocumentRequest'])->whereNumber('id');
         Route::get('reports', [HrPortalController::class, 'reports']);
         Route::get('roles', [HrPortalController::class, 'roles']);
         Route::post('roles', [HrPortalController::class, 'storeRole']);

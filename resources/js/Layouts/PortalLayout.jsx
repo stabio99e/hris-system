@@ -114,6 +114,7 @@ const PORTAL_MENUS = {
 export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subtitle = '', children }) {
     const { url, props } = usePage();
     const user = props.auth?.user;
+    const accessiblePortals = props.auth?.accessible_portals || [];
     const userPerms = props.auth?.permissions || ['*'];
     const hasPerm = (perm) => {
         if (!perm || userPerms.includes('*')) return true;
@@ -201,6 +202,27 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
 
                     {/* Workspace Switcher */}
                     <div className="px-4 py-3 border-b border-slate-100 space-y-2 shrink-0">
+                        {accessiblePortals.length > 1 && (
+                            <div className={`grid gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200 ${accessiblePortals.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                                {accessiblePortals.map((p) => {
+                                    const active = portal === p;
+                                    const label = p === 'hr' ? 'HR' : p === 'manager' ? 'Manager' : 'Finance';
+                                    return (
+                                        <Link
+                                            key={p}
+                                            href={`/portal/${p}/dashboard`}
+                                            className={`text-center py-1 rounded-md text-[11px] font-semibold transition ${
+                                                active
+                                                    ? 'bg-[#0B0F17] text-white shadow-sm'
+                                                    : 'text-slate-600 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            {label}
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                        )}
                         <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-2">
                             <span className="w-5 h-5 rounded bg-[#0B0F17] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                                 {currentCompany?.name?.slice(0, 2).toUpperCase()}
