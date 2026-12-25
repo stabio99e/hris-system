@@ -117,6 +117,8 @@ class PlatformOpsController extends Controller
             ],
             'stats' => $data['stats'],
             'localDisk' => $data['localDisk'],
+            'serverTelemetry' => $data['serverTelemetry'],
+            'charts' => $data['charts'],
             'zones' => $data['zones'],
             'tenants' => $data['tenants'],
             'backupLogs' => $data['backupLogs'],
