@@ -51,7 +51,15 @@ export default function OpsDashboard({
     const flashSuccess = props?.flash?.success;
     const pageErrors = props?.errors || {};
 
-    const [activeTab, setActiveTab] = useState('overview');
+    const [activeTab, setActiveTab] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const tabParam = new URLSearchParams(window.location.search).get('tab');
+            if (['overview', 'zones', 'backups', 'security'].includes(tabParam)) {
+                return tabParam;
+            }
+        }
+        return 'overview';
+    });
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [tenantSearch, setTenantSearch] = useState('');
     const [zoneModalOpen, setZoneModalOpen] = useState(false);
@@ -178,7 +186,12 @@ export default function OpsDashboard({
     const filteredTenants = tenants.filter((t) => {
         const q = tenantSearch.trim().toLowerCase();
         if (!q) return true;
-        return (t.name || '').toLowerCase().includes(q) || (t.uuid || '').toLowerCase().includes(q);
+        return (
+            (t.name || '').toLowerCase().includes(q) ||
+            (t.owner_name || '').toLowerCase().includes(q) ||
+            (t.owner_email || '').toLowerCase().includes(q) ||
+            (t.uuid || '').toLowerCase().includes(q)
+        );
     });
 
     const diskPercent = Number(localDisk.usage_percent || 0);
@@ -406,7 +419,7 @@ export default function OpsDashboard({
                                         type="text"
                                         value={tenantSearch}
                                         onChange={(e) => setTenantSearch(e.target.value)}
-                                        placeholder="Cari nama perusahaan atau UUID..."
+                                        placeholder="Cari perusahaan, owner, email..."
                                         className="w-full sm:w-64 px-3 py-1.5 rounded-lg border border-[#D4E0F2] text-xs focus:outline-none focus:border-[#0E3A8F]"
                                     />
                                 </div>
@@ -415,6 +428,7 @@ export default function OpsDashboard({
                                         <thead>
                                             <tr className="bg-[#F8FAFD] border-b border-[#E8EFFA] text-[11px] font-bold uppercase tracking-wider text-slate-500">
                                                 <th className="px-5 py-2.5">Perusahaan</th>
+                                                <th className="px-5 py-2.5">Owner</th>
                                                 <th className="px-5 py-2.5">UUID (SSO)</th>
                                                 <th className="px-5 py-2.5">Cabang / Staf</th>
                                                 <th className="px-5 py-2.5">Storage</th>
@@ -424,7 +438,7 @@ export default function OpsDashboard({
                                         <tbody className="divide-y divide-[#EEF3FA] text-xs">
                                             {filteredTenants.length === 0 ? (
                                                 <tr>
-                                                    <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
+                                                    <td colSpan={6} className="px-5 py-8 text-center text-slate-400">
                                                         Tidak ada data perusahaan.
                                                     </td>
                                                 </tr>
@@ -432,8 +446,19 @@ export default function OpsDashboard({
                                                 filteredTenants.map((t) => (
                                                     <tr key={t.id} className="hover:bg-[#F8FAFD]">
                                                         <td className="px-5 py-3">
-                                                            <div className="font-semibold text-[#0A1E46]">{t.name}</div>
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="font-semibold text-[#0A1E46]">{t.name}</span>
+                                                                {t.subscription_plan && (
+                                                                    <span className="px-1.5 py-0.5 rounded bg-[#EEF3FC] text-[#0E3A8F] text-[10px] font-bold uppercase">
+                                                                        {t.subscription_plan}
+                                                                    </span>
+                                                                )}
+                                                            </div>
                                                             <div className="text-[11px] text-slate-400">#{t.id}{t.slug ? ` • ${t.slug}` : ''}</div>
+                                                        </td>
+                                                        <td className="px-5 py-3">
+                                                            <div className="font-semibold text-slate-800">{t.owner_name || '-'}</div>
+                                                            <div className="text-[11px] text-slate-400 font-mono">{t.owner_email || '-'}</div>
                                                         </td>
                                                         <td className="px-5 py-3 font-mono text-[11px] text-slate-500">
                                                             {t.uuid || '-'}

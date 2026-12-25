@@ -153,6 +153,7 @@ Route::post('/logout', function (Request $request) {
 
 Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
 Route::post('/register', [RegisteredUserController::class, 'store']);
+Route::get('/register/success', [RegisteredUserController::class, 'success'])->name('register.success');
 
 // Fallback path /platform-ops untuk testing lokal (http://127.0.0.1:8000/platform-ops).
 // Di produksi, set OPS_SUBDOMAIN_ONLY=true di .env agar hanya bisa diakses via https://ops.tepathr.id.

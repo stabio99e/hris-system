@@ -34,8 +34,29 @@ class RegisteredUserController extends Controller
             'employee_count' => 'nullable|integer|min:1',
         ]);
 
-        $this->registrationService->createOrder($data);
+        $order = $this->registrationService->createOrder($data);
 
-        return redirect('/registration-orders');
+        return redirect('/register/success')->with('registration_order', [
+            'order_number' => $order->order_number,
+            'company_name' => $order->company_name,
+            'name' => $order->name,
+            'email' => $order->email,
+            'subscription_plan' => $order->subscription_plan,
+            'billing_type' => $order->billing_type,
+            'employee_count' => $order->employee_count,
+            'amount' => $order->amount,
+        ]);
+    }
+
+    public function success(Request $request): Response|RedirectResponse
+    {
+        $order = $request->session()->get('registration_order');
+        if (! $order) {
+            return redirect('/register');
+        }
+
+        return Inertia::render('Auth/RegisterSuccess', [
+            'order' => $order,
+        ]);
     }
 }
