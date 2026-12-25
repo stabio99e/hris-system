@@ -381,7 +381,25 @@ class BlogService
                 ],
                 'generationConfig' => [
                     'temperature' => 0.7,
+                    'maxOutputTokens' => 8192,
                     'responseMimeType' => 'application/json',
+                    'responseSchema' => [
+                        'type' => 'OBJECT',
+                        'required' => ['title', 'excerpt', 'content_html', 'meta_title', 'meta_description', 'focus_keyword', 'cover_image_alt', 'suggested_tags'],
+                        'properties' => [
+                            'title' => ['type' => 'STRING'],
+                            'excerpt' => ['type' => 'STRING'],
+                            'content_html' => ['type' => 'STRING'],
+                            'meta_title' => ['type' => 'STRING'],
+                            'meta_description' => ['type' => 'STRING'],
+                            'focus_keyword' => ['type' => 'STRING'],
+                            'cover_image_alt' => ['type' => 'STRING'],
+                            'suggested_tags' => [
+                                'type' => 'ARRAY',
+                                'items' => ['type' => 'STRING'],
+                            ],
+                        ],
+                    ],
                 ],
             ]);
 
@@ -393,8 +411,17 @@ class BlogService
         }
 
         $rawText = (string) ($response->json('candidates.0.content.parts.0.text') ?? '');
-        $cleanJson = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($rawText));
-        $decoded = json_decode((string) $cleanJson, true);
+        $cleanJson = trim((string) preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($rawText)));
+        $decoded = json_decode($cleanJson, true);
+
+        if (! is_array($decoded)) {
+            $firstBrace = strpos($cleanJson, '{');
+            $lastBrace = strrpos($cleanJson, '}');
+            if ($firstBrace !== false && $lastBrace !== false && $lastBrace > $firstBrace) {
+                $slice = substr($cleanJson, $firstBrace, $lastBrace - $firstBrace + 1);
+                $decoded = json_decode($slice, true);
+            }
+        }
 
         if (! is_array($decoded) || empty($decoded['title']) || empty($decoded['content_html'])) {
             throw ValidationException::withMessages([
