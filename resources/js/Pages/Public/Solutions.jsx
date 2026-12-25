@@ -4,20 +4,68 @@ import PublicLayout from '../../Components/PublicLayout';
 
 const SOLUTIONS = [
     {
-        id: 'operasional',
-        tag: 'Retail, F&B & Outlet',
+        id: 'hr-portal',
+        tag: 'HR Portal & Admin SDM',
+        title: 'Manajemen Kehadiran, Shift, Cuti & Dokumen SDM Terpusat',
+        desc: 'Kelola database karyawan, kontrak, jadwal shift multi-cabang, saldo cuti, pelatihan, KPI, hingga permohonan surat karyawan dari satu portal HR.',
+        module: 'Rekomendasi: Modul Absensi / Full Service',
+        points: [
+            'Kontrol absensi GPS geofencing, kamera selfie & kebijakan leave policy',
+            'Training management, klaim hadir susulan & recruitment pipeline',
+            'Penyimpanan dokumen privat ber-Signed URL (non-publik & noindex)',
+        ],
+    },
+    {
+        id: 'finance-payroll',
+        tag: 'Finance Portal & Pajak',
+        title: 'Otomasi Payroll, Lembur, THR, PPh 21 TER & Transfer Massal',
+        desc: 'Pisahkan peran HR yang menjalankan payroll dengan tim Finance yang melakukan verifikasi, revisi slip gaji, hingga ekspor CSV transfer massal perbankan.',
+        module: 'Rekomendasi: Payroll Service / Full Service',
+        points: [
+            'Hitung otomatis BPJS Kes/TK, upah lembur (1.5x/2x), THR & bonus akhir tahun',
+            'Reimbursement & expense management dengan bukti struk terenkripsi',
+            'Ekspor CSV pelaporan PPh 21, BPJS & bulk transfer payroll',
+        ],
+    },
+    {
+        id: 'manager-cabang',
+        tag: 'Manager Portal (Kepala Cabang)',
+        title: 'Kontrol Tim Cabang, Approval Cuti, Lembur & KPI',
+        desc: 'Berikan akses khusus kepala cabang atau kepala divisi untuk memantau kehadiran tim secara langsung tanpa mencampuri data cabang lain.',
+        module: 'Rekomendasi: Modul Absensi / Full Service',
+        points: [
+            'Isolasi data otomatis — Manager hanya melihat tim di cabangnya sendiri',
+            'Input & persetujuan lembur (otomatis terhubung ke hitung gaji bulanan)',
+            'Persetujuan cuti, reimbursement & penilaian performa KPI tim',
+        ],
+    },
+    {
+        id: 'aplikasi-karyawan',
+        tag: 'Aplikasi Karyawan (ESS Mobile)',
+        title: 'Layanan Mandiri Karyawan di Android & Web',
+        desc: 'Kurangi pertanyaan berulang ke tim HR. Karyawan dapat absen, cek shift, ajukan cuti, klaim reimbursement, hingga unduh dokumen pajak langsung dari HP.',
+        module: 'Tersedia di Semua Layanan',
+        points: [
+            'Check-in/out GPS & kamera selfie beserta riwayat kehadiran real-time',
+            'Unduh Slip Gaji PDF, Slip Pesangon PDF & Formulir 1721-A1 langsung di aplikasi',
+            'Pengajuan cuti, reimbursement, surat kerja & self-assessment KPI',
+        ],
+    },
+    {
+        id: 'retail-multi-cabang',
+        tag: 'Retail, F&B & Multi-Outlet',
         title: 'Perusahaan Multi-Cabang & Operasional Shift',
-        desc: 'Pantau kehadiran ratusan staf di puluhan outlet berbeda dengan koordinat GPS masing-masing cabang, auto-generate jadwal shift, serta validasi kamera selfie anti titip absen.',
+        desc: 'Pantau kehadiran ratusan staf di puluhan outlet berbeda dengan koordinat GPS masing-masing cabang, auto-generate jadwal shift, serta validasi kamera selfie.',
         module: 'Rekomendasi: Modul Absensi / Full Service',
         points: [
             'Pengaturan koordinat GPS, radius meter & zona waktu (WIB/WITA/WIT) per cabang',
             'Auto-schedule shift mingguan & bulanan dalam 1 klik',
-            'Manager cabang hanya melihat data tim di cabangnya sendiri',
+            'Laporan keterlambatan & rekap kehadiran per outlet secara instan',
         ],
     },
     {
-        id: 'hr',
-        tag: 'Jasa, Klinik & Teknologi',
+        id: 'tim-hybrid-kpi',
+        tag: 'Jasa, Klinik & Tim Hybrid',
         title: 'Tim Hybrid, Lapangan & Manajemen KPI',
         desc: 'Kelola karyawan kantor dan tim lapangan secara fleksibel dengan kebijakan WFH terukur, klaim hadir susulan untuk acara/training eksternal, serta penilaian KPI berkala.',
         module: 'Rekomendasi: Full Service',
@@ -28,19 +76,7 @@ const SOLUTIONS = [
         ],
     },
     {
-        id: 'finance',
-        tag: 'Tim HR & Finance',
-        title: 'Otomasi Payroll, PPh 21 TER & Transfer Massal',
-        desc: 'Hilangkan salah hitung rumus Excel bulanan. Pisahkan tugas HR yang menjalankan payroll dengan tim Finance yang melakukan audit, approval, hingga pencairan gaji massal.',
-        module: 'Rekomendasi: Payroll Service / Full Service',
-        points: [
-            'Hitung otomatis BPJS Kesehatan, JHT, JKK, JKM, JP & PPh 21 TER PP 58/2023',
-            'Revisi slip gaji per karyawan & alur kembalikan ke HR jika ada koreksi',
-            'Ekspor CSV bulk payroll untuk pencairan gaji massal yang lebih cepat',
-        ],
-    },
-    {
-        id: 'holding',
+        id: 'holding-multi-perusahaan',
         tag: 'Holding & Grup Usaha',
         title: 'Multi-Perusahaan dalam 1 Ekosistem Aman',
         desc: 'Kelola beberapa entitas PT sekaligus dari satu akun pimpinan atau tim HR pusat dengan isolasi database terpisah, enkripsi AES-256, dan kontrol penyimpanan privat.',
@@ -48,7 +84,19 @@ const SOLUTIONS = [
         points: [
             'Workspace Switcher instan antar PT tanpa logout-login ulang',
             'Custom RBAC (atur izin granular untuk setiap role HR, Manager, Finance)',
-            'Penyimpanan dokumen & foto privat ber-Signed URL (non-publik & noindex)',
+            'Multi-Zone Storage (Local Private / S3 / R2) dengan Signed URL',
+        ],
+    },
+    {
+        id: 'kepatuhan-pajak-pesangon',
+        tag: 'Kepatuhan Regulasi Indonesia',
+        title: 'PPh 21 TER, Pasal 17 (1721-A1) & Pesangon Sesuai Aturan',
+        desc: 'Pastikan seluruh perhitungan pajak dan pesangon perusahaan patuh regulasi ketenagakerjaan serta perpajakan terbaru di Indonesia.',
+        module: 'Rekomendasi: Payroll Service / Full Service',
+        points: [
+            'PPh 21 TER (PP 58/2023) bulanan & rekonsiliasi Desember Pasal 17 UU HPP',
+            'Perhitungan Pesangon (UP, UPMK, UPH) PP 35/2021 & PPh 21 Final PP 68/2009',
+            'Cetak otomatis PDF Formulir 1721-A1 & Slip Pesangon resmi',
         ],
     },
 ];
@@ -104,10 +152,10 @@ export default function Solutions() {
                             <div className="mt-6 pt-4 border-t border-[#E8EFFA] flex items-center justify-between gap-3">
                                 <span className="text-[11px] font-bold text-[#0E3A8F]">{sol.module}</span>
                                 <Link
-                                    href="/register"
+                                    href={`/solusi/${sol.id}`}
                                     className="text-xs font-bold text-[#0A1E46] hover:text-[#0E3A8F]"
                                 >
-                                    Konsultasi &rarr;
+                                    Pelajari Solusi &rarr;
                                 </Link>
                             </div>
                         </div>

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\RegisteredUserController;
+use App\Http\Controllers\BlogController;
 use App\Http\Controllers\Portal\FinancePortalController;
 use App\Http\Controllers\Portal\HrPortalController;
 use App\Http\Controllers\Portal\ManagerPortalController;
@@ -14,6 +15,7 @@ use App\Http\Middleware\ResolveWorkspaceContext;
 use App\Models\CompanyUser;
 use App\Services\PricingService;
 use App\Services\PublicFeatureCatalog;
+use App\Services\PublicSolutionCatalog;
 use App\Services\RbacService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -46,6 +48,15 @@ if ($opsDomain !== '') {
             Route::get('/registration-orders', [RegistrationOrderController::class, 'index']);
             Route::post('/registration-orders/{order}/approve', [RegistrationOrderController::class, 'approve']);
             Route::post('/registration-orders/{order}/reject', [RegistrationOrderController::class, 'reject']);
+
+            Route::post('/blog/articles', [BlogController::class, 'storeArticle']);
+            Route::post('/blog/articles/{id}', [BlogController::class, 'updateArticle'])->whereNumber('id');
+            Route::delete('/blog/articles/{id}', [BlogController::class, 'deleteArticle'])->whereNumber('id');
+            Route::post('/blog/categories', [BlogController::class, 'storeCategory']);
+            Route::delete('/blog/categories/{id}', [BlogController::class, 'deleteCategory'])->whereNumber('id');
+            Route::post('/blog/tags', [BlogController::class, 'storeTag']);
+            Route::delete('/blog/tags/{id}', [BlogController::class, 'deleteTag'])->whereNumber('id');
+            Route::post('/blog/ai-generate', [BlogController::class, 'generateAi']);
         });
     });
 }
@@ -64,6 +75,23 @@ Route::get('/produk', function (PricingService $pricingService) {
 
 Route::get('/solusi', function () {
     return Inertia::render('Public/Solutions');
+});
+
+Route::get('/solusi/{slug}', function (string $slug) {
+    $solution = PublicSolutionCatalog::find($slug);
+    if (! $solution) {
+        abort(404);
+    }
+
+    $related = array_values(array_filter(
+        PublicSolutionCatalog::all(),
+        fn ($item) => $item['slug'] !== $slug
+    ));
+
+    return Inertia::render('Public/SolutionDetail', [
+        'solution' => $solution,
+        'related' => array_slice($related, 0, 3),
+    ]);
 });
 
 Route::get('/harga', function (PricingService $pricingService) {
@@ -104,6 +132,15 @@ Route::get('/sitemap.xml', function () {
         $urls[] = ['loc' => "{$baseUrl}/fitur/{$slug}", 'priority' => '0.8'];
     }
 
+    foreach (PublicSolutionCatalog::slugs() as $slug) {
+        $urls[] = ['loc' => "{$baseUrl}/solusi/{$slug}", 'priority' => '0.8'];
+    }
+
+    $urls[] = ['loc' => "{$baseUrl}/artikel", 'priority' => '0.9'];
+    foreach (app(\App\Services\BlogService::class)->publishedSlugs() as $slug) {
+        $urls[] = ['loc' => "{$baseUrl}/artikel/{$slug}", 'priority' => '0.8'];
+    }
+
     $items = '';
     foreach ($urls as $u) {
         $items .= "    <url>\n"
@@ -124,6 +161,9 @@ Route::get('/sitemap.xml', function () {
         'Cache-Control' => 'public, max-age=3600',
     ]);
 });
+
+Route::get('/artikel', [BlogController::class, 'index']);
+Route::get('/artikel/{slug}', [BlogController::class, 'show']);
 
 Route::get('/login', function () {
     return Inertia::render('Auth/Login');
@@ -227,6 +267,15 @@ if (! filter_var(env('OPS_SUBDOMAIN_ONLY', false), FILTER_VALIDATE_BOOLEAN)) {
             Route::post('/logs/clear', [PlatformOpsController::class, 'clearLaravelLog']);
             Route::put('/tenants/{id}/zone', [PlatformOpsController::class, 'pinTenantZone'])->whereNumber('id');
             Route::put('/tenants/{id}/plan', [PlatformOpsController::class, 'updateTenantPlan'])->whereNumber('id');
+
+            Route::post('/blog/articles', [BlogController::class, 'storeArticle']);
+            Route::post('/blog/articles/{id}', [BlogController::class, 'updateArticle'])->whereNumber('id');
+            Route::delete('/blog/articles/{id}', [BlogController::class, 'deleteArticle'])->whereNumber('id');
+            Route::post('/blog/categories', [BlogController::class, 'storeCategory']);
+            Route::delete('/blog/categories/{id}', [BlogController::class, 'deleteCategory'])->whereNumber('id');
+            Route::post('/blog/tags', [BlogController::class, 'storeTag']);
+            Route::delete('/blog/tags/{id}', [BlogController::class, 'deleteTag'])->whereNumber('id');
+            Route::post('/blog/ai-generate', [BlogController::class, 'generateAi']);
         });
     });
 }
@@ -340,8 +389,14 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
             Route::post('payroll/run', [HrPortalController::class, 'runPayroll']);
             Route::post('payroll/config', [HrPortalController::class, 'savePayrollConfig']);
             Route::post('payroll/{id}/recalculate', [HrPortalController::class, 'recalculatePayroll'])->whereNumber('id');
+            Route::post('payroll/{id}/bonus', [HrPortalController::class, 'applyPayrollBonus'])->whereNumber('id');
             Route::post('payroll/{runId}/payslips/{payslipId}', [HrPortalController::class, 'revisePayslip'])->whereNumber(['runId', 'payslipId']);
             Route::post('payroll/{id}/submit-finance', [HrPortalController::class, 'submitPayrollToFinance'])->whereNumber('id');
+            Route::post('payroll/severance', [HrPortalController::class, 'storeSeverance']);
+            Route::get('payroll/severance/{id}/pdf', [HrPortalController::class, 'downloadSeverancePdf'])->whereNumber('id');
+            Route::get('payroll/1721-a1/{employeeId}/{year}/pdf', [HrPortalController::class, 'download1721A1Pdf'])->whereNumber(['employeeId', 'year']);
+            Route::get('payroll/reports/pph21-csv', [HrPortalController::class, 'exportPph21Report']);
+            Route::get('payroll/reports/bpjs-csv', [HrPortalController::class, 'exportBpjsReport']);
         });
         Route::middleware(EnsurePlanFeature::class . ':performance')->group(function () {
             Route::get('performance', [HrPortalController::class, 'performance']);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsurePlatformAdmin;
+use App\Services\BlogService;
 use App\Services\StorageZoneService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,9 +18,10 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PlatformOpsController extends Controller
 {
-    public function __construct(private readonly StorageZoneService $storageZoneService)
-    {
-    }
+    public function __construct(
+        private readonly StorageZoneService $storageZoneService,
+        private readonly BlogService $blogService,
+    ) {}
 
     public function showLogin(Request $request): Response|RedirectResponse
     {
@@ -124,6 +126,12 @@ class PlatformOpsController extends Controller
             'tenants' => $data['tenants'],
             'backupLogs' => $data['backupLogs'],
             's3DriverInstalled' => $data['s3DriverInstalled'],
+            'blog' => [
+                'articles' => $this->blogService->listAdminArticles(),
+                'categories' => $this->blogService->listCategories(),
+                'tags' => $this->blogService->listTags(),
+                'geminiConfigured' => trim((string) config('services.gemini.api_key')) !== '',
+            ],
             'security' => [
                 'opsDomain' => (string) config('platform.ops_domain', 'ops.tepathr.id'),
                 'cdnBaseUrl' => (string) (config('platform.cdn_base_url') ?: 'https://cdn.tepathr.id'),
