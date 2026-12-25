@@ -3,7 +3,7 @@
 <head>
     @php
         $isLanding = request()->is('/');
-        $isPublicSeoPage = request()->is('/', 'produk', 'solusi', 'harga', 'konsultasi', 'fitur/*');
+        $isPublicSeoPage = request()->is('/', 'produk', 'solusi', 'solusi/*', 'harga', 'konsultasi', 'fitur/*', 'artikel', 'artikel/*');
         $configuredUrl = rtrim((string) config('app.url', ''), '/');
         $requestUrl = rtrim((string) request()->getSchemeAndHttpHost(), '/');
         $appUrl = ($configuredUrl !== '' && ! str_contains($configuredUrl, 'localhost') && ! str_contains($configuredUrl, '127.0.0.1'))
@@ -15,6 +15,10 @@
         $canonicalUrl = $isLanding ? $appUrl . '/' : ($appUrl . '/' . ltrim(request()->path(), '/'));
         $logoUrl = $appUrl . '/assets/logo/logo.png';
         $ogImageUrl = $appUrl . '/assets/og/og-tepathr.jpg';
+        $ogImageType = 'image/jpeg';
+        $ogImageAlt = 'TepatHR.ID - Software HRIS & Payroll Modern untuk Bisnis Indonesia';
+        $ogType = 'website';
+        $articleBlogPosting = null;
         $seoTitle = 'TepatHR.ID — Aplikasi HRIS Terintegrasi untuk Absensi, Payroll & SDM';
         $seoDesc = 'Platform HRIS & Payroll Service modern Indonesia: Modul Absensi (GPS Geofencing, kamera selfie, shift, cuti, KPI, training), Payroll Service (BPJS, PPh 21 TER PP 58/2023, ekspor CSV payroll), dan Aplikasi Karyawan Mandiri (ESS).';
         $seoKeywords = 'software hris indonesia, aplikasi absensi gps selfie, payroll service indonesia, software payroll pph 21 ter, pp 58 2023, aplikasi karyawan ess, tepathr';
@@ -46,6 +50,51 @@
                 $seoDesc = $feat['seo_description'] ?: $feat['subtitle'];
                 $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Produk & Fitur', 'item' => $appUrl . '/produk'];
                 $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 3, 'name' => $feat['title'], 'item' => $canonicalUrl];
+            }
+        } elseif (request()->is('solusi/*')) {
+            $slug = (string) request()->route('slug');
+            $sol = \App\Services\PublicSolutionCatalog::find($slug);
+            if ($sol) {
+                $seoTitle = $sol['title'] . ' — Solusi TepatHR.ID';
+                $seoDesc = $sol['seo_description'] ?: $sol['subtitle'];
+                $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Solusi', 'item' => $appUrl . '/solusi'];
+                $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 3, 'name' => $sol['title'], 'item' => $canonicalUrl];
+            }
+        } elseif (request()->is('artikel')) {
+            $seoTitle = 'Artikel & Panduan HRIS, Payroll & Pajak — TepatHR.ID';
+            $seoDesc = 'Kumpulan artikel dan panduan HRIS, absensi GPS, perhitungan payroll, PPh 21 TER PP 58/2023, Formulir 1721-A1, dan regulasi ketenagakerjaan Indonesia.';
+            $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Artikel', 'item' => $appUrl . '/artikel'];
+        } elseif (request()->is('artikel/*')) {
+            $slug = (string) request()->route('slug');
+            $art = app(\App\Services\BlogService::class)->findPublishedBySlug($slug);
+            if ($art) {
+                $ogType = 'article';
+                $seoTitle = ($art['meta_title'] ?: $art['title']) . ' — TepatHR.ID';
+                $seoDesc = $art['meta_description'] ?: ($art['excerpt'] ?: $seoDesc);
+                if (! empty($art['focus_keyword'])) {
+                    $seoKeywords = $art['focus_keyword'];
+                }
+                if (! empty($art['cover_image_url'])) {
+                    $cov = (string) $art['cover_image_url'];
+                    $ogImageUrl = str_starts_with($cov, 'http') ? $cov : ($appUrl . '/' . ltrim($cov, '/'));
+                    $ogImageType = str_ends_with(strtolower($ogImageUrl), '.png') ? 'image/png' : 'image/jpeg';
+                }
+                $ogImageAlt = $art['cover_image_alt'] ?: $art['title'];
+                $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Artikel', 'item' => $appUrl . '/artikel'];
+                $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 3, 'name' => $art['title'], 'item' => $canonicalUrl];
+                $pubIso = ! empty($art['published_at']) ? \Carbon\Carbon::parse($art['published_at'])->toAtomString() : now()->toAtomString();
+                $modIso = ! empty($art['updated_at']) ? \Carbon\Carbon::parse($art['updated_at'])->toAtomString() : $pubIso;
+                $articleBlogPosting = [
+                    '@type' => 'BlogPosting',
+                    'headline' => $art['title'],
+                    'description' => $seoDesc,
+                    'image' => $ogImageUrl,
+                    'author' => ['@type' => 'Organization', 'name' => $art['author_name'] ?: 'Tim Redaksi TepatHR.ID'],
+                    'publisher' => ['@type' => 'Organization', 'name' => 'TepatHR.ID', 'logo' => ['@type' => 'ImageObject', 'url' => $logoUrl]],
+                    'datePublished' => $pubIso,
+                    'dateModified' => $modIso,
+                    'mainEntityOfPage' => ['@type' => 'WebPage', '@id' => $canonicalUrl],
+                ];
             }
         }
 
@@ -168,6 +217,10 @@
                 ];
             }
 
+            if ($articleBlogPosting) {
+                $graph[] = $articleBlogPosting;
+            }
+
             $jsonLd = [
                 '@context' => 'https://schema.org',
                 '@graph' => $graph,
@@ -194,7 +247,7 @@
         <link rel="preload" as="image" href="/assets/logo/logo.png">
 
         <!-- Open Graph / Facebook / WhatsApp / LinkedIn -->
-        <meta property="og:type" content="website">
+        <meta property="og:type" content="{{ $ogType }}">
         <meta property="og:locale" content="id_ID">
         <meta property="og:site_name" content="TepatHR.ID">
         <meta property="og:url" content="{{ $canonicalUrl }}">
@@ -202,10 +255,10 @@
         <meta property="og:description" content="{{ $seoDesc }}">
         <meta property="og:image" content="{{ $ogImageUrl }}">
         <meta property="og:image:secure_url" content="{{ $ogImageUrl }}">
-        <meta property="og:image:type" content="image/jpeg">
+        <meta property="og:image:type" content="{{ $ogImageType }}">
         <meta property="og:image:width" content="1200">
         <meta property="og:image:height" content="630">
-        <meta property="og:image:alt" content="TepatHR.ID - Software HRIS & Payroll Modern untuk Bisnis Indonesia">
+        <meta property="og:image:alt" content="{{ $ogImageAlt }}">
 
         <!-- Schema.org Microdata (Fallback WhatsApp & Google) -->
         <meta itemprop="name" content="{{ $seoTitle }}">
