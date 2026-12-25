@@ -41,6 +41,8 @@ export default function OpsDashboard({
     operator = {},
     stats = {},
     localDisk = {},
+    serverTelemetry = {},
+    charts = {},
     zones = [],
     tenants = [],
     backupLogs = [],
@@ -62,6 +64,8 @@ export default function OpsDashboard({
     });
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [tenantSearch, setTenantSearch] = useState('');
+    const [chartMetric, setChartMetric] = useState('attendances');
+    const [refreshing, setRefreshing] = useState(false);
     const [zoneModalOpen, setZoneModalOpen] = useState(false);
     const [editingZone, setEditingZone] = useState(null);
     const [migrateModalOpen, setMigrateModalOpen] = useState(false);
@@ -182,6 +186,24 @@ export default function OpsDashboard({
     const handleLogout = () => {
         router.post(`${opsBasePath}/logout`);
     };
+
+    const handleRefreshMetrics = () => {
+        setRefreshing(true);
+        router.reload({
+            only: ['stats', 'localDisk', 'serverTelemetry', 'charts'],
+            onFinish: () => setRefreshing(false),
+        });
+    };
+
+    const dailySeries = charts?.daily || [];
+    const maxSeriesValue = Math.max(
+        1,
+        ...dailySeries.map((d) => Number(d[chartMetric] || 0))
+    );
+    const totalSeriesValue = dailySeries.reduce(
+        (acc, d) => acc + Number(d[chartMetric] || 0),
+        0
+    );
 
     const filteredTenants = tenants.filter((t) => {
         const q = tenantSearch.trim().toLowerCase();
@@ -384,32 +406,183 @@ export default function OpsDashboard({
                                 </div>
                             </div>
 
-                            {/* Local Disk Bar */}
-                            <div className="bg-white rounded-xl border border-[#DCE5F5] p-4">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
+                            {/* VPS Uptime & Health Strip */}
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">
                                     <div className="flex items-center gap-2">
-                                        <span className="text-xs font-bold text-[#0A1E46]">Disk Server Lokal</span>
-                                        <span className="text-[11px] text-slate-400 font-mono hidden md:inline">{localDisk.path}</span>
+                                        <span className={`w-2.5 h-2.5 rounded-full ${serverTelemetry.db_online !== false ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                                        <span className="font-bold text-[#0A1E46]">{serverTelemetry.hostname || 'VPS Server'}</span>
+                                        <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold text-[11px]">
+                                            Online
+                                        </span>
                                     </div>
-                                    <div className="text-xs font-semibold text-slate-700 tabular-nums">
-                                        {localDisk.used_formatted || '0 B'} / {localDisk.total_formatted || '0 B'} ({diskPercent}%) • Sisa {localDisk.free_formatted || '0 B'}
+                                    <div className="text-slate-500">
+                                        Uptime: <strong className="text-[#0A1E46] tabular-nums">{serverTelemetry.uptime_formatted || '-'}</strong>
+                                    </div>
+                                    <div className="text-slate-500">
+                                        DB Latency: <strong className="text-[#0A1E46] tabular-nums">{serverTelemetry.db_latency_ms ?? 0} ms</strong>
+                                    </div>
+                                    <div className="text-slate-500 hidden sm:block">
+                                        PHP <strong className="text-[#0A1E46] font-mono">{serverTelemetry.php_version || '-'}</strong> • Laravel <strong className="text-[#0A1E46] font-mono">{serverTelemetry.laravel_version || '-'}</strong>
                                     </div>
                                 </div>
-                                <div className="w-full h-2 bg-[#E8EFFA] rounded-full overflow-hidden">
-                                    <div
-                                        className={`h-full rounded-full ${diskHigh ? 'bg-rose-600' : 'bg-[#0E3A8F]'}`}
-                                        style={{ width: `${Math.min(100, Math.max(2, diskPercent))}%` }}
-                                    />
+                                <div className="flex items-center gap-3 shrink-0">
+                                    <span className="text-[11px] text-slate-400 font-mono">{serverTelemetry.server_time || ''}</span>
+                                    <button
+                                        type="button"
+                                        onClick={handleRefreshMetrics}
+                                        disabled={refreshing}
+                                        className="px-3 py-1.5 rounded-lg border border-[#D4E0F2] bg-[#F4F7FC] hover:bg-[#E8EFFA] text-xs font-semibold text-[#0E3A8F] disabled:opacity-50 transition"
+                                    >
+                                        {refreshing ? 'Memuat...' : 'Refresh'}
+                                    </button>
                                 </div>
-                                {diskHigh && (
-                                    <div className="mt-2 flex items-center justify-between text-xs text-rose-700">
-                                        <span>Kapasitas melewati 80%. Disarankan tambah Object Storage dan migrasikan berkas.</span>
-                                        <button type="button" onClick={() => setActiveTab('zones')} className="font-bold underline">
-                                            Atur Zona
-                                        </button>
-                                    </div>
-                                )}
                             </div>
+
+                            {/* 7-Day Activity Chart + VPS Resource Telemetry */}
+                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                                {/* Left 2 cols: 7-Day Bar Chart */}
+                                <div className="lg:col-span-2 bg-white rounded-xl border border-[#DCE5F5] p-5 flex flex-col justify-between">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                                        <div>
+                                            <h2 className="text-sm font-bold text-[#0A1E46]">Aktivitas 7 Hari Terakhir</h2>
+                                            <p className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
+                                                Total periode: <strong className="text-[#0A1E46]">{totalSeriesValue}</strong> entri
+                                            </p>
+                                        </div>
+                                        <div className="inline-flex p-1 rounded-lg bg-[#F4F7FC] border border-[#DCE5F5] text-[11px] font-semibold">
+                                            {[
+                                                { id: 'attendances', label: 'Absensi' },
+                                                { id: 'files', label: 'Berkas' },
+                                                { id: 'orders', label: 'Order' },
+                                            ].map((m) => (
+                                                <button
+                                                    key={m.id}
+                                                    type="button"
+                                                    onClick={() => setChartMetric(m.id)}
+                                                    className={`px-2.5 py-1 rounded-md transition ${
+                                                        chartMetric === m.id
+                                                            ? 'bg-[#0E3A8F] text-white'
+                                                            : 'text-slate-600 hover:text-[#0E3A8F]'
+                                                    }`}
+                                                >
+                                                    {m.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div className="h-44 flex items-end justify-between gap-2.5 pt-4 border-b border-[#E8EFFA] pb-2">
+                                        {dailySeries.map((item) => {
+                                            const val = Number(item[chartMetric] || 0);
+                                            const pct = val > 0 ? Math.max(8, Math.round((val / maxSeriesValue) * 100)) : 3;
+                                            return (
+                                                <div key={item.date} className="flex-1 h-full flex flex-col items-center justify-end gap-1.5 group">
+                                                    <span className="text-[11px] font-bold text-[#0A1E46] tabular-nums">
+                                                        {val}
+                                                    </span>
+                                                    <div className="w-full max-w-[44px] flex-1 flex items-end">
+                                                        <div
+                                                            className={`w-full rounded-t-lg transition-all ${
+                                                                val > 0 ? 'bg-[#0E3A8F] group-hover:bg-[#0A1E46]' : 'bg-[#E2ECFB]'
+                                                            }`}
+                                                            style={{ height: `${pct}%` }}
+                                                        />
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                    <div className="flex items-center justify-between gap-2.5 pt-2">
+                                        {dailySeries.map((item) => (
+                                            <div key={item.date} className="flex-1 text-center text-[11px] text-slate-500 font-medium">
+                                                {item.label}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Right 1 col: VPS CPU / RAM / Disk / Queue */}
+                                <div className="bg-white rounded-xl border border-[#DCE5F5] p-5 space-y-4">
+                                    <div className="flex items-center justify-between">
+                                        <h2 className="text-sm font-bold text-[#0A1E46]">Resource VPS</h2>
+                                        <span className="text-[11px] text-slate-400 font-mono">
+                                            {serverTelemetry.cpu_cores || 1} vCPU
+                                        </span>
+                                    </div>
+
+                                    <div className="space-y-3.5 text-xs">
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1">
+                                                <span className="font-semibold text-slate-600">CPU Load (1m)</span>
+                                                <span className="font-bold text-[#0A1E46] tabular-nums">
+                                                    {serverTelemetry.load_1m ?? 0} ({serverTelemetry.cpu_percent ?? 0}%)
+                                                </span>
+                                            </div>
+                                            <div className="w-full h-2 bg-[#E8EFFA] rounded-full overflow-hidden">
+                                                <div
+                                                    className={`h-full rounded-full ${(serverTelemetry.cpu_percent ?? 0) >= 85 ? 'bg-rose-600' : 'bg-[#0E3A8F]'}`}
+                                                    style={{ width: `${Math.min(100, Math.max(3, Number(serverTelemetry.cpu_percent || 0)))}%` }}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1">
+                                                <span className="font-semibold text-slate-600">Memori (RAM)</span>
+                                                <span className="font-bold text-[#0A1E46] tabular-nums">
+                                                    {serverTelemetry.ram_used_formatted} / {serverTelemetry.ram_total_formatted}
+                                                </span>
+                                            </div>
+                                            <div className="w-full h-2 bg-[#E8EFFA] rounded-full overflow-hidden">
+                                                <div
+                                                    className={`h-full rounded-full ${(serverTelemetry.ram_percent ?? 0) >= 85 ? 'bg-rose-600' : 'bg-[#0A1E46]'}`}
+                                                    style={{ width: `${Math.min(100, Math.max(3, Number(serverTelemetry.ram_percent || 0)))}%` }}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <div className="flex items-center justify-between mb-1">
+                                                <span className="font-semibold text-slate-600">Disk Server</span>
+                                                <span className="font-bold text-[#0A1E46] tabular-nums">
+                                                    {localDisk.used_formatted || '0 B'} / {localDisk.total_formatted || '0 B'} ({diskPercent}%)
+                                                </span>
+                                            </div>
+                                            <div className="w-full h-2 bg-[#E8EFFA] rounded-full overflow-hidden">
+                                                <div
+                                                    className={`h-full rounded-full ${diskHigh ? 'bg-rose-600' : 'bg-[#0E3A8F]'}`}
+                                                    style={{ width: `${Math.min(100, Math.max(2, diskPercent))}%` }}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="pt-3 border-t border-[#E8EFFA] grid grid-cols-2 gap-2.5 text-xs">
+                                        <div className="p-2.5 rounded-lg bg-[#F4F7FC]">
+                                            <div className="text-[10px] text-slate-500 font-semibold uppercase">Queue Pending</div>
+                                            <div className="text-sm font-extrabold text-[#0A1E46] mt-0.5 tabular-nums">
+                                                {serverTelemetry.queue_pending ?? 0}
+                                            </div>
+                                        </div>
+                                        <div className="p-2.5 rounded-lg bg-[#F4F7FC]">
+                                            <div className="text-[10px] text-slate-500 font-semibold uppercase">Queue Failed</div>
+                                            <div className={`text-sm font-extrabold mt-0.5 tabular-nums ${(serverTelemetry.queue_failed ?? 0) > 0 ? 'text-rose-600' : 'text-[#0A1E46]'}`}>
+                                                {serverTelemetry.queue_failed ?? 0}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {diskHigh && (
+                                <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between text-xs text-rose-800">
+                                    <span>Kapasitas disk lokal melewati 80%. Tambahkan Object Storage dan migrasikan berkas agar disk tetap lega.</span>
+                                    <button type="button" onClick={() => setActiveTab('zones')} className="font-bold underline shrink-0 ml-3">
+                                        Atur Zona
+                                    </button>
+                                </div>
+                            )}
 
                             {/* Tenant Table */}
                             <div className="bg-white rounded-xl border border-[#DCE5F5] overflow-hidden">

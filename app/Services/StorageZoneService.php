@@ -852,11 +852,180 @@ class StorageZoneService
                 'used_formatted' => $this->formatBytes($localDisk['used_bytes']),
                 'free_formatted' => $this->formatBytes($localDisk['free_bytes']),
             ],
+            'serverTelemetry' => $this->getServerTelemetry(),
+            'charts' => $this->getPlatformChartData(),
             'zones' => $zones,
             'tenants' => $tenants,
             'backupLogs' => $backupLogs,
             's3DriverInstalled' => $this->isS3DriverInstalled(),
         ];
+    }
+
+    public function getServerTelemetry(): array
+    {
+        // 1. Uptime VPS (Linux /proc/uptime)
+        $uptimeSeconds = null;
+        if (@is_readable('/proc/uptime')) {
+            $raw = trim((string) @file_get_contents('/proc/uptime'));
+            if ($raw !== '') {
+                $parts = explode(' ', $raw);
+                $uptimeSeconds = (int) floor((float) ($parts[0] ?? 0));
+            }
+        }
+
+        // 2. CPU Cores & Load Average
+        $cpuCores = 1;
+        if (@is_readable('/proc/cpuinfo')) {
+            $cpuinfo = (string) @file_get_contents('/proc/cpuinfo');
+            $matches = [];
+            if (preg_match_all('/^processor\s*:/m', $cpuinfo, $matches) && count($matches[0]) > 0) {
+                $cpuCores = count($matches[0]);
+            }
+        }
+        $load = function_exists('sys_getloadavg') ? (@sys_getloadavg() ?: [0.0, 0.0, 0.0]) : [0.0, 0.0, 0.0];
+        $load1m = round((float) ($load[0] ?? 0.0), 2);
+        $load5m = round((float) ($load[1] ?? 0.0), 2);
+        $load15m = round((float) ($load[2] ?? 0.0), 2);
+        $cpuPercent = $cpuCores > 0 ? min(100, round(($load1m / $cpuCores) * 100, 1)) : 0.0;
+
+        // 3. RAM Usage (Linux /proc/meminfo)
+        $ramTotal = 0;
+        $ramUsed = 0;
+        $ramAvailable = 0;
+        if (@is_readable('/proc/meminfo')) {
+            $meminfo = (string) @file_get_contents('/proc/meminfo');
+            if (preg_match('/MemTotal:\s+(\d+)\s+kB/i', $meminfo, $m)) {
+                $ramTotal = (int) $m[1] * 1024;
+            }
+            if (preg_match('/MemAvailable:\s+(\d+)\s+kB/i', $meminfo, $m)) {
+                $ramAvailable = (int) $m[1] * 1024;
+            } elseif (preg_match('/MemFree:\s+(\d+)\s+kB/i', $meminfo, $m)) {
+                $ramAvailable = (int) $m[1] * 1024;
+            }
+            $ramUsed = max(0, $ramTotal - $ramAvailable);
+        }
+        $ramPercent = $ramTotal > 0 ? round(($ramUsed / $ramTotal) * 100, 1) : 0.0;
+
+        // 4. DB Latency
+        $dbStart = microtime(true);
+        $dbOnline = true;
+        try {
+            DB::select('SELECT 1');
+        } catch (\Throwable) {
+            $dbOnline = false;
+        }
+        $dbLatencyMs = round((microtime(true) - $dbStart) * 1000, 1);
+
+        // 5. Queue Jobs
+        $queuePending = Schema::hasTable('jobs') ? (int) DB::table('jobs')->count() : 0;
+        $queueFailed = Schema::hasTable('failed_jobs') ? (int) DB::table('failed_jobs')->count() : 0;
+
+        return [
+            'hostname' => (string) (gethostname() ?: 'vps-server'),
+            'os' => PHP_OS_FAMILY . ' ' . php_uname('r'),
+            'php_version' => PHP_VERSION,
+            'laravel_version' => app()->version(),
+            'server_time' => now('Asia/Jakarta')->format('d M Y, H:i:s') . ' WIB',
+            'uptime_seconds' => $uptimeSeconds,
+            'uptime_formatted' => $uptimeSeconds !== null ? $this->formatUptime($uptimeSeconds) : 'N/A (Non-Linux)',
+            'cpu_cores' => $cpuCores,
+            'load_1m' => $load1m,
+            'load_5m' => $load5m,
+            'load_15m' => $load15m,
+            'cpu_percent' => $cpuPercent,
+            'ram_total_bytes' => $ramTotal,
+            'ram_used_bytes' => $ramUsed,
+            'ram_total_formatted' => $ramTotal > 0 ? $this->formatBytes($ramTotal) : 'N/A',
+            'ram_used_formatted' => $ramTotal > 0 ? $this->formatBytes($ramUsed) : 'N/A',
+            'ram_percent' => $ramPercent,
+            'db_online' => $dbOnline,
+            'db_latency_ms' => $dbLatencyMs,
+            'queue_pending' => $queuePending,
+            'queue_failed' => $queueFailed,
+        ];
+    }
+
+    public function getPlatformChartData(): array
+    {
+        $days = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $d = now('Asia/Jakarta')->subDays($i);
+            $key = $d->format('Y-m-d');
+            $days[$key] = [
+                'date' => $key,
+                'label' => $d->format('d M'),
+                'attendances' => 0,
+                'files' => 0,
+                'orders' => 0,
+            ];
+        }
+
+        $startDate = array_key_first($days);
+
+        if (Schema::hasTable('attendances')) {
+            $attRows = DB::table('attendances')
+                ->where('created_at', '>=', $startDate . ' 00:00:00')
+                ->selectRaw('DATE(created_at) as d, COUNT(*) as cnt')
+                ->groupBy('d')
+                ->pluck('cnt', 'd');
+            foreach ($attRows as $d => $cnt) {
+                if (isset($days[$d])) {
+                    $days[$d]['attendances'] = (int) $cnt;
+                }
+            }
+        }
+
+        if (Schema::hasTable('stored_files')) {
+            $fileRows = DB::table('stored_files')
+                ->whereNull('deleted_at')
+                ->where('created_at', '>=', $startDate . ' 00:00:00')
+                ->selectRaw('DATE(created_at) as d, COUNT(*) as cnt')
+                ->groupBy('d')
+                ->pluck('cnt', 'd');
+            foreach ($fileRows as $d => $cnt) {
+                if (isset($days[$d])) {
+                    $days[$d]['files'] = (int) $cnt;
+                }
+            }
+        }
+
+        if (Schema::hasTable('registration_orders')) {
+            $ordRows = DB::table('registration_orders')
+                ->where('created_at', '>=', $startDate . ' 00:00:00')
+                ->selectRaw('DATE(created_at) as d, COUNT(*) as cnt')
+                ->groupBy('d')
+                ->pluck('cnt', 'd');
+            foreach ($ordRows as $d => $cnt) {
+                if (isset($days[$d])) {
+                    $days[$d]['orders'] = (int) $cnt;
+                }
+            }
+        }
+
+        return [
+            'daily' => array_values($days),
+        ];
+    }
+
+    private function formatUptime(int $seconds): string
+    {
+        if ($seconds < 60) {
+            return $seconds . ' dtk';
+        }
+        $days = intdiv($seconds, 86400);
+        $hours = intdiv($seconds % 86400, 3600);
+        $mins = intdiv($seconds % 3600, 60);
+
+        $parts = [];
+        if ($days > 0) {
+            $parts[] = $days . ' hari';
+        }
+        if ($hours > 0) {
+            $parts[] = $hours . 'j';
+        }
+        $parts[] = $mins . 'm';
+
+        return implode(' ', $parts);
     }
 
     public function formatBytes(int $bytes): string
