@@ -24,6 +24,9 @@ const EMPTY_TRAINING = {
     end_time: '16:00',
     max_participants: '',
     description: '',
+    thumbnail: null,
+    thumbnail_preview: '',
+    remove_thumbnail: false,
     auto_record_attendance: true,
     require_attendance_proof: true,
 };
@@ -65,6 +68,7 @@ export default function TrainingManagement({
         claim_date: '',
         hr_note: '',
         certificate_url: '',
+        certificate_file: null,
         score: '',
     });
 
@@ -94,6 +98,9 @@ export default function TrainingManagement({
             end_time: tr.end_time || '',
             max_participants: tr.max_participants ?? '',
             description: tr.description || '',
+            thumbnail: null,
+            thumbnail_preview: tr.thumbnail_preview_url || '',
+            remove_thumbnail: false,
             auto_record_attendance: Boolean(tr.auto_record_attendance),
             require_attendance_proof: Boolean(tr.require_attendance_proof),
         });
@@ -103,6 +110,7 @@ export default function TrainingManagement({
     const submitTraining = (e) => {
         e.preventDefault();
         const opts = {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
                 setShowTrainingModal(false);
@@ -111,7 +119,7 @@ export default function TrainingManagement({
             },
         };
         if (editingId) {
-            form.put(`/portal/hr/trainings/${editingId}`, opts);
+            router.post(`/portal/hr/trainings/${editingId}`, { ...form.data, _method: 'put' }, opts);
         } else {
             form.post('/portal/hr/trainings', opts);
         }
@@ -158,6 +166,7 @@ export default function TrainingManagement({
             claim_date: String(enr.claim_date || enr.training_start_date || new Date().toISOString().slice(0, 10)).slice(0, 10),
             hr_note: enr.hr_note || '',
             certificate_url: enr.certificate_url || '',
+            certificate_file: null,
             score: enr.score ?? '',
         });
     };
@@ -166,6 +175,7 @@ export default function TrainingManagement({
         e.preventDefault();
         if (!reviewTarget) return;
         reviewForm.post(`/portal/hr/trainings/enrollments/${reviewTarget.id}/review`, {
+            forceFormData: true,
             preserveScroll: true,
             onSuccess: () => setReviewTarget(null),
         });
@@ -185,6 +195,15 @@ export default function TrainingManagement({
             {Object.keys(pageErrors).length > 0 && (
                 <div className="mb-4 px-4 py-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
                     {Object.values(pageErrors)[0]}
+                </div>
+            )}
+            {(stats.other_branch_pending_claims ?? 0) > 0 && (
+                <div className="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+                    Terdapat <strong>{stats.other_branch_pending_claims} klaim hadir susulan</strong> menunggu verifikasi di cabang lain
+                    {stats.other_branch_claim_names?.length > 0 && (
+                        <> (<strong>{stats.other_branch_claim_names.join(', ')}</strong>)</>
+                    )}
+                    . Ubah filter cabang di pojok kanan atas ke <strong>Semua Cabang</strong> untuk meninjau.
                 </div>
             )}
 
@@ -330,16 +349,27 @@ export default function TrainingManagement({
                                 {trainings.map((tr) => (
                                     <tr key={tr.id} className="hover:bg-slate-50/70">
                                         <td className="px-4 py-3">
-                                            <div className="font-semibold text-slate-900 text-sm">{tr.title}</div>
-                                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-medium">
-                                                    {typeOptions[tr.type] || tr.type}
-                                                </span>
-                                                {tr.require_attendance_proof && (
-                                                    <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-slate-500 text-[10.5px]">
-                                                        Wajib Bukti Foto
-                                                    </span>
+                                            <div className="flex items-center gap-3">
+                                                {tr.thumbnail_preview_url && (
+                                                    <img
+                                                        src={tr.thumbnail_preview_url}
+                                                        alt={tr.title}
+                                                        className="w-14 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                                                    />
                                                 )}
+                                                <div>
+                                                    <div className="font-semibold text-slate-900 text-sm">{tr.title}</div>
+                                                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                                                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-medium">
+                                                            {typeOptions[tr.type] || tr.type}
+                                                        </span>
+                                                        {tr.require_attendance_proof && (
+                                                            <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-slate-500 text-[10.5px]">
+                                                                Wajib Bukti Foto
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                </div>
                                             </div>
                                         </td>
                                         <td className="px-4 py-3 whitespace-nowrap font-mono text-slate-700">
@@ -487,6 +517,19 @@ export default function TrainingManagement({
                                                 {enr.attendance_synced_at && (
                                                     <div className="text-[10px] text-emerald-700 mt-0.5">Tercatat di Absensi Harian</div>
                                                 )}
+                                                {(enr.score !== null && enr.score !== undefined && enr.score !== '') && (
+                                                    <div className="text-[10.5px] font-semibold text-slate-700 mt-0.5">Nilai: {enr.score}</div>
+                                                )}
+                                                {enr.certificate_preview_url && (
+                                                    <a
+                                                        href={enr.certificate_preview_url}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-block text-[10.5px] font-semibold text-slate-900 underline mt-0.5"
+                                                    >
+                                                        Unduh Sertifikat
+                                                    </a>
+                                                )}
                                             </td>
                                             <td className="px-4 py-3 text-right whitespace-nowrap">
                                                 <button
@@ -629,6 +672,39 @@ export default function TrainingManagement({
                                     <label className="block text-xs font-medium text-slate-600 mb-1">Kuota Maks.</label>
                                     <input type="number" min="1" value={form.data.max_participants} onChange={(e) => form.setData('max_participants', e.target.value)} placeholder="Tak terbatas" className={inputCls} />
                                 </div>
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Thumbnail / Banner Kegiatan (Opsional)</label>
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(e) => {
+                                        const file = e.target.files?.[0] || null;
+                                        form.setData((prev) => ({
+                                            ...prev,
+                                            thumbnail: file,
+                                            thumbnail_preview: file ? URL.createObjectURL(file) : prev.thumbnail_preview,
+                                            remove_thumbnail: false,
+                                        }));
+                                    }}
+                                    className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-900 file:text-white file:font-semibold"
+                                />
+                                {form.data.thumbnail_preview && !form.data.remove_thumbnail && (
+                                    <div className="mt-2 flex items-center gap-3 p-2 rounded-lg border border-slate-200 bg-slate-50">
+                                        <img
+                                            src={form.data.thumbnail_preview}
+                                            alt="Preview Thumbnail"
+                                            className="w-20 h-12 rounded-md object-cover border border-slate-200"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => form.setData((prev) => ({ ...prev, thumbnail: null, thumbnail_preview: '', remove_thumbnail: true }))}
+                                            className="text-xs text-rose-600 font-semibold hover:underline"
+                                        >
+                                            Hapus Thumbnail
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                             <div>
                                 <label className="block text-xs font-medium text-slate-600 mb-1">Lokasi / Link Meeting</label>
@@ -778,12 +854,21 @@ export default function TrainingManagement({
                                     <div className="grid grid-cols-2 gap-3">
                                         <div>
                                             <label className="block text-xs font-medium text-slate-600 mb-1">Nilai (0-100)</label>
-                                            <input type="number" min="0" max="100" value={reviewForm.data.score} onChange={(e) => reviewForm.setData('score', e.target.value)} className={inputCls} />
+                                            <input type="number" min="0" max="100" step="0.01" value={reviewForm.data.score} onChange={(e) => reviewForm.setData('score', e.target.value)} className={inputCls} />
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-medium text-slate-600 mb-1">Link Sertifikat</label>
-                                            <input type="text" value={reviewForm.data.certificate_url} onChange={(e) => reviewForm.setData('certificate_url', e.target.value)} placeholder="https://..." className={inputCls} />
+                                            <label className="block text-xs font-medium text-slate-600 mb-1">Upload File Sertifikat (PDF/JPG/PNG)</label>
+                                            <input
+                                                type="file"
+                                                accept=".pdf,.jpg,.jpeg,.png"
+                                                onChange={(e) => reviewForm.setData('certificate_file', e.target.files?.[0] || null)}
+                                                className="w-full text-[11px] text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-lg file:border-0 file:bg-slate-900 file:text-white file:font-semibold"
+                                            />
                                         </div>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-medium text-slate-600 mb-1">Atau Link Sertifikat Eksternal (Opsional)</label>
+                                        <input type="text" value={reviewForm.data.certificate_url} onChange={(e) => reviewForm.setData('certificate_url', e.target.value)} placeholder="https://drive.google.com/..." className={inputCls} />
                                     </div>
                                 </>
                             )}

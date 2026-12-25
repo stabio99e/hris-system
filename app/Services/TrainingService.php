@@ -44,6 +44,9 @@ class TrainingService
                     if (! Schema::hasColumn('trainings', 'end_time')) {
                         $table->time('end_time')->nullable()->after('start_time');
                     }
+                    if (! Schema::hasColumn('trainings', 'thumbnail_url')) {
+                        $table->string('thumbnail_url', 500)->nullable()->after('location');
+                    }
                     if (! Schema::hasColumn('trainings', 'auto_record_attendance')) {
                         $table->boolean('auto_record_attendance')->default(true)->after('max_participants');
                     }
@@ -145,6 +148,7 @@ class TrainingService
                     $row->checked_in_local = AttendanceService::formatLocalTime($row->checked_in_at, $tz);
                     $row->timezone_label = AttendanceService::timezoneLabel($tz);
                     $row->proof_preview_url = $this->resolveHrPreviewUrl($row->proof_photo_url);
+                    $row->certificate_preview_url = $this->resolveHrPreviewUrl($row->certificate_url);
 
                     return $row;
                 });
@@ -161,11 +165,30 @@ class TrainingService
             $tr->synced_count = $list->whereNotNull('attendance_synced_at')->count();
             $tr->auto_record_attendance = (bool) ($tr->auto_record_attendance ?? true);
             $tr->require_attendance_proof = (bool) ($tr->require_attendance_proof ?? true);
+            $tr->thumbnail_preview_url = $this->resolveHrPreviewUrl($tr->thumbnail_url ?? null);
 
             return $tr;
         })->values();
 
         $pendingClaims = $enrollments->where('attendance_status', 'pending_claim')->values();
+
+        $otherBranchPending = 0;
+        $otherBranchNames = [];
+        if ($branchId && ! empty($trainingIds)) {
+            $otherRows = DB::table('training_enrollments')
+                ->join('employees', 'employees.id', '=', 'training_enrollments.employee_id')
+                ->leftJoin('branches', 'branches.id', '=', 'employees.branch_id')
+                ->whereIn('training_enrollments.training_id', $trainingIds)
+                ->where('employees.company_id', $companyId)
+                ->where('employees.branch_id', '!=', $branchId)
+                ->where('training_enrollments.attendance_status', 'pending_claim')
+                ->selectRaw("COALESCE(branches.name, 'Cabang Lain') as branch_name, COUNT(*) as total")
+                ->groupBy('branches.name')
+                ->get();
+
+            $otherBranchPending = (int) $otherRows->sum('total');
+            $otherBranchNames = $otherRows->pluck('branch_name')->values()->all();
+        }
 
         $employees = Employee::where('employment_status', '!=', 'resigned')
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
@@ -184,6 +207,8 @@ class TrainingService
                 'total_participants' => $enrollments->count(),
                 'total_synced' => $enrollments->whereNotNull('attendance_synced_at')->count(),
                 'pending_claims' => $pendingClaims->count(),
+                'other_branch_pending_claims' => $otherBranchPending,
+                'other_branch_claim_names' => $otherBranchNames,
             ],
         ];
     }
@@ -459,6 +484,7 @@ class TrainingService
                 'type_label' => self::TRAINING_TYPES[$tr->type ?? 'internal'] ?? ucfirst((string) ($tr->type ?? 'internal')),
                 'trainer_name' => $tr->provider ?? null,
                 'location' => $tr->location ?? 'Online',
+                'thumbnail_url' => $this->resolveMobileCertificateUrl($tr->thumbnail_url ?? null),
                 'start_date' => $tr->start_date,
                 'end_date' => $tr->end_date,
                 'start_time' => $tr->start_time ? substr((string) $tr->start_time, 0, 5) : null,
@@ -476,7 +502,8 @@ class TrainingService
                 'attendance_note' => $enr->attendance_note ?? null,
                 'hr_note' => $enr->hr_note ?? null,
                 'proof_photo_url' => $enr->proof_photo_url ?? null,
-                'certificate_url' => $enr->certificate_url ?? null,
+                'score' => $enr && $enr->score !== null ? (float) $enr->score : null,
+                'certificate_url' => $enr ? $this->resolveMobileCertificateUrl($enr->certificate_url) : null,
             ];
         })->values();
     }
@@ -639,5 +666,18 @@ class TrainingService
         }
 
         return '/storage/' . ltrim($trimmed, '/');
+    }
+
+    private function resolveMobileCertificateUrl(?string $raw): ?string
+    {
+        if (! $raw) {
+            return null;
+        }
+        $trimmed = trim($raw);
+        if (str_starts_with($trimmed, 'http://') || str_starts_with($trimmed, 'https://')) {
+            return $trimmed;
+        }
+
+        return '/api/v1/mobile/media/attachments?path=' . rawurlencode(ltrim(preg_replace('#^/?storage/#', '', $trimmed), '/'));
     }
 }

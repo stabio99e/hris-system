@@ -26,6 +26,7 @@ class DashboardController extends Controller
 
         $upcomingTrainings = DB::table('trainings')
             ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
             ->orderBy('start_date')
             ->limit(3)
             ->get();

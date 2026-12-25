@@ -191,14 +191,13 @@ class ReimbursementController extends Controller
         if (
             $relative === ''
             || str_contains($relative, '..')
-            || (! str_starts_with($relative, 'reimbursements/') && ! str_starts_with($relative, 'leaves/') && ! str_starts_with($relative, 'attendance/') && ! str_starts_with($relative, 'trainings/'))
+            || (! str_starts_with($relative, 'reimbursements/') && ! str_starts_with($relative, 'leaves/') && ! str_starts_with($relative, 'attendance/') && ! str_starts_with($relative, 'trainings/') && ! str_starts_with($relative, 'training_certificates/') && ! str_starts_with($relative, 'training_thumbnails/'))
             || ! Storage::disk('public')->exists($relative)
         ) {
             return response()->noContent(404);
         }
 
         return response()->file(Storage::disk('public')->path($relative), [
-            'Access-Control-Allow-Origin' => '*',
             'Cache-Control' => 'public, max-age=86400',
         ]);
     }

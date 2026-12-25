@@ -79,7 +79,6 @@ class ProfileController extends Controller
         $fullPath = Storage::disk('public')->path($relativePath);
 
         return response()->file($fullPath, [
-            'Access-Control-Allow-Origin' => '*',
             'Cache-Control' => 'public, max-age=86400',
         ]);
     }

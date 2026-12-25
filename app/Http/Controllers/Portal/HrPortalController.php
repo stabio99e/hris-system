@@ -1596,10 +1596,16 @@ class HrPortalController extends Controller
             'start_time' => 'nullable|date_format:H:i',
             'end_time' => 'nullable|date_format:H:i',
             'location' => 'nullable|string|max:255',
+            'thumbnail' => 'nullable|image|max:3072',
             'max_participants' => 'nullable|integer|min:1|max:10000',
             'auto_record_attendance' => 'boolean',
             'require_attendance_proof' => 'boolean',
         ]);
+
+        $thumbnailUrl = null;
+        if ($request->hasFile('thumbnail')) {
+            $thumbnailUrl = '/storage/' . $request->file('thumbnail')->store("training_thumbnails/{$companyId}", 'public');
+        }
 
         DB::table('trainings')->insert([
             'company_id' => $companyId,
@@ -1612,6 +1618,7 @@ class HrPortalController extends Controller
             'start_time' => ! empty($data['start_time']) ? $data['start_time'] : null,
             'end_time' => ! empty($data['end_time']) ? $data['end_time'] : null,
             'location' => $data['location'] ?? null,
+            'thumbnail_url' => $thumbnailUrl,
             'max_participants' => $data['max_participants'] ?? null,
             'auto_record_attendance' => (bool) ($data['auto_record_attendance'] ?? true),
             'require_attendance_proof' => (bool) ($data['require_attendance_proof'] ?? true),
@@ -1636,30 +1643,40 @@ class HrPortalController extends Controller
             'start_time' => 'nullable|date_format:H:i',
             'end_time' => 'nullable|date_format:H:i',
             'location' => 'nullable|string|max:255',
+            'thumbnail' => 'nullable|image|max:3072',
+            'remove_thumbnail' => 'boolean',
             'max_participants' => 'nullable|integer|min:1|max:10000',
             'auto_record_attendance' => 'boolean',
             'require_attendance_proof' => 'boolean',
         ]);
 
+        $updates = [
+            'title' => trim($data['title']),
+            'description' => $data['description'] ?? null,
+            'provider' => $data['provider'] ?? null,
+            'type' => $data['type'],
+            'start_date' => $data['start_date'],
+            'end_date' => $data['end_date'],
+            'start_time' => ! empty($data['start_time']) ? $data['start_time'] : null,
+            'end_time' => ! empty($data['end_time']) ? $data['end_time'] : null,
+            'location' => $data['location'] ?? null,
+            'max_participants' => $data['max_participants'] ?? null,
+            'auto_record_attendance' => (bool) ($data['auto_record_attendance'] ?? true),
+            'require_attendance_proof' => (bool) ($data['require_attendance_proof'] ?? true),
+            'updated_at' => now(),
+        ];
+
+        if ($request->hasFile('thumbnail')) {
+            $updates['thumbnail_url'] = '/storage/' . $request->file('thumbnail')->store("training_thumbnails/{$companyId}", 'public');
+        } elseif ($request->boolean('remove_thumbnail')) {
+            $updates['thumbnail_url'] = null;
+        }
+
         DB::table('trainings')
             ->where('id', $id)
             ->where('company_id', $companyId)
             ->whereNull('deleted_at')
-            ->update([
-                'title' => trim($data['title']),
-                'description' => $data['description'] ?? null,
-                'provider' => $data['provider'] ?? null,
-                'type' => $data['type'],
-                'start_date' => $data['start_date'],
-                'end_date' => $data['end_date'],
-                'start_time' => ! empty($data['start_time']) ? $data['start_time'] : null,
-                'end_time' => ! empty($data['end_time']) ? $data['end_time'] : null,
-                'location' => $data['location'] ?? null,
-                'max_participants' => $data['max_participants'] ?? null,
-                'auto_record_attendance' => (bool) ($data['auto_record_attendance'] ?? true),
-                'require_attendance_proof' => (bool) ($data['require_attendance_proof'] ?? true),
-                'updated_at' => now(),
-            ]);
+            ->update($updates);
 
         return back()->with('success', 'Program training / kegiatan berhasil diperbarui.');
     }
@@ -1704,21 +1721,29 @@ class HrPortalController extends Controller
 
     public function reviewTrainingAttendance(Request $request, int $id): RedirectResponse
     {
+        $companyId = (int) app('currentCompanyId');
         $data = $request->validate([
             'decision' => ['required', Rule::in(['approved', 'rejected', 'sync_only'])],
             'claim_date' => 'nullable|date',
             'hr_note' => 'nullable|string|max:1000',
             'certificate_url' => 'nullable|string|max:500',
+            'certificate_file' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120',
             'score' => 'nullable|numeric|min:0|max:100',
         ]);
 
+        $certUrl = $data['certificate_url'] ?? null;
+        if ($request->hasFile('certificate_file')) {
+            $storedPath = $request->file('certificate_file')->store("training_certificates/{$companyId}", 'public');
+            $certUrl = '/storage/' . $storedPath;
+        }
+
         $res = $this->trainingService->reviewAttendance(
-            (int) app('currentCompanyId'),
+            $companyId,
             $id,
             $data['decision'],
             $data['claim_date'] ?? null,
             $data['hr_note'] ?? null,
-            $data['certificate_url'] ?? null,
+            $certUrl,
             isset($data['score']) && $data['score'] !== '' ? (float) $data['score'] : null,
             (int) $request->user()->id,
         );

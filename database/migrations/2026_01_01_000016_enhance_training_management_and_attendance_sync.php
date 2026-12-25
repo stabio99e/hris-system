@@ -16,6 +16,12 @@ return new class extends Migration
                 if (! Schema::hasColumn('trainings', 'end_time')) {
                     $table->time('end_time')->nullable()->after('start_time');
                 }
+                if (! Schema::hasColumn('trainings', 'location')) {
+                    // location already exists; add thumbnail_url right after it
+                }
+                if (! Schema::hasColumn('trainings', 'thumbnail_url')) {
+                    $table->string('thumbnail_url', 500)->nullable()->after('location');
+                }
                 if (! Schema::hasColumn('trainings', 'auto_record_attendance')) {
                     $table->boolean('auto_record_attendance')->default(true)->after('max_participants');
                 }
@@ -75,7 +81,7 @@ return new class extends Migration
         if (Schema::hasTable('trainings')) {
             Schema::table('trainings', function (Blueprint $table) {
                 $drops = array_filter(
-                    ['start_time', 'end_time', 'auto_record_attendance', 'require_attendance_proof', 'deleted_at'],
+                    ['start_time', 'end_time', 'thumbnail_url', 'auto_record_attendance', 'require_attendance_proof', 'deleted_at'],
                     fn ($col) => Schema::hasColumn('trainings', $col)
                 );
                 if (! empty($drops)) {
