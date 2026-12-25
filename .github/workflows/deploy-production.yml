@@ -20,13 +20,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
 
       - name: Install & Build Vite Assets on GitHub Actions
-        working-directory: backend
         run: |
-          npm ci
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
           npm run build
 
       - name: Upload Vite Build (public/build) to VPS via rsync
@@ -42,7 +39,7 @@ jobs:
           ssh-keyscan -p "$VPS_PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
           rsync -az --delete \
             -e "ssh -i ~/.ssh/id_ed25519 -p $VPS_PORT" \
-            backend/public/build/ \
+            public/build/ \
             "$VPS_USER@$VPS_HOST:/var/www/hris-system/public/build/"
 
       - name: Run Deploy Script on VPS
