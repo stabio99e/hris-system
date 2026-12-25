@@ -39,9 +39,9 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             // Fallback web selalu didaftarkan paling akhir agar tidak menelan route api.tepathr.id/v1/*
-            Route::middleware('web')->fallback(function () {
+            Route::fallback(function () {
                 abort(404);
-            });
+            })->middleware('web');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
