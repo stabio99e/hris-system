@@ -3,9 +3,17 @@
 <head>
     @php
         $isLanding = request()->is('/');
-        $appUrl = rtrim((string) config('app.url', url('/')), '/');
+        $configuredUrl = rtrim((string) config('app.url', ''), '/');
+        $requestUrl = rtrim((string) request()->getSchemeAndHttpHost(), '/');
+        $appUrl = ($configuredUrl !== '' && ! str_contains($configuredUrl, 'localhost') && ! str_contains($configuredUrl, '127.0.0.1'))
+            ? $configuredUrl
+            : ($requestUrl ?: 'https://tepathr.id');
+        if (app()->environment('production') && str_starts_with($appUrl, 'http://')) {
+            $appUrl = 'https://' . substr($appUrl, 7);
+        }
         $canonicalUrl = $isLanding ? $appUrl . '/' : url()->current();
         $logoUrl = $appUrl . '/assets/logo/logo.png';
+        $ogImageUrl = $appUrl . '/assets/og/og-tepathr.jpg';
         $seoTitle = 'TepatHR.ID — Software HRIS, Absensi GPS & Payroll PPh 21 TER Indonesia';
         $seoDesc = 'Platform HRIS & Payroll modern Indonesia dengan Absensi GPS Geofencing, kamera selfie, auto-generate shift, BPJS, PPh 21 TER PP 58/2023, ekspor Bank Mandiri Kopra, KPI, dan aplikasi mobile karyawan.';
         $seoKeywords = 'software hris indonesia, aplikasi absensi gps selfie, software payroll pph 21 ter, pp 58 2023, kopra mandiri payroll csv, aplikasi hrd multi cabang, tepathr';
@@ -54,9 +62,9 @@
                         'isPartOf' => ['@id' => $appUrl . '/#website'],
                         'primaryImageOfPage' => [
                             '@type' => 'ImageObject',
-                            'url' => $logoUrl,
-                            'width' => 800,
-                            'height' => 245,
+                            'url' => $ogImageUrl,
+                            'width' => 1200,
+                            'height' => 630,
                         ],
                     ],
                     [
@@ -68,7 +76,7 @@
                         'operatingSystem' => 'Web, Android, iOS',
                         'inLanguage' => 'id-ID',
                         'url' => $appUrl . '/',
-                        'image' => $logoUrl,
+                        'image' => $ogImageUrl,
                         'description' => $seoDesc,
                         'publisher' => ['@id' => $appUrl . '/#organization'],
                         'featureList' => [
@@ -190,30 +198,40 @@
     <meta name="keywords" content="{{ $seoKeywords }}">
     <meta name="author" content="TepatHR.ID">
     <link rel="canonical" href="{{ $canonicalUrl }}">
-    <link rel="icon" type="image/png" href="{{ $logoUrl }}">
-    <link rel="apple-touch-icon" href="{{ $logoUrl }}">
+    <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2">
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=2">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
+    <link rel="manifest" href="/site.webmanifest">
 
     @if($isLanding)
         <link rel="preload" as="image" href="/assets/logo/logo.png">
 
-        <!-- Open Graph / Facebook / WhatsApp -->
+        <!-- Open Graph / Facebook / WhatsApp / LinkedIn -->
         <meta property="og:type" content="website">
         <meta property="og:locale" content="id_ID">
         <meta property="og:site_name" content="TepatHR.ID">
         <meta property="og:url" content="{{ $canonicalUrl }}">
         <meta property="og:title" content="{{ $seoTitle }}">
         <meta property="og:description" content="{{ $seoDesc }}">
-        <meta property="og:image" content="{{ $logoUrl }}">
-        <meta property="og:image:width" content="800">
-        <meta property="og:image:height" content="245">
-        <meta property="og:image:alt" content="Logo TepatHR.ID - Software HRIS dan Payroll Modern Indonesia">
+        <meta property="og:image" content="{{ $ogImageUrl }}">
+        <meta property="og:image:secure_url" content="{{ $ogImageUrl }}">
+        <meta property="og:image:type" content="image/jpeg">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta property="og:image:alt" content="TepatHR.ID - Software HRIS & Payroll Modern untuk Bisnis Indonesia">
+
+        <!-- Schema.org Microdata (Fallback WhatsApp & Google) -->
+        <meta itemprop="name" content="{{ $seoTitle }}">
+        <meta itemprop="description" content="{{ $seoDesc }}">
+        <meta itemprop="image" content="{{ $ogImageUrl }}">
 
         <!-- Twitter Card -->
         <meta name="twitter:card" content="summary_large_image">
         <meta name="twitter:title" content="{{ $seoTitle }}">
         <meta name="twitter:description" content="{{ $seoDesc }}">
-        <meta name="twitter:image" content="{{ $logoUrl }}">
-        <meta name="twitter:image:alt" content="Logo TepatHR.ID - Software HRIS dan Payroll Modern Indonesia">
+        <meta name="twitter:image" content="{{ $ogImageUrl }}">
+        <meta name="twitter:image:alt" content="TepatHR.ID - Software HRIS & Payroll Modern untuk Bisnis Indonesia">
 
         <!-- Structured Data (JSON-LD) -->
         <script type="application/ld+json">{!! json_encode($jsonLd, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}</script>
