@@ -39,6 +39,7 @@ if ($opsDomain !== '') {
             Route::post('/zones/{id}/set-primary', [PlatformOpsController::class, 'setPrimaryZone'])->whereNumber('id');
             Route::post('/zones/migrate', [PlatformOpsController::class, 'migrateZone']);
             Route::post('/backups/run', [PlatformOpsController::class, 'runBackup']);
+            Route::post('/logs/clear', [PlatformOpsController::class, 'clearLaravelLog']);
             Route::put('/tenants/{id}/zone', [PlatformOpsController::class, 'pinTenantZone'])->whereNumber('id');
             Route::get('/registration-orders', [RegistrationOrderController::class, 'index']);
             Route::post('/registration-orders/{order}/approve', [RegistrationOrderController::class, 'approve']);
@@ -171,6 +172,7 @@ if (! filter_var(env('OPS_SUBDOMAIN_ONLY', false), FILTER_VALIDATE_BOOLEAN)) {
             Route::post('/zones/{id}/set-primary', [PlatformOpsController::class, 'setPrimaryZone'])->whereNumber('id');
             Route::post('/zones/migrate', [PlatformOpsController::class, 'migrateZone']);
             Route::post('/backups/run', [PlatformOpsController::class, 'runBackup']);
+            Route::post('/logs/clear', [PlatformOpsController::class, 'clearLaravelLog']);
             Route::put('/tenants/{id}/zone', [PlatformOpsController::class, 'pinTenantZone'])->whereNumber('id');
         });
     });

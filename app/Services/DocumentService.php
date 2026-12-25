@@ -85,11 +85,15 @@ class DocumentService
      */
     public function storeUploadedFile(int $companyId, UploadedFile $file, string $subFolder = 'documents'): array
     {
-        $path = $file->store("{$subFolder}/{$companyId}", 'public');
+        $stored = app(StorageZoneService::class)->storePrivateFile($file, [
+            'company_id' => $companyId,
+            'uploaded_by' => auth()->id(),
+            'module' => $subFolder,
+        ]);
 
         return [
-            'file_url' => '/storage/' . $path,
-            'file_size' => (int) ($file->getSize() ?: 0),
+            'file_url' => $stored['private_ref'],
+            'file_size' => (int) ($stored['size_bytes'] ?: ($file->getSize() ?: 0)),
             'original_name' => $file->getClientOriginalName(),
         ];
     }
@@ -121,6 +125,14 @@ class DocumentService
         $raw = trim((string) ($document->file_url ?? ''));
         if ($raw === '') {
             return null;
+        }
+
+        $storageZone = app(StorageZoneService::class);
+        $privateUuid = $storageZone->extractPrivateUuid($raw);
+        if ($privateUuid !== null) {
+            return [
+                'external_url' => $storageZone->buildSignedMediaUrl($privateUuid, 30),
+            ];
         }
 
         if (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://')) {

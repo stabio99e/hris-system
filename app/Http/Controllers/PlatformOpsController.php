@@ -119,6 +119,7 @@ class PlatformOpsController extends Controller
             'localDisk' => $data['localDisk'],
             'serverTelemetry' => $data['serverTelemetry'],
             'charts' => $data['charts'],
+            'laravelLog' => $data['laravelLog'],
             'zones' => $data['zones'],
             'tenants' => $data['tenants'],
             'backupLogs' => $data['backupLogs'],
@@ -331,9 +332,16 @@ class PlatformOpsController extends Controller
             : 'Perusahaan dikembalikan ke routing zona otomatis.');
     }
 
+    public function clearLaravelLog(): RedirectResponse
+    {
+        $this->storageZoneService->clearLaravelLog();
+
+        return back()->with('success', 'File storage/logs/laravel.log berhasil dikosongkan.');
+    }
+
     public function streamPrivateMedia(Request $request, string $uuid): StreamedResponse
     {
-        if (! $request->hasValidSignature()) {
+        if (! $request->hasValidRelativeSignature() && ! $request->hasValidSignature()) {
             abort(403, 'Tautan berkas privat tidak valid atau sudah kedaluwarsa.');
         }
 

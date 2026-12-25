@@ -34,6 +34,15 @@ class Employee extends Model
         'bank_account_holder' => 'encrypted',
     ];
 
+    public function getPhotoUrlAttribute(?string $value): ?string
+    {
+        if ($value === null || trim($value) === '') {
+            return $value;
+        }
+
+        return app(\App\Services\StorageZoneService::class)->resolveMediaUrl($value, 180);
+    }
+
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);

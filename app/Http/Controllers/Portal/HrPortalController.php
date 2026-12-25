@@ -1604,7 +1604,12 @@ class HrPortalController extends Controller
 
         $thumbnailUrl = null;
         if ($request->hasFile('thumbnail')) {
-            $thumbnailUrl = '/storage/' . $request->file('thumbnail')->store("training_thumbnails/{$companyId}", 'public');
+            $stored = app(\App\Services\StorageZoneService::class)->storePrivateFile($request->file('thumbnail'), [
+                'company_id' => $companyId,
+                'uploaded_by' => $request->user()?->id,
+                'module' => 'training_thumbnails',
+            ]);
+            $thumbnailUrl = $stored['signed_url'];
         }
 
         DB::table('trainings')->insert([
@@ -1667,7 +1672,12 @@ class HrPortalController extends Controller
         ];
 
         if ($request->hasFile('thumbnail')) {
-            $updates['thumbnail_url'] = '/storage/' . $request->file('thumbnail')->store("training_thumbnails/{$companyId}", 'public');
+            $stored = app(\App\Services\StorageZoneService::class)->storePrivateFile($request->file('thumbnail'), [
+                'company_id' => $companyId,
+                'uploaded_by' => $request->user()?->id,
+                'module' => 'training_thumbnails',
+            ]);
+            $updates['thumbnail_url'] = $stored['signed_url'];
         } elseif ($request->boolean('remove_thumbnail')) {
             $updates['thumbnail_url'] = null;
         }
@@ -1733,8 +1743,12 @@ class HrPortalController extends Controller
 
         $certUrl = $data['certificate_url'] ?? null;
         if ($request->hasFile('certificate_file')) {
-            $storedPath = $request->file('certificate_file')->store("training_certificates/{$companyId}", 'public');
-            $certUrl = '/storage/' . $storedPath;
+            $stored = app(\App\Services\StorageZoneService::class)->storePrivateFile($request->file('certificate_file'), [
+                'company_id' => $companyId,
+                'uploaded_by' => $request->user()?->id,
+                'module' => 'training_certificates',
+            ]);
+            $certUrl = $stored['signed_url'];
         }
 
         $res = $this->trainingService->reviewAttendance(
