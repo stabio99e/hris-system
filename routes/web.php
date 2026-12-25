@@ -6,6 +6,7 @@ use App\Http\Controllers\Portal\HrPortalController;
 use App\Http\Controllers\Portal\ManagerPortalController;
 use App\Http\Controllers\PlatformOpsController;
 use App\Http\Controllers\RegistrationOrderController;
+use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsurePortalRole;
 use App\Http\Middleware\ForceNoIndexHeader;
@@ -153,7 +154,6 @@ Route::post('/logout', function (Request $request) {
 
 Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
 Route::post('/register', [RegisteredUserController::class, 'store']);
-Route::get('/register/success', [RegisteredUserController::class, 'success'])->name('register.success');
 
 // Fallback path /platform-ops untuk testing lokal (http://127.0.0.1:8000/platform-ops).
 // Di produksi, set OPS_SUBDOMAIN_ONLY=true di .env agar hanya bisa diakses via https://ops.tepathr.id.
@@ -192,8 +192,8 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
     // Shared Workspace & Branch Switcher (accessible by HR, Manager, and Finance portals)
     Route::post('switch-workspace', [HrPortalController::class, 'switchWorkspace']);
 
-    // Manager Portal
-    Route::prefix('manager')->middleware(EnsurePortalRole::class . ':manager')->group(function () {
+    // Manager Portal (Business & Enterprise)
+    Route::prefix('manager')->middleware([EnsurePortalRole::class . ':manager', EnsurePlanFeature::class . ':manager_portal'])->group(function () {
         Route::get('dashboard', [ManagerPortalController::class, 'dashboard']);
 
         Route::get('directory', [ManagerPortalController::class, 'directory']);
@@ -207,14 +207,18 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
         Route::get('leave-approvals', [ManagerPortalController::class, 'leaveApprovals']);
         Route::post('leave-approvals/{id}', [ManagerPortalController::class, 'updateLeaveApproval'])->whereNumber('id');
 
-        Route::get('reimbursements', [ManagerPortalController::class, 'reimbursements']);
-        Route::post('reimbursements/{id}/decide', [ManagerPortalController::class, 'decideReimbursement'])->whereNumber('id');
+        Route::middleware(EnsurePlanFeature::class . ':reimbursement')->group(function () {
+            Route::get('reimbursements', [ManagerPortalController::class, 'reimbursements']);
+            Route::post('reimbursements/{id}/decide', [ManagerPortalController::class, 'decideReimbursement'])->whereNumber('id');
+        });
 
-        Route::get('performance', [ManagerPortalController::class, 'performance']);
-        Route::post('performance/kpis', [ManagerPortalController::class, 'storeTeamKpi']);
-        Route::put('performance/kpis/{id}', [ManagerPortalController::class, 'updateTeamKpi'])->whereNumber('id');
-        Route::delete('performance/kpis/{id}', [ManagerPortalController::class, 'destroyTeamKpi'])->whereNumber('id');
-        Route::post('performance/reviews', [ManagerPortalController::class, 'savePerformanceReview']);
+        Route::middleware(EnsurePlanFeature::class . ':performance')->group(function () {
+            Route::get('performance', [ManagerPortalController::class, 'performance']);
+            Route::post('performance/kpis', [ManagerPortalController::class, 'storeTeamKpi']);
+            Route::put('performance/kpis/{id}', [ManagerPortalController::class, 'updateTeamKpi'])->whereNumber('id');
+            Route::delete('performance/kpis/{id}', [ManagerPortalController::class, 'destroyTeamKpi'])->whereNumber('id');
+            Route::post('performance/reviews', [ManagerPortalController::class, 'savePerformanceReview']);
+        });
     });
 
     // HR & Admin Portal
@@ -231,10 +235,12 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
         Route::post('employees/bulk-assign', [HrPortalController::class, 'bulkAssignEmployees']);
         Route::post('employees/{id}/account', [HrPortalController::class, 'provisionEmployeeAccount'])->whereNumber('id');
 
-        Route::get('recruitment', [HrPortalController::class, 'recruitment']);
-        Route::post('recruitment', [HrPortalController::class, 'storeRecruitment']);
-        Route::put('recruitment/{id}', [HrPortalController::class, 'updateRecruitment'])->whereNumber('id');
-        Route::delete('recruitment/{id}', [HrPortalController::class, 'destroyRecruitment'])->whereNumber('id');
+        Route::middleware(EnsurePlanFeature::class . ':recruitment')->group(function () {
+            Route::get('recruitment', [HrPortalController::class, 'recruitment']);
+            Route::post('recruitment', [HrPortalController::class, 'storeRecruitment']);
+            Route::put('recruitment/{id}', [HrPortalController::class, 'updateRecruitment'])->whereNumber('id');
+            Route::delete('recruitment/{id}', [HrPortalController::class, 'destroyRecruitment'])->whereNumber('id');
+        });
 
         Route::get('organization', [HrPortalController::class, 'organization']);
         Route::post('organization', [HrPortalController::class, 'storeOrganization']);
@@ -268,25 +274,31 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
         Route::get('leave-policies/template', [HrPortalController::class, 'downloadLeavePolicyTemplate']);
         Route::post('leave-policies/import', [HrPortalController::class, 'importLeavePolicies']);
         Route::post('leave-policies/generate-balances', [HrPortalController::class, 'generateLeaveBalances']);
-        Route::get('payroll', [HrPortalController::class, 'payroll']);
-        Route::post('payroll/run', [HrPortalController::class, 'runPayroll']);
-        Route::post('payroll/config', [HrPortalController::class, 'savePayrollConfig']);
-        Route::post('payroll/{id}/recalculate', [HrPortalController::class, 'recalculatePayroll'])->whereNumber('id');
-        Route::post('payroll/{runId}/payslips/{payslipId}', [HrPortalController::class, 'revisePayslip'])->whereNumber(['runId', 'payslipId']);
-        Route::post('payroll/{id}/submit-finance', [HrPortalController::class, 'submitPayrollToFinance'])->whereNumber('id');
-        Route::get('performance', [HrPortalController::class, 'performance']);
-        Route::post('performance/cycles', [HrPortalController::class, 'storeKpiCycle']);
-        Route::put('performance/cycles/{id}', [HrPortalController::class, 'updateKpiCycle'])->whereNumber('id');
-        Route::delete('performance/cycles/{id}', [HrPortalController::class, 'destroyKpiCycle'])->whereNumber('id');
-        Route::post('performance/kpis', [HrPortalController::class, 'storeEmployeeKpi']);
-        Route::get('performance/kpis/template', [HrPortalController::class, 'downloadKpiTemplate']);
-        Route::post('performance/kpis/import', [HrPortalController::class, 'importKpis']);
-        Route::get('trainings', [HrPortalController::class, 'trainings']);
-        Route::post('trainings', [HrPortalController::class, 'storeTraining']);
-        Route::put('trainings/{id}', [HrPortalController::class, 'updateTraining'])->whereNumber('id');
-        Route::delete('trainings/{id}', [HrPortalController::class, 'destroyTraining'])->whereNumber('id');
-        Route::post('trainings/{id}/participants', [HrPortalController::class, 'addTrainingParticipant'])->whereNumber('id');
-        Route::post('trainings/enrollments/{id}/review', [HrPortalController::class, 'reviewTrainingAttendance'])->whereNumber('id');
+        Route::middleware(EnsurePlanFeature::class . ':payroll')->group(function () {
+            Route::get('payroll', [HrPortalController::class, 'payroll']);
+            Route::post('payroll/run', [HrPortalController::class, 'runPayroll']);
+            Route::post('payroll/config', [HrPortalController::class, 'savePayrollConfig']);
+            Route::post('payroll/{id}/recalculate', [HrPortalController::class, 'recalculatePayroll'])->whereNumber('id');
+            Route::post('payroll/{runId}/payslips/{payslipId}', [HrPortalController::class, 'revisePayslip'])->whereNumber(['runId', 'payslipId']);
+            Route::post('payroll/{id}/submit-finance', [HrPortalController::class, 'submitPayrollToFinance'])->whereNumber('id');
+        });
+        Route::middleware(EnsurePlanFeature::class . ':performance')->group(function () {
+            Route::get('performance', [HrPortalController::class, 'performance']);
+            Route::post('performance/cycles', [HrPortalController::class, 'storeKpiCycle']);
+            Route::put('performance/cycles/{id}', [HrPortalController::class, 'updateKpiCycle'])->whereNumber('id');
+            Route::delete('performance/cycles/{id}', [HrPortalController::class, 'destroyKpiCycle'])->whereNumber('id');
+            Route::post('performance/kpis', [HrPortalController::class, 'storeEmployeeKpi']);
+            Route::get('performance/kpis/template', [HrPortalController::class, 'downloadKpiTemplate']);
+            Route::post('performance/kpis/import', [HrPortalController::class, 'importKpis']);
+        });
+        Route::middleware(EnsurePlanFeature::class . ':training')->group(function () {
+            Route::get('trainings', [HrPortalController::class, 'trainings']);
+            Route::post('trainings', [HrPortalController::class, 'storeTraining']);
+            Route::put('trainings/{id}', [HrPortalController::class, 'updateTraining'])->whereNumber('id');
+            Route::delete('trainings/{id}', [HrPortalController::class, 'destroyTraining'])->whereNumber('id');
+            Route::post('trainings/{id}/participants', [HrPortalController::class, 'addTrainingParticipant'])->whereNumber('id');
+            Route::post('trainings/enrollments/{id}/review', [HrPortalController::class, 'reviewTrainingAttendance'])->whereNumber('id');
+        });
         Route::get('documents', [HrPortalController::class, 'documents']);
         Route::post('documents', [HrPortalController::class, 'storeDocument']);
         Route::delete('documents/{id}', [HrPortalController::class, 'destroyDocument'])->whereNumber('id');
@@ -314,8 +326,8 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
         Route::post('switch-workspace', [HrPortalController::class, 'switchWorkspace']);
     });
 
-    // Finance Portal
-    Route::prefix('finance')->middleware(EnsurePortalRole::class . ':finance')->group(function () {
+    // Finance Portal (Business & Enterprise)
+    Route::prefix('finance')->middleware([EnsurePortalRole::class . ':finance', EnsurePlanFeature::class . ':finance_portal'])->group(function () {
         Route::get('dashboard', [FinancePortalController::class, 'dashboard']);
 
         Route::get('reimbursements', [FinancePortalController::class, 'reimbursements']);

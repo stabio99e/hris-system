@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Mobile\PayrollController;
 use App\Http\Controllers\Api\Mobile\ProfileController;
 use App\Http\Controllers\Api\Mobile\ReimbursementController;
 use App\Http\Middleware\AuthenticateMobileToken;
+use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\ResolveWorkspaceContext;
 use Illuminate\Support\Facades\Route;
 
@@ -64,25 +65,33 @@ return function (bool $withRouteNames = false): void {
             Route::get('leaves/balances', [LeaveController::class, 'balances']);
             Route::post('leaves', [LeaveController::class, 'store']);
 
-            // 6. Reimbursement
-            Route::get('reimbursements', [ReimbursementController::class, 'index']);
-            Route::post('reimbursements', [ReimbursementController::class, 'store']);
-            Route::post('attachments', [ReimbursementController::class, 'uploadAttachment']);
+            // 6. Reimbursement (Business & Enterprise)
+            Route::middleware(EnsurePlanFeature::class . ':reimbursement')->group(function () {
+                Route::get('reimbursements', [ReimbursementController::class, 'index']);
+                Route::post('reimbursements', [ReimbursementController::class, 'store']);
+                Route::post('attachments', [ReimbursementController::class, 'uploadAttachment']);
+            });
 
-            // 7. Payroll & Payslip
-            Route::get('payslips', [PayrollController::class, 'index']);
-            Route::get('payslips/{id}', [PayrollController::class, 'show'])->whereNumber('id');
-            Route::get('payslips/{id}/download-url', [PayrollController::class, 'downloadUrl'])->whereNumber('id');
+            // 7. Payroll & Payslip (Business & Enterprise)
+            Route::middleware(EnsurePlanFeature::class . ':payroll')->group(function () {
+                Route::get('payslips', [PayrollController::class, 'index']);
+                Route::get('payslips/{id}', [PayrollController::class, 'show'])->whereNumber('id');
+                Route::get('payslips/{id}/download-url', [PayrollController::class, 'downloadUrl'])->whereNumber('id');
+            });
 
-            // 8. Training & Certification
-            Route::get('trainings', [MobilePortalController::class, 'trainings']);
-            Route::post('trainings/{id}/enroll', [MobilePortalController::class, 'enrollTraining'])->whereNumber('id');
-            Route::post('trainings/{id}/check-in', [MobilePortalController::class, 'checkInTraining'])->whereNumber('id');
-            Route::post('trainings/{id}/late-claim', [MobilePortalController::class, 'submitTrainingLateClaim'])->whereNumber('id');
+            // 8. Training & Certification (Enterprise)
+            Route::middleware(EnsurePlanFeature::class . ':training')->group(function () {
+                Route::get('trainings', [MobilePortalController::class, 'trainings']);
+                Route::post('trainings/{id}/enroll', [MobilePortalController::class, 'enrollTraining'])->whereNumber('id');
+                Route::post('trainings/{id}/check-in', [MobilePortalController::class, 'checkInTraining'])->whereNumber('id');
+                Route::post('trainings/{id}/late-claim', [MobilePortalController::class, 'submitTrainingLateClaim'])->whereNumber('id');
+            });
 
-            // 9. Performance & KPI
-            Route::get('performance', [MobilePortalController::class, 'performance']);
-            Route::post('performance/self-assessment', [MobilePortalController::class, 'submitSelfAssessment']);
+            // 9. Performance & KPI (Enterprise)
+            Route::middleware(EnsurePlanFeature::class . ':performance')->group(function () {
+                Route::get('performance', [MobilePortalController::class, 'performance']);
+                Route::post('performance/self-assessment', [MobilePortalController::class, 'submitSelfAssessment']);
+            });
 
             // 10. Company Announcement
             Route::get('announcements', [MobilePortalController::class, 'announcements']);

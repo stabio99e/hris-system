@@ -43,8 +43,8 @@ const PORTAL_MENUS = {
             items: [
                 { label: 'Team Attendance', href: '/portal/manager/attendance', icon: 'clock', perm: 'manager.attendance.manage' },
                 { label: 'Leave Approval', href: '/portal/manager/leave-approvals', icon: 'calendar', perm: 'manager.leaves.approve' },
-                { label: 'Reimbursement Approval', href: '/portal/manager/reimbursements', icon: 'wallet', perm: 'manager.reimbursements.approve' },
-                { label: 'Performance Review', href: '/portal/manager/performance', icon: 'award', perm: 'manager.performance.review' },
+                { label: 'Reimbursement Approval', href: '/portal/manager/reimbursements', icon: 'wallet', perm: 'manager.reimbursements.approve', feature: 'reimbursement', minPlan: 'Business' },
+                { label: 'Performance Review', href: '/portal/manager/performance', icon: 'award', perm: 'manager.performance.review', feature: 'performance', minPlan: 'Enterprise' },
             ],
         },
     ],
@@ -61,7 +61,7 @@ const PORTAL_MENUS = {
             items: [
                 { label: 'Employee Database', href: '/portal/hr/employees', icon: 'users', perm: 'hr.employees.manage' },
                 { label: 'Organization Structure', href: '/portal/hr/organization', icon: 'network', perm: 'hr.organization.manage' },
-                { label: 'Recruitment', href: '/portal/hr/recruitment', icon: 'briefcase', perm: 'hr.recruitment.manage' },
+                { label: 'Recruitment', href: '/portal/hr/recruitment', icon: 'briefcase', perm: 'hr.recruitment.manage', feature: 'recruitment', minPlan: 'Enterprise' },
             ],
         },
         {
@@ -71,14 +71,14 @@ const PORTAL_MENUS = {
                 { label: 'Attendance Config', href: '/portal/hr/attendance-config', icon: 'settings', perm: 'hr.attendance_config.manage' },
                 { label: 'Shift & Work Schedule', href: '/portal/hr/shifts', icon: 'calendar', perm: 'hr.shifts.manage' },
                 { label: 'Leave Policy', href: '/portal/hr/leave-policies', icon: 'shield', perm: 'hr.leave_policies.manage' },
-                { label: 'Payroll Processing', href: '/portal/hr/payroll', icon: 'wallet', perm: 'hr.payroll.run' },
+                { label: 'Payroll Processing', href: '/portal/hr/payroll', icon: 'wallet', perm: 'hr.payroll.run', feature: 'payroll', minPlan: 'Business' },
             ],
         },
         {
             group: 'Growth & Docs',
             items: [
-                { label: 'Performance Management', href: '/portal/hr/performance', icon: 'award', perm: 'hr.performance.manage' },
-                { label: 'Training Management', href: '/portal/hr/trainings', icon: 'award', perm: 'hr.trainings.manage' },
+                { label: 'Performance Management', href: '/portal/hr/performance', icon: 'award', perm: 'hr.performance.manage', feature: 'performance', minPlan: 'Enterprise' },
+                { label: 'Training Management', href: '/portal/hr/trainings', icon: 'award', perm: 'hr.trainings.manage', feature: 'training', minPlan: 'Enterprise' },
                 { label: 'Document Management', href: '/portal/hr/documents', icon: 'document', perm: 'hr.documents.manage' },
             ],
         },
@@ -115,6 +115,12 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
     const { url, props } = usePage();
     const user = props.auth?.user;
     const accessiblePortals = props.auth?.accessible_portals || [];
+    const currentPlan = props.auth?.plan || null;
+    const planFeatures = currentPlan?.features || {};
+    const hasFeature = (feature) => {
+        if (!feature || !currentPlan) return true;
+        return Boolean(planFeatures[feature]);
+    };
     const userPerms = props.auth?.permissions || ['*'];
     const hasPerm = (perm) => {
         if (!perm || userPerms.includes('*')) return true;
@@ -196,9 +202,16 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                 className="h-8 w-auto object-contain"
                             />
                         </Link>
-                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#EEF3FC] border border-[#D4E2FA] text-[#0E3A8F]">
-                            {portal}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                            {currentPlan?.name && (
+                                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E]">
+                                    {currentPlan.name}
+                                </span>
+                            )}
+                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#EEF3FC] border border-[#D4E2FA] text-[#0E3A8F]">
+                                {portal}
+                            </span>
+                        </div>
                     </div>
 
                     {/* Workspace Switcher */}
@@ -279,18 +292,33 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                         <div className="mt-0.5 space-y-0.5">
                                             {grp.items.map((item) => {
                                                 const isActive = url.startsWith(item.href);
+                                                const locked = !hasFeature(item.feature);
                                                 return (
                                                     <Link
                                                         key={item.href}
                                                         href={item.href}
-                                                        className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] transition ${
+                                                        title={locked ? `Tersedia mulai paket ${item.minPlan}` : undefined}
+                                                        className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] transition ${
                                                             isActive
                                                                 ? 'bg-[#0A1E46] text-white font-semibold shadow-xs'
-                                                                : 'text-slate-600 hover:bg-[#EEF3FC] hover:text-[#0E3A8F]'
+                                                                : locked
+                                                                    ? 'text-slate-500 hover:bg-[#F4F7FC] hover:text-[#0A1E46]'
+                                                                    : 'text-slate-600 hover:bg-[#EEF3FC] hover:text-[#0E3A8F]'
                                                         }`}
                                                     >
-                                                        <MenuIcon name={item.icon} active={isActive} />
-                                                        <span className="truncate">{item.label}</span>
+                                                        <span className="flex items-center gap-2.5 min-w-0">
+                                                            <MenuIcon name={item.icon} active={isActive} />
+                                                            <span className="truncate">{item.label}</span>
+                                                        </span>
+                                                        {locked && item.minPlan && (
+                                                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase shrink-0 ${
+                                                                item.minPlan === 'Business'
+                                                                    ? 'bg-[#FEF3C7] text-[#92400E]'
+                                                                    : 'bg-[#EEF3FC] text-[#0E3A8F]'
+                                                            }`}>
+                                                                {item.minPlan}
+                                                            </span>
+                                                        )}
                                                     </Link>
                                                 );
                                             })}

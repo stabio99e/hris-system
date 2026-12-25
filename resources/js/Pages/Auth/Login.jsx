@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useForm } from '@inertiajs/react';
+import { Link, useForm, usePage } from '@inertiajs/react';
 
 const SLIDES = [
     {
@@ -54,6 +54,8 @@ function HrBrandPreviewCard() {
 }
 
 export default function Login() {
+    const { props } = usePage();
+    const flashSuccess = props?.flash?.success;
     const [showPassword, setShowPassword] = useState(false);
     const [slide, setSlide] = useState(0);
     const { data, setData, post, processing, errors } = useForm({
@@ -96,6 +98,12 @@ export default function Login() {
                             Daftar Gratis
                         </Link>
                     </div>
+
+                    {flashSuccess && (
+                        <div className="mt-5 px-3.5 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 leading-relaxed">
+                            {flashSuccess}
+                        </div>
+                    )}
 
                     <form onSubmit={submit} className="mt-6 space-y-4">
                         <div>
