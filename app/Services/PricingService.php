@@ -8,64 +8,91 @@ use Illuminate\Validation\ValidationException;
 
 class PricingService
 {
-    public function getLimits(string $plan, string $billingType = 'per_employee'): array
+    /**
+     * Normalisasi nama modul/paket agar data lama (starter/business/enterprise) tetap kompatibel.
+     * - attendance   : Modul Absensi & Core HRIS
+     * - payroll      : Modul Payroll & Finance Service
+     * - full_service : Full Service (Absensi + Payroll + Semua Modul)
+     */
+    public function normalizePlan(?string $plan): string
     {
-        $maxEmployees = $billingType === 'flat'
-            ? match ($plan) {
-                'starter' => 20,
-                'business' => 60,
-                default => null,
-            }
-            : null;
-
-        return match ($plan) {
-            'starter' => ['max_companies' => 1, 'max_branches' => 1, 'max_employees' => $maxEmployees],
-            'business' => ['max_companies' => 3, 'max_branches' => null, 'max_employees' => $maxEmployees],
-            'enterprise' => ['max_companies' => null, 'max_branches' => null, 'max_employees' => null],
-            default => ['max_companies' => 1, 'max_branches' => 1, 'max_employees' => $maxEmployees],
+        return match (strtolower(trim((string) ($plan ?: 'full_service')))) {
+            'attendance', 'absensi', 'starter' => 'attendance',
+            'payroll', 'payroll_service' => 'payroll',
+            'full_service', 'full', 'business', 'enterprise' => 'full_service',
+            default => 'full_service',
         };
     }
 
+    public function planDisplayName(?string $plan): string
+    {
+        return match ($this->normalizePlan($plan)) {
+            'attendance' => 'Modul Absensi',
+            'payroll' => 'Payroll Service',
+            'full_service' => 'Full Service',
+            default => 'Full Service',
+        };
+    }
+
+    public function getLimits(string $plan, string $billingType = 'per_employee'): array
+    {
+        // Kuota perusahaan, cabang, dan karyawan kini fleksibel sesuai negosiasi sales (diatur via company.max_employees di Ops).
+        return [
+            'max_companies' => null,
+            'max_branches' => null,
+            'max_employees' => null,
+        ];
+    }
+
     /**
-     * Matriks fitur resmi sesuai tabel perbandingan paket (Starter / Business / Enterprise).
+     * Matriks akses modul TepatHR.ID:
+     * - attendance   : Fokus Absensi GPS/Selfie, Shift, Cuti, Dokumen, KPI, Training, Recruitment, Portal HR & Manager.
+     * - payroll      : Fokus Payroll Otomatis, BPJS, PPh 21 TER, Slip Gaji, Reimbursement, Expense, Kopra Mandiri, Portal HR & Finance.
+     * - full_service : Seluruh modul Absensi + Payroll Service terbuka penuh.
      */
     public function getFeatures(?string $plan): array
     {
-        $normalized = strtolower(trim((string) ($plan ?: 'starter')));
+        $normalized = $this->normalizePlan($plan);
 
         return match ($normalized) {
-            'enterprise' => [
-                'multi_company' => true,
-                'multi_branch' => true,
-                'payroll' => true,
-                'reimbursement' => true,
-                'manager_portal' => true,
-                'finance_portal' => true,
+            'attendance' => [
+                'attendance' => true,
+                'shift' => true,
+                'leave' => true,
+                'documents' => true,
                 'performance' => true,
                 'training' => true,
                 'recruitment' => true,
-            ],
-            'business' => [
-                'multi_company' => true,
-                'multi_branch' => true,
-                'payroll' => true,
-                'reimbursement' => true,
                 'manager_portal' => true,
-                'finance_portal' => true,
-                'performance' => false,
-                'training' => false,
-                'recruitment' => false,
-            ],
-            default => [ // starter
-                'multi_company' => false,
-                'multi_branch' => false,
                 'payroll' => false,
                 'reimbursement' => false,
-                'manager_portal' => false,
                 'finance_portal' => false,
+            ],
+            'payroll' => [
+                'attendance' => false,
+                'shift' => false,
+                'leave' => false,
+                'documents' => true,
                 'performance' => false,
                 'training' => false,
                 'recruitment' => false,
+                'manager_portal' => false,
+                'payroll' => true,
+                'reimbursement' => true,
+                'finance_portal' => true,
+            ],
+            default => [ // full_service
+                'attendance' => true,
+                'shift' => true,
+                'leave' => true,
+                'documents' => true,
+                'performance' => true,
+                'training' => true,
+                'recruitment' => true,
+                'manager_portal' => true,
+                'payroll' => true,
+                'reimbursement' => true,
+                'finance_portal' => true,
             ],
         };
     }
@@ -80,24 +107,25 @@ class PricingService
     public function requiredPlanFor(string $feature): string
     {
         return match ($feature) {
-            'performance', 'training', 'recruitment' => 'Enterprise',
-            'payroll', 'reimbursement', 'manager_portal', 'finance_portal', 'multi_branch', 'multi_company' => 'Business',
-            default => 'Business',
+            'payroll', 'reimbursement', 'finance_portal' => 'Payroll Service',
+            'attendance', 'shift', 'leave', 'manager_portal', 'performance', 'training', 'recruitment' => 'Modul Absensi',
+            default => 'Full Service',
         };
     }
 
     public function featureLabel(string $feature): string
     {
         return match ($feature) {
+            'attendance' => 'Absensi GPS & Kamera Selfie',
+            'shift' => 'Shift & Jadwal Kerja',
+            'leave' => 'Cuti, Izin & Leave Policy',
             'payroll' => 'Payroll Otomatis, BPJS, PPh 21 TER & Slip Gaji',
-            'reimbursement' => 'Reimbursement, Expense & Kopra Mandiri CSV',
+            'reimbursement' => 'Reimbursement, Expense & Ekspor CSV Payroll',
             'manager_portal' => 'Portal Manager',
             'finance_portal' => 'Portal Finance',
             'performance' => 'KPI Cycles & Performance Review',
             'training' => 'Training Management & Sertifikasi',
             'recruitment' => 'Recruitment Pipeline',
-            'multi_branch' => 'Multi-Cabang (Branch)',
-            'multi_company' => 'Multi-Workspace Perusahaan',
             default => ucfirst(str_replace('_', ' ', $feature)),
         };
     }
@@ -108,129 +136,83 @@ class PricingService
             ? $companyOrId
             : ($companyOrId ? Company::find((int) $companyOrId) : null);
 
-        $plan = $company?->subscription_plan ?? 'starter';
+        $plan = $this->normalizePlan($company?->subscription_plan);
 
         if (! $this->hasFeature($plan, $feature)) {
             $required = $this->requiredPlanFor($feature);
             $label = $this->featureLabel($feature);
-            $currentLabel = ucfirst($plan);
+            $currentLabel = $this->planDisplayName($plan);
 
             abort(
                 403,
-                "Fitur {$label} hanya tersedia mulai paket {$required}. Paket perusahaan Anda saat ini adalah {$currentLabel}. Silakan upgrade paket di menu Company Settings."
+                "Fitur {$label} termasuk dalam {$required} atau Full Service. Layanan aktif perusahaan Anda saat ini adalah {$currentLabel}. Hubungi tim sales kami untuk mengaktifkan modul ini."
             );
         }
     }
 
     public function assertBranchQuota(Company $company, int $adding = 1): void
     {
-        $limits = $this->getLimits($company->subscription_plan ?? 'starter', $company->billing_type ?? 'per_employee');
-        if ($limits['max_branches'] === null) {
-            return;
-        }
-
-        $branchCount = Branch::where('company_id', $company->id)->count();
-        if (($branchCount + $adding) > $limits['max_branches']) {
-            throw ValidationException::withMessages([
-                'name' => ["Paket {$company->subscription_plan} maksimal {$limits['max_branches']} cabang. Upgrade ke Business/Enterprise untuk multi-cabang."],
-            ]);
-        }
+        // Multi-cabang tersedia fleksibel sesuai kesepakatan paket demo/sales.
     }
 
-    public function calculateOrderAmount(string $plan, string $billingType = 'flat', int $employeeCount = 10): int
+    public function calculateOrderAmount(string $plan, string $billingType = 'custom', int $employeeCount = 10): int
     {
-        if ($billingType === 'per_employee') {
-            $rate = match ($plan) {
-                'starter' => 15000,
-                'business' => 29000,
-                'enterprise' => 49000,
-                default => 29000,
-            };
-
-            return max(1, $employeeCount) * $rate;
-        }
-
-        return match ($plan) {
-            'starter' => 199000,
-            'business' => 499000,
-            'enterprise' => 990000,
-            default => 499000,
-        };
+        // Harga ditentukan melalui sesi konsultasi & negosiasi dengan tim sales.
+        return 0;
     }
 
     public function getPlans(): array
     {
         return [
             [
-                'id' => 'starter',
-                'name' => 'Starter',
-                'price' => 'Rp 15.000',
-                'unit' => '/ karyawan / bulan',
-                'flat_price' => 'Rp 199.000',
-                'flat_unit' => '/ bulan (maks. 20 karyawan)',
-                'desc' => 'Cocok untuk bisnis berkembang dengan 1 perusahaan & 1 cabang.',
+                'id' => 'attendance',
+                'name' => 'Modul Absensi & Core HRIS',
+                'badge' => 'Absensi & SDM',
+                'desc' => 'Dirancang untuk perusahaan yang ingin menertibkan kehadiran multi-cabang, shift kerja, cuti, dan administrasi karyawan.',
                 'included' => [
-                    '1 Workspace Perusahaan & 1 Cabang',
-                    'Employee Mobile (Android & iOS)',
-                    'Absensi GPS & Selfie Opsional',
-                    'Shift & Jadwal Kerja',
-                    'Cuti & Izin Online (Leave Balance)',
-                    'Pengumuman & Dokumen Perusahaan',
+                    'Aplikasi Mobile Karyawan (Android & Web)',
+                    'Absensi GPS Geofencing & Kamera Selfie Langsung',
+                    'Shift & Auto-Generate Jadwal Kerja Multi-Cabang',
+                    'Pengajuan Cuti, Izin & Leave Policy Otomatis',
+                    'Database Karyawan, Struktur Organisasi & Dokumen Surat',
+                    'KPI, Training Management, Klaim Hadir Susulan & Recruitment',
+                    'Portal HR & Portal Manager Terpisah',
                 ],
-                'excluded' => [
-                    'Multi-Cabang & Switch Workspace',
-                    'Payroll Otomatis (BPJS & PPh 21 TER)',
-                    'Uang Makan Berbasis Kehadiran',
-                    'Reimbursement & Finance Portal',
-                    'KPI, Training & Recruitment',
-                ],
-                'cta' => 'Mulai Gratis 14 Hari',
+                'cta' => 'Booking Demo Modul Absensi',
                 'highlighted' => false,
             ],
             [
-                'id' => 'business',
-                'name' => 'Business',
-                'price' => 'Rp 29.000',
-                'unit' => '/ karyawan / bulan',
-                'flat_price' => 'Rp 499.000',
-                'flat_unit' => '/ bulan (maks. 60 karyawan)',
-                'desc' => 'Lengkap dengan Payroll Indonesia, Finance Portal, dan Multi-Cabang.',
+                'id' => 'full_service',
+                'name' => 'Full Service (Absensi + Payroll)',
+                'badge' => 'Paling Lengkap',
+                'desc' => 'Solusi HRIS & Payroll end-to-end dalam satu ekosistem terpadu — dari absen masuk karyawan hingga transfer gaji massal.',
                 'included' => [
-                    'Maks. 3 Workspace Perusahaan + Multi-Cabang Unlimited',
-                    'Semua fitur Starter',
-                    'Payroll Otomatis (BPJS Kes, JHT, JKK, JKM, JP)',
-                    'PPh 21 Skema TER (PP 58/2023) & Slip Gaji PDF',
-                    'Tunjangan Uang Makan Berbasis Kehadiran',
-                    'Reimbursement, Expense & Payment Batch',
-                    'Manager, HR & Finance Portal',
+                    'Seluruh fitur Modul Absensi & Core HRIS',
+                    'Seluruh fitur Modul Payroll & Finance Service',
+                    'Sinkronisasi otomatis kehadiran, keterlambatan & uang makan ke Payroll',
+                    'Multi-Perusahaan & Multi-Cabang (Workspace Switcher)',
+                    '4 Portal Terpadu: HR, Manager, Finance & Mobile Karyawan',
+                    'Private Multi-Zone Storage & Enkripsi Data Sensitif AES-256',
+                    'Pendampingan Onboarding & Konsultasi Implementasi',
                 ],
-                'excluded' => [
-                    'Multi-Company Workspace Switcher',
-                    'KPI, Performance Review & Training',
-                    'Recruitment Pipeline (Job Posting & Applicant)',
-                ],
-                'cta' => 'Pilih Paket Business',
+                'cta' => 'Booking Demo Full Service',
                 'highlighted' => true,
             ],
             [
-                'id' => 'enterprise',
-                'name' => 'Enterprise',
-                'price' => 'Custom',
-                'unit' => 'sesuai kebutuhan',
-                'flat_price' => 'Custom',
-                'flat_unit' => 'sesuai kebutuhan',
-                'desc' => 'Untuk grup perusahaan dengan banyak entitas & kebutuhan khusus.',
+                'id' => 'payroll',
+                'name' => 'Modul Payroll & Finance Service',
+                'badge' => 'Penggajian & Pajak',
+                'desc' => 'Khusus tim HR & Finance yang ingin mengotomatisasi hitung gaji, BPJS, PPh 21 TER, reimbursement, dan transfer bank massal.',
                 'included' => [
-                    'Multi-Company & Multi-Branch Switcher',
-                    'Semua fitur Business',
-                    'KPI Cycles & Performance Review',
-                    'Training Management & Sertifikasi',
-                    'Recruitment (Job Posting & Applicant Pipeline)',
-                    'Enkripsi Data Sensitif (NIK, NPWP, BPJS, Bank)',
-                    'Audit Log Lengkap & Dedicated Support',
+                    'Perhitungan Gaji Otomatis (BPJS Kesehatan, JHT, JKK, JKM, JP)',
+                    'PPh 21 Skema TER Sesuai PP 58/2023 & Slip Gaji PDF',
+                    'Reimbursement, Expense Management & Verifikasi Finance',
+                    'Alur Persetujuan Berlapis HR → Finance & Revisi Slip Gaji',
+                    'Ekspor CSV Bulk Transfer Payroll Perbankan',
+                    'Database Karyawan, Dokumen Perusahaan & Slip Gaji di Mobile',
+                    'Portal HR & Portal Finance Terpisah',
                 ],
-                'excluded' => [],
-                'cta' => 'Hubungi Tim Kami',
+                'cta' => 'Booking Demo Payroll Service',
                 'highlighted' => false,
             ],
         ];

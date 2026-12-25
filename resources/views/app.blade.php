@@ -3,6 +3,7 @@
 <head>
     @php
         $isLanding = request()->is('/');
+        $isPublicSeoPage = request()->is('/', 'produk', 'solusi', 'harga', 'konsultasi', 'fitur/*');
         $configuredUrl = rtrim((string) config('app.url', ''), '/');
         $requestUrl = rtrim((string) request()->getSchemeAndHttpHost(), '/');
         $appUrl = ($configuredUrl !== '' && ! str_contains($configuredUrl, 'localhost') && ! str_contains($configuredUrl, '127.0.0.1'))
@@ -11,180 +12,165 @@
         if (app()->environment('production') && str_starts_with($appUrl, 'http://')) {
             $appUrl = 'https://' . substr($appUrl, 7);
         }
-        $canonicalUrl = $isLanding ? $appUrl . '/' : url()->current();
+        $canonicalUrl = $isLanding ? $appUrl . '/' : ($appUrl . '/' . ltrim(request()->path(), '/'));
         $logoUrl = $appUrl . '/assets/logo/logo.png';
         $ogImageUrl = $appUrl . '/assets/og/og-tepathr.jpg';
-        $seoTitle = 'TepatHR.ID — Software HRIS, Absensi GPS & Payroll PPh 21 TER Indonesia';
-        $seoDesc = 'Platform HRIS & Payroll modern Indonesia dengan Absensi GPS Geofencing, kamera selfie, auto-generate shift, BPJS, PPh 21 TER PP 58/2023, ekspor Bank Mandiri Kopra, KPI, dan aplikasi mobile karyawan.';
-        $seoKeywords = 'software hris indonesia, aplikasi absensi gps selfie, software payroll pph 21 ter, pp 58 2023, kopra mandiri payroll csv, aplikasi hrd multi cabang, tepathr';
-        $robotsContent = $isLanding
+        $seoTitle = 'TepatHR.ID — Aplikasi HRIS Terintegrasi untuk Absensi, Payroll & SDM';
+        $seoDesc = 'Platform HRIS & Payroll Service modern Indonesia: Modul Absensi (GPS Geofencing, kamera selfie, shift, cuti, KPI, training), Payroll Service (BPJS, PPh 21 TER PP 58/2023, ekspor CSV payroll), dan Aplikasi Karyawan Mandiri (ESS).';
+        $seoKeywords = 'software hris indonesia, aplikasi absensi gps selfie, payroll service indonesia, software payroll pph 21 ter, pp 58 2023, aplikasi karyawan ess, tepathr';
+        $breadcrumbItems = [
+            ['@type' => 'ListItem', 'position' => 1, 'name' => 'Beranda', 'item' => $appUrl . '/'],
+        ];
+
+        if (request()->is('produk')) {
+            $seoTitle = 'Produk & Modul — TepatHR.ID (Absensi HRIS, Payroll Service & Aplikasi Karyawan)';
+            $seoDesc = 'Pelajari modul TepatHR.ID: Modul Absensi & Core HRIS, Payroll Service (BPJS & PPh 21 TER), serta Aplikasi Karyawan Mandiri (ESS). Coba langsung selama 14 hari.';
+            $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Produk & Fitur', 'item' => $appUrl . '/produk'];
+        } elseif (request()->is('solusi')) {
+            $seoTitle = 'Solusi Industri & Skala Bisnis — TepatHR.ID';
+            $seoDesc = 'Solusi HRIS, absensi multi-cabang, dan payroll service TepatHR.ID untuk bisnis retail, F&B, klinik, perusahaan jasa, hingga holding multi-perusahaan.';
+            $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Solusi', 'item' => $appUrl . '/solusi'];
+        } elseif (request()->is('harga')) {
+            $seoTitle = 'Harga & Layanan Solusi HR — TepatHR.ID';
+            $seoDesc = 'Pilih layanan TepatHR.ID sesuai kebutuhan perusahaan: Modul Absensi & HRIS atau Payroll Service. Coba langsung selama 14 hari dan konsultasikan penawaran khusus bersama sales kami.';
+            $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Harga & Layanan', 'item' => $appUrl . '/harga'];
+        } elseif (request()->is('konsultasi')) {
+            $seoTitle = 'Konsultasikan Kebutuhan Anda Sekarang — TepatHR.ID';
+            $seoDesc = 'Konsultasikan kebutuhan HRIS, absensi multi-cabang, dan payroll service perusahaan Anda bersama tim TepatHR.ID.';
+            $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Konsultasi', 'item' => $appUrl . '/konsultasi'];
+        } elseif (request()->is('fitur/*')) {
+            $slug = (string) request()->route('slug');
+            $feat = \App\Services\PublicFeatureCatalog::find($slug);
+            if ($feat) {
+                $seoTitle = $feat['title'] . ' — TepatHR.ID';
+                $seoDesc = $feat['seo_description'] ?: $feat['subtitle'];
+                $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Produk & Fitur', 'item' => $appUrl . '/produk'];
+                $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 3, 'name' => $feat['title'], 'item' => $canonicalUrl];
+            }
+        }
+
+        $robotsContent = $isPublicSeoPage
             ? 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
             : 'noindex, nofollow';
 
         $jsonLd = null;
-        if ($isLanding) {
-            $jsonLd = [
-                '@context' => 'https://schema.org',
-                '@graph' => [
-                    [
-                        '@type' => 'Organization',
-                        '@id' => $appUrl . '/#organization',
-                        'name' => 'TepatHR.ID',
-                        'url' => $appUrl . '/',
-                        'logo' => [
-                            '@type' => 'ImageObject',
-                            'url' => $logoUrl,
-                            'width' => 800,
-                            'height' => 245,
-                            'caption' => 'Logo TepatHR.ID - Smart HR Solution for Your Business',
-                        ],
-                        'description' => $seoDesc,
-                        'areaServed' => [
-                            '@type' => 'Country',
-                            'name' => 'Indonesia',
-                        ],
+        if ($isPublicSeoPage) {
+            $graph = [
+                [
+                    '@type' => 'Organization',
+                    '@id' => $appUrl . '/#organization',
+                    'name' => 'TepatHR.ID',
+                    'url' => $appUrl . '/',
+                    'logo' => [
+                        '@type' => 'ImageObject',
+                        'url' => $logoUrl,
+                        'width' => 800,
+                        'height' => 245,
+                        'caption' => 'Logo TepatHR.ID - Smart HR Solution for Your Business',
                     ],
-                    [
-                        '@type' => 'WebSite',
-                        '@id' => $appUrl . '/#website',
-                        'url' => $appUrl . '/',
-                        'name' => 'TepatHR.ID',
-                        'inLanguage' => 'id-ID',
-                        'publisher' => ['@id' => $appUrl . '/#organization'],
-                    ],
-                    [
-                        '@type' => 'WebPage',
-                        '@id' => $appUrl . '/#webpage',
-                        'url' => $appUrl . '/',
-                        'name' => $seoTitle,
-                        'description' => $seoDesc,
-                        'inLanguage' => 'id-ID',
-                        'isPartOf' => ['@id' => $appUrl . '/#website'],
-                        'primaryImageOfPage' => [
-                            '@type' => 'ImageObject',
-                            'url' => $ogImageUrl,
-                            'width' => 1200,
-                            'height' => 630,
-                        ],
-                    ],
-                    [
-                        '@type' => 'SoftwareApplication',
-                        '@id' => $appUrl . '/#software',
-                        'name' => 'TepatHR.ID',
-                        'applicationCategory' => 'BusinessApplication',
-                        'applicationSubCategory' => 'HRIS & Payroll Software',
-                        'operatingSystem' => 'Web, Android, iOS',
-                        'inLanguage' => 'id-ID',
-                        'url' => $appUrl . '/',
-                        'image' => $ogImageUrl,
-                        'description' => $seoDesc,
-                        'publisher' => ['@id' => $appUrl . '/#organization'],
-                        'featureList' => [
-                            'Absensi GPS Geofencing & Kamera Selfie Langsung',
-                            'Auto-Generate Shift & Jadwal Kerja Multi-Cabang',
-                            'Perhitungan Payroll Otomatis, BPJS Kesehatan & BPJS Ketenagakerjaan',
-                            'PPh 21 Skema TER Sesuai PP 58/2023 & Slip Gaji PDF',
-                            'Ekspor CSV Bulk Transfer Payroll Bank Mandiri Kopra',
-                            'Portal HR, Manager, Finance & Aplikasi Mobile Karyawan',
-                            'Training Management, Klaim Hadir Susulan & KPI Review',
-                            'Enkripsi Data Sensitif AES-256 & Custom RBAC',
-                        ],
-                        'offers' => [
-                            '@type' => 'AggregateOffer',
-                            'priceCurrency' => 'IDR',
-                            'lowPrice' => '15000',
-                            'highPrice' => '499000',
-                            'offerCount' => 3,
-                            'offers' => [
-                                [
-                                    '@type' => 'Offer',
-                                    'name' => 'Starter Plan',
-                                    'price' => '15000',
-                                    'priceCurrency' => 'IDR',
-                                    'description' => '1 Workspace Perusahaan & 1 Cabang, Absensi GPS & Selfie, Shift, Cuti & Dokumen.',
-                                    'availability' => 'https://schema.org/InStock',
-                                    'url' => $appUrl . '/register?plan=starter',
-                                ],
-                                [
-                                    '@type' => 'Offer',
-                                    'name' => 'Business Plan',
-                                    'price' => '29000',
-                                    'priceCurrency' => 'IDR',
-                                    'description' => 'Maks. 3 Workspace + Unlimited Cabang, Payroll BPJS & PPh 21 TER, Kopra Mandiri CSV, Manager & Finance Portal.',
-                                    'availability' => 'https://schema.org/InStock',
-                                    'url' => $appUrl . '/register?plan=business',
-                                ],
-                                [
-                                    '@type' => 'Offer',
-                                    'name' => 'Enterprise Plan',
-                                    'price' => '0',
-                                    'priceCurrency' => 'IDR',
-                                    'description' => 'Custom multi-company, KPI Cycles, Training & Sertifikasi, Recruitment Pipeline, dan Audit Log Lengkap.',
-                                    'availability' => 'https://schema.org/InStock',
-                                    'url' => $appUrl . '/register?plan=enterprise',
-                                ],
-                            ],
-                        ],
-                    ],
-                    [
-                        '@type' => 'FAQPage',
-                        '@id' => $appUrl . '/#faq',
-                        'mainEntity' => [
-                            [
-                                '@type' => 'Question',
-                                'name' => 'Apakah perhitungan PPh 21 di TepatHR.ID sudah sesuai aturan TER PP 58/2023?',
-                                'acceptedAnswer' => [
-                                    '@type' => 'Answer',
-                                    'text' => 'Ya. TepatHR.ID menghitung PPh 21 secara otomatis menggunakan skema Tarif Efektif Rata-Rata (TER Kategori A, B, dan C) berdasarkan status PTKP karyawan sesuai PP 58/2023 beserta rincian BPJS Kesehatan, JHT, JKK, JKM, dan JP.',
-                                ],
-                            ],
-                            [
-                                '@type' => 'Question',
-                                'name' => 'Apa perbedaan utama antara paket Starter dan Business?',
-                                'acceptedAnswer' => [
-                                    '@type' => 'Answer',
-                                    'text' => 'Paket Starter cocok untuk 1 perusahaan dan 1 cabang dengan fokus absensi GPS/selfie, shift, cuti, dan dokumen. Paket Business menambahkan dukungan hingga 3 perusahaan dengan cabang unlimited, payroll otomatis BPJS & PPh 21 TER, ekspor CSV Bank Mandiri Kopra, reimbursement, serta Portal Manager dan Finance.',
-                                ],
-                            ],
-                            [
-                                '@type' => 'Question',
-                                'name' => 'Apakah absensi mobile mendukung validasi radius GPS dan kamera selfie langsung?',
-                                'acceptedAnswer' => [
-                                    '@type' => 'Answer',
-                                    'text' => 'Ya. Admin HR dapat mengatur koordinat latitude/longitude, radius meter, zona waktu (WIB/WITA/WIT), dan kebijakan WFH tiap cabang. Karyawan melakukan check-in langsung dari kamera selfie aplikasi mobile sesuai jadwal shift.',
-                                ],
-                            ],
-                            [
-                                '@type' => 'Question',
-                                'name' => 'Bagaimana jika karyawan mengikuti training atau acara lapangan dan lupa absen kantor?',
-                                'acceptedAnswer' => [
-                                    '@type' => 'Answer',
-                                    'text' => 'Melalui modul Training Management, karyawan dapat check-in langsung di lokasi acara atau mengirim klaim hadir susulan beserta foto bukti. Setelah disetujui HR, kehadiran otomatis tersinkron ke absensi harian tanpa potongan keterlambatan.',
-                                ],
-                            ],
-                            [
-                                '@type' => 'Question',
-                                'name' => 'Apakah TepatHR.ID mendukung transfer gaji massal ke Bank Mandiri Kopra?',
-                                'acceptedAnswer' => [
-                                    '@type' => 'Answer',
-                                    'text' => 'Ya. Setelah payroll disetujui tim Finance, sistem menyediakan tombol ekspor CSV Payroll khusus format Bank Mandiri Kopra sehingga tim Finance tidak perlu menginput rekening karyawan satu per satu.',
-                                ],
-                            ],
-                        ],
-                    ],
-                    [
-                        '@type' => 'BreadcrumbList',
-                        '@id' => $appUrl . '/#breadcrumb',
-                        'itemListElement' => [
-                            [
-                                '@type' => 'ListItem',
-                                'position' => 1,
-                                'name' => 'Beranda',
-                                'item' => $appUrl . '/',
-                            ],
-                        ],
+                    'description' => $seoDesc,
+                    'areaServed' => [
+                        '@type' => 'Country',
+                        'name' => 'Indonesia',
                     ],
                 ],
+                [
+                    '@type' => 'WebSite',
+                    '@id' => $appUrl . '/#website',
+                    'url' => $appUrl . '/',
+                    'name' => 'TepatHR.ID',
+                    'inLanguage' => 'id-ID',
+                    'publisher' => ['@id' => $appUrl . '/#organization'],
+                ],
+                [
+                    '@type' => 'WebPage',
+                    '@id' => $canonicalUrl . '#webpage',
+                    'url' => $canonicalUrl,
+                    'name' => $seoTitle,
+                    'description' => $seoDesc,
+                    'inLanguage' => 'id-ID',
+                    'isPartOf' => ['@id' => $appUrl . '/#website'],
+                    'primaryImageOfPage' => [
+                        '@type' => 'ImageObject',
+                        'url' => $ogImageUrl,
+                        'width' => 1200,
+                        'height' => 630,
+                    ],
+                ],
+                [
+                    '@type' => 'BreadcrumbList',
+                    '@id' => $canonicalUrl . '#breadcrumb',
+                    'itemListElement' => $breadcrumbItems,
+                ],
+            ];
+
+            if ($isLanding) {
+                $graph[] = [
+                    '@type' => 'SoftwareApplication',
+                    '@id' => $appUrl . '/#software',
+                    'name' => 'TepatHR.ID',
+                    'applicationCategory' => 'BusinessApplication',
+                    'applicationSubCategory' => 'HRIS & Payroll Software',
+                    'operatingSystem' => 'Web, Android, iOS',
+                    'inLanguage' => 'id-ID',
+                    'url' => $appUrl . '/',
+                    'image' => $ogImageUrl,
+                    'description' => $seoDesc,
+                    'publisher' => ['@id' => $appUrl . '/#organization'],
+                    'featureList' => [
+                        'Absensi GPS Geofencing & Kamera Selfie Langsung',
+                        'Auto-Generate Shift & Jadwal Kerja Multi-Cabang',
+                        'Perhitungan Payroll Otomatis, BPJS Kesehatan & BPJS Ketenagakerjaan',
+                        'PPh 21 Skema TER Sesuai PP 58/2023 & Slip Gaji PDF',
+                        'Ekspor CSV Bulk Transfer Payroll Perbankan',
+                        'Portal HR, Manager, Finance & Aplikasi Karyawan Mandiri (ESS)',
+                        'Training Management, Klaim Hadir Susulan & KPI Review',
+                        'Enkripsi Data Sensitif AES-256 & Custom RBAC',
+                    ],
+                ];
+                $graph[] = [
+                    '@type' => 'FAQPage',
+                    '@id' => $appUrl . '/#faq',
+                    'mainEntity' => [
+                        [
+                            '@type' => 'Question',
+                            'name' => 'Apakah memungkinkan jika pindah dari platform HRIS atau Excel ke TepatHR.ID?',
+                            'acceptedAnswer' => [
+                                '@type' => 'Answer',
+                                'text' => 'Ya. TepatHR.ID menyediakan fitur import massal Excel/CSV untuk database karyawan, cabang, departemen, jabatan, jadwal shift, hingga kebijakan cuti.',
+                            ],
+                        ],
+                        [
+                            '@type' => 'Question',
+                            'name' => 'Apakah perusahaan harus mengambil semua modul sekaligus?',
+                            'acceptedAnswer' => [
+                                '@type' => 'Answer',
+                                'text' => 'Tidak harus. Anda dapat memilih Modul Absensi & Core HRIS saja, Payroll Service saja, atau menggabungkan keduanya.',
+                            ],
+                        ],
+                        [
+                            '@type' => 'Question',
+                            'name' => 'Apakah perhitungan PPh 21 di TepatHR.ID sudah sesuai aturan TER PP 58/2023?',
+                            'acceptedAnswer' => [
+                                '@type' => 'Answer',
+                                'text' => 'Ya. TepatHR.ID menghitung PPh 21 secara otomatis menggunakan skema Tarif Efektif Rata-Rata (TER Kategori A, B, dan C) berdasarkan status PTKP karyawan sesuai PP 58/2023.',
+                            ],
+                        ],
+                        [
+                            '@type' => 'Question',
+                            'name' => 'Apakah TepatHR.ID mendukung ekspor file CSV untuk transfer gaji massal?',
+                            'acceptedAnswer' => [
+                                '@type' => 'Answer',
+                                'text' => 'Ya. Setelah payroll disetujui tim Finance, sistem menyediakan tombol ekspor CSV Payroll sehingga tim Finance tidak perlu menginput rekening karyawan satu per satu.',
+                            ],
+                        ],
+                    ],
+                ];
+            }
+
+            $jsonLd = [
+                '@context' => 'https://schema.org',
+                '@graph' => $graph,
             ];
         }
     @endphp
@@ -193,7 +179,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0E3A8F">
     <meta name="robots" content="{{ $robotsContent }}">
-    <title inertia>{{ $isLanding ? $seoTitle : config('app.name', 'TepatHR.ID') }}</title>
+    <title inertia>{{ $isPublicSeoPage ? $seoTitle : config('app.name', 'TepatHR.ID') }}</title>
     <meta name="description" content="{{ $seoDesc }}">
     <meta name="keywords" content="{{ $seoKeywords }}">
     <meta name="author" content="TepatHR.ID">
@@ -204,7 +190,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
     <link rel="manifest" href="/site.webmanifest">
 
-    @if($isLanding)
+    @if($isPublicSeoPage)
         <link rel="preload" as="image" href="/assets/logo/logo.png">
 
         <!-- Open Graph / Facebook / WhatsApp / LinkedIn -->

@@ -332,6 +332,24 @@ class PlatformOpsController extends Controller
             : 'Perusahaan dikembalikan ke routing zona otomatis.');
     }
 
+    public function updateTenantPlan(Request $request, int $companyId): RedirectResponse
+    {
+        $data = $request->validate([
+            'subscription_plan' => 'required|in:attendance,payroll,full_service',
+            'max_employees' => 'nullable|integer|min:1|max:100000',
+        ]);
+
+        DB::table('companies')->where('id', $companyId)->update([
+            'subscription_plan' => $data['subscription_plan'],
+            'max_employees' => $data['max_employees'] ?: null,
+            'updated_at' => now(),
+        ]);
+
+        $label = app(\App\Services\PricingService::class)->planDisplayName($data['subscription_plan']);
+
+        return back()->with('success', "Modul aktif perusahaan berhasil diubah ke {$label}.");
+    }
+
     public function clearLaravelLog(): RedirectResponse
     {
         $this->storageZoneService->clearLaravelLog();

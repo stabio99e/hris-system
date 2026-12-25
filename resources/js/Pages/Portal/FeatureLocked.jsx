@@ -49,17 +49,18 @@ export default function FeatureLocked({
 
                     <div className="p-6 space-y-5">
                         <p className="text-sm text-slate-600 leading-relaxed">
-                            Perusahaan Anda saat ini menggunakan paket{' '}
-                            <strong className="text-[#0A1E46] uppercase">{currentPlan}</strong>.
-                            Upgrade ke paket{' '}
-                            <strong className="text-[#0E3A8F]">{requiredPlan}</strong> untuk langsung membuka akses{' '}
-                            <strong className="text-[#0A1E46]">{featureLabel}</strong> tanpa kehilangan data yang sudah ada.
+                            Layanan aktif perusahaan Anda saat ini adalah{' '}
+                            <strong className="text-[#0A1E46]">{currentPlan}</strong>.
+                            Untuk membuka akses{' '}
+                            <strong className="text-[#0A1E46]">{featureLabel}</strong>, aktifkan{' '}
+                            <strong className="text-[#0E3A8F]">{requiredPlan}</strong> atau{' '}
+                            <strong className="text-[#0E3A8F]">Full Service</strong> melalui tim sales kami tanpa kehilangan data yang sudah ada.
                         </p>
 
                         {highlights.length > 0 && (
                             <div className="rounded-xl bg-[#F4F7FC] border border-[#DCE5F5] p-4 space-y-2">
                                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#0E3A8F]">
-                                    Yang Didapat di Paket {requiredPlan}
+                                    Cakupan {requiredPlan}
                                 </div>
                                 <ul className="space-y-1.5 text-xs text-slate-700">
                                     {highlights.map((item, idx) => (
@@ -76,10 +77,10 @@ export default function FeatureLocked({
 
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-2">
                             <Link
-                                href="/portal/hr/settings"
+                                href="/harga"
                                 className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-[#0E3A8F] hover:bg-[#0A2D73] text-white text-xs font-bold transition"
                             >
-                                Upgrade ke Paket {requiredPlan}
+                                Hubungi Sales / Aktifkan Modul
                             </Link>
                             <Link
                                 href={dashboardHref}

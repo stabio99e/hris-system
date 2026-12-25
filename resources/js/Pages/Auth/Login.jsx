@@ -14,7 +14,7 @@ const SLIDES = [
     },
     {
         title: 'Payroll & Pajak TER Otomatis',
-        desc: 'Perhitungan BPJS Kesehatan, BPJS Ketenagakerjaan, PPh 21 skema TER PP 58/2023, hingga ekspor CSV Bank Mandiri Kopra.',
+        desc: 'Perhitungan BPJS Kesehatan, BPJS Ketenagakerjaan, PPh 21 skema TER PP 58/2023, hingga ekspor CSV payroll massal.',
         tag: 'Akurat & Siap Verifikasi Finance',
     },
 ];
@@ -42,8 +42,8 @@ function HrBrandPreviewCard() {
             </div>
             <div className="mt-3.5 p-3 rounded-xl bg-[#0A1E46] text-white flex items-center justify-between">
                 <div>
-                    <div className="text-[11px] text-blue-200">Ekspor Bank Mandiri</div>
-                    <div className="text-xs font-bold mt-0.5">Kopra Bulk Payroll CSV</div>
+                    <div className="text-[11px] text-blue-200">Ekspor Pembayaran Gaji</div>
+                    <div className="text-xs font-bold mt-0.5">Bulk Transfer Payroll CSV</div>
                 </div>
                 <span className="px-2.5 py-1 rounded-lg bg-[#FBBF24] text-[#0A1E46] text-[11px] font-extrabold">
                     1 Klik

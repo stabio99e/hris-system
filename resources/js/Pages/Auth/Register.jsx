@@ -1,18 +1,24 @@
 import React, { useState } from 'react';
 import { Link, useForm } from '@inertiajs/react';
 
-export default function Register({ selectedPlan = 'business', selectedBilling = 'per_employee' }) {
+export default function Register({
+    selectedPlan = 'full_service',
+    prefillEmail = '',
+}) {
+    const normalizedInitial = ['attendance', 'payroll', 'full_service'].includes(selectedPlan)
+        ? selectedPlan
+        : 'full_service';
+
     const [showPassword, setShowPassword] = useState(false);
     const { data, setData, post, processing, errors } = useForm({
         company_name: '',
         name: '',
-        email: '',
+        email: prefillEmail || '',
         phone: '',
         password: '',
         password_confirmation: '',
-        subscription_plan: selectedPlan,
-        billing_type: selectedBilling,
-        employee_count: 10,
+        subscription_plan: normalizedInitial,
+        employee_count: 25,
     });
 
     const submit = (e) => {
@@ -25,25 +31,25 @@ export default function Register({ selectedPlan = 'business', selectedBilling = 
 
     return (
         <div className="min-h-screen w-full bg-[#F4F7FC] text-slate-900 grid grid-cols-1 lg:grid-cols-2 font-sans">
-            {/* Left: Brand Royal Blue Panel matching Landing Page */}
+            {/* Left: Brand Royal Blue Panel */}
             <div className="hidden lg:flex flex-col justify-between bg-[#0E3A8F] text-white p-14">
                 <div className="mt-8 space-y-3 text-center">
                     <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FBBF24] text-[#0A1E46] text-xs font-extrabold">
-                        <span>Klaim Gratis 14 Hari</span>
+                        <span>Coba Langsung Selama 14 Hari</span>
                     </div>
                     <h2 className="text-3xl font-extrabold tracking-tight text-white leading-tight">
-                        Bangun Workspace HR Modern
+                        Daftar &amp; Langsung Eksplorasi Portal HR
                     </h2>
                     <p className="text-sm text-blue-100 max-w-md mx-auto leading-relaxed">
-                        Otomatis terhubung dengan Employee Mobile, Portal Manager, HR &amp; Admin, serta Finance Portal.
+                        Buat akun perusahaan sekarang dan langsung masuk ke Portal HR Admin untuk mencoba seluruh fitur secara mandiri selama 14 hari.
                     </p>
                 </div>
 
                 <div className="space-y-3 max-w-md mx-auto w-full my-auto">
                     {[
-                        { num: '1', title: 'Workspace & Cabang Siap Pakai', sub: 'Multi-company & multi-branch switcher instan' },
-                        { num: '2', title: 'Payroll BPJS & PPh 21 TER', sub: 'Perhitungan otomatis sesuai PP 58/2023 & Kopra Mandiri' },
-                        { num: '3', title: 'Enkripsi Data Sensitif AES-256', sub: 'NIK, NPWP, BPJS & rekening tersimpan privat & aman' },
+                        { num: '1', title: 'Modul Absensi & Core HRIS', sub: 'GPS geofencing, kamera selfie, shift, cuti, KPI & training' },
+                        { num: '2', title: 'Modul Payroll & Finance Service', sub: 'BPJS, PPh 21 TER PP 58/2023, slip gaji PDF & ekspor CSV payroll' },
+                        { num: '3', title: 'Aplikasi Karyawan Mandiri (ESS)', sub: 'Check-in mandiri, slip gaji, cuti & pengajuan surat di HP' },
                     ].map((step) => (
                         <div key={step.num} className="flex items-center gap-3.5 p-4 rounded-2xl bg-[#0A1E46] border border-white/10">
                             <span className="w-8 h-8 rounded-xl bg-[#FBBF24] text-[#0A1E46] text-xs font-extrabold flex items-center justify-center shrink-0">
@@ -62,7 +68,7 @@ export default function Register({ selectedPlan = 'business', selectedBilling = 
                 </div>
             </div>
 
-            {/* Right: Full-height Form */}
+            {/* Right: Instant 14-Day Trial Registration Form */}
             <div className="flex flex-col justify-center px-6 py-10 sm:px-14 lg:px-16 bg-white">
                 <div className="w-full max-w-md mx-auto">
                     <Link href="/" className="inline-flex items-center mb-6">
@@ -74,19 +80,18 @@ export default function Register({ selectedPlan = 'business', selectedBilling = 
                     </Link>
 
                     <h1 className="text-2xl font-extrabold tracking-tight text-[#0A1E46]">
-                        Daftarkan Perusahaan Anda
+                        Coba Langsung 14 Hari
                     </h1>
                     <p className="mt-1 text-xs text-slate-500">
-                        Buat workspace perusahaan dan mulai kelola tim Anda dalam 2 menit.
+                        Daftar sekali, workspace langsung aktif dan Anda otomatis masuk ke HR Portal.
                     </p>
 
-                    {/* Segmented Tab Switcher */}
                     <div className="mt-5 p-1 bg-[#F1F5FD] border border-[#DCE5F5] rounded-xl grid grid-cols-2 text-xs font-semibold">
                         <Link href="/login" className="py-2 text-center rounded-lg text-slate-600 hover:text-[#0E3A8F]">
                             Masuk
                         </Link>
                         <Link href="/register" className="py-2 text-center rounded-lg bg-[#0E3A8F] text-white shadow-xs">
-                            Daftar Gratis
+                            Coba 14 Hari
                         </Link>
                     </div>
 
@@ -105,7 +110,7 @@ export default function Register({ selectedPlan = 'business', selectedBilling = 
                         </div>
 
                         <div>
-                            <label className="block text-xs font-semibold text-[#0A1E46] mb-1">Nama Lengkap (Admin / HR)</label>
+                            <label className="block text-xs font-semibold text-[#0A1E46] mb-1">Nama Lengkap (HR / Admin)</label>
                             <input
                                 type="text"
                                 required
@@ -131,7 +136,7 @@ export default function Register({ selectedPlan = 'business', selectedBilling = 
                                 {errors.email && <p className="mt-1 text-xs text-rose-600">{errors.email}</p>}
                             </div>
                             <div>
-                                <label className="block text-xs font-semibold text-[#0A1E46] mb-1">No. WhatsApp</label>
+                                <label className="block text-xs font-semibold text-[#0A1E46] mb-1">No. WhatsApp (Opsional)</label>
                                 <input
                                     type="text"
                                     value={data.phone}
@@ -144,33 +149,19 @@ export default function Register({ selectedPlan = 'business', selectedBilling = 
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label className="block text-xs font-semibold text-[#0A1E46] mb-1">Paket</label>
+                                <label className="block text-xs font-semibold text-[#0A1E46] mb-1">Modul Uji Coba</label>
                                 <select
                                     value={data.subscription_plan}
                                     onChange={(e) => setData('subscription_plan', e.target.value)}
                                     className={inputCls}
                                 >
-                                    <option value="starter">Starter</option>
-                                    <option value="business">Business</option>
-                                    <option value="enterprise">Enterprise</option>
+                                    <option value="full_service">Semua Modul (Absensi + Payroll)</option>
+                                    <option value="attendance">Modul Absensi &amp; HRIS</option>
+                                    <option value="payroll">Modul Payroll Service</option>
                                 </select>
                             </div>
                             <div>
-                                <label className="block text-xs font-semibold text-[#0A1E46] mb-1">Skema Tagihan</label>
-                                <select
-                                    value={data.billing_type}
-                                    onChange={(e) => setData('billing_type', e.target.value)}
-                                    className={inputCls}
-                                >
-                                    <option value="per_employee">Per Karyawan / Bln</option>
-                                    <option value="flat">Flat Bulanan (Kuota)</option>
-                                </select>
-                            </div>
-                        </div>
-
-                        {data.billing_type === 'per_employee' && (
-                            <div>
-                                <label className="block text-xs font-semibold text-[#0A1E46] mb-1">Estimasi Jumlah Karyawan</label>
+                                <label className="block text-xs font-semibold text-[#0A1E46] mb-1">Estimasi Jumlah Pegawai</label>
                                 <input
                                     type="number"
                                     min="1"
@@ -179,11 +170,11 @@ export default function Register({ selectedPlan = 'business', selectedBilling = 
                                     className={inputCls}
                                 />
                             </div>
-                        )}
+                        </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label className="block text-xs font-semibold text-[#0A1E46] mb-1">Kata Sandi</label>
+                                <label className="block text-xs font-semibold text-[#0A1E46] mb-1">Kata Sandi Akun</label>
                                 <div className="relative">
                                     <input
                                         type={showPassword ? 'text' : 'password'}
@@ -225,8 +216,15 @@ export default function Register({ selectedPlan = 'business', selectedBilling = 
                             disabled={processing}
                             className="w-full py-3 px-4 rounded-xl bg-[#0E3A8F] text-white text-sm font-bold hover:bg-[#0A2D73] transition disabled:opacity-50 shadow-sm"
                         >
-                            {processing ? 'Mendaftarkan...' : 'Buat Workspace Perusahaan'}
+                            {processing ? 'Menyiapkan Workspace...' : 'Aktifkan Trial 14 Hari & Masuk'}
                         </button>
+
+                        <div className="text-center text-xs text-slate-500 pt-1">
+                            Ingin diskusi dulu dengan tim kami?{' '}
+                            <Link href="/konsultasi" className="font-bold text-[#0E3A8F] hover:underline">
+                                Konsultasikan Kebutuhan Anda
+                            </Link>
+                        </div>
                     </form>
                 </div>
             </div>
