@@ -307,7 +307,7 @@ export default function ExpenseManagement({
                                 <button
                                     type="submit"
                                     disabled={form.processing}
-                                    className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                    className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg font-semibold hover:bg-[#0A2D73] disabled:opacity-50"
                                 >
                                     {form.processing ? 'Menyimpan...' : 'Simpan Pengeluaran'}
                                 </button>
@@ -343,7 +343,7 @@ export default function ExpenseManagement({
                                 <button
                                     type="submit"
                                     disabled={importForm.processing}
-                                    className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                    className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg font-semibold hover:bg-[#0A2D73] disabled:opacity-50"
                                 >
                                     {importForm.processing ? 'Mengimpor...' : 'Mulai Import'}
                                 </button>
@@ -368,7 +368,7 @@ export default function ExpenseManagement({
                                     }}
                                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                                         statusFilter === t.key
-                                            ? 'bg-[#0B0F17] text-white'
+                                            ? 'bg-[#0E3A8F] text-white'
                                             : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                     }`}
                                 >
@@ -394,7 +394,7 @@ export default function ExpenseManagement({
                             <button
                                 type="button"
                                 onClick={openCreate}
-                                className="px-3.5 py-1.5 rounded-lg bg-[#0B0F17] text-white text-xs font-semibold hover:bg-slate-800"
+                                className="px-3.5 py-1.5 rounded-lg bg-[#0E3A8F] text-white text-xs font-semibold hover:bg-[#0A2D73]"
                             >
                                 + Catat Pengeluaran
                             </button>
@@ -561,7 +561,7 @@ export default function ExpenseManagement({
                                         preserveScroll
                                         className={`px-2.5 py-1 rounded-md border ${
                                             link.active
-                                                ? 'bg-[#0B0F17] text-white border-[#0B0F17] font-medium'
+                                                ? 'bg-[#0E3A8F] text-white border-[#0E3A8F] font-medium'
                                                 : link.url
                                                 ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                                 : 'bg-slate-50 text-slate-300 border-slate-200 pointer-events-none'

@@ -136,7 +136,7 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                                     value={revisionNote}
                                     onChange={(e) => setRevisionNote(e.target.value)}
                                     placeholder="Contoh: Mohon koreksi gaji pokok / hari hadir karyawan sebelum dikirim ulang..."
-                                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-slate-900"
+                                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-[#0E3A8F]"
                                 />
                             </div>
                             <p className="text-[11px] text-slate-500">Masukkan kata sandi akun Finance Anda untuk konfirmasi:</p>
@@ -175,7 +175,7 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                                         setPayslipVisibleCount(PAYSLIP_PAGE_SIZE);
                                     }}
                                     placeholder="Cari karyawan, PT, cabang, bank..."
-                                    className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-56 focus:outline-none focus:border-slate-900"
+                                    className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-56 focus:outline-none focus:border-[#0E3A8F]"
                                 />
                                 <button type="button" onClick={() => setDetailRun(null)} className="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
                             </div>
@@ -269,7 +269,7 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                                     <button
                                         type="button"
                                         onClick={() => openConfirmAction('verify', detailRun)}
-                                        className="px-4 py-2 rounded-lg bg-[#0B0F17] text-white text-xs font-semibold hover:bg-slate-800"
+                                        className="px-4 py-2 rounded-lg bg-[#0E3A8F] text-white text-xs font-semibold hover:bg-[#0A2D73]"
                                     >
                                         Verifikasi &amp; Setujui Payroll
                                     </button>
@@ -287,7 +287,7 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                                                     total_amount: detailRun.total_net,
                                                 })
                                             }
-                                            className="px-3.5 py-1.5 rounded-lg bg-[#0B0F17] text-white font-semibold hover:bg-slate-800"
+                                            className="px-3.5 py-1.5 rounded-lg bg-[#0E3A8F] text-white font-semibold hover:bg-[#0A2D73]"
                                         >
                                             Download Kopra Mandiri
                                         </button>
@@ -317,7 +317,7 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                                 onClick={() => applyFilter(t.key)}
                                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                                     statusFilter === t.key
-                                        ? 'bg-[#0B0F17] text-white'
+                                        ? 'bg-[#0E3A8F] text-white'
                                         : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                 }`}
                             >
@@ -411,7 +411,7 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                                                     <button
                                                         type="button"
                                                         onClick={() => openConfirmAction('verify', run)}
-                                                        className="px-2.5 py-1 rounded-md bg-[#0B0F17] text-white hover:bg-slate-800 font-medium"
+                                                        className="px-2.5 py-1 rounded-md bg-[#0E3A8F] text-white hover:bg-[#0A2D73] font-medium"
                                                     >
                                                         Setujui
                                                     </button>
@@ -444,7 +444,7 @@ export default function PayrollVerification({ runs = { data: [], links: [] }, fi
                                         preserveScroll
                                         className={`px-2.5 py-1 rounded-md border ${
                                             link.active
-                                                ? 'bg-[#0B0F17] text-white border-[#0B0F17] font-medium'
+                                                ? 'bg-[#0E3A8F] text-white border-[#0E3A8F] font-medium'
                                                 : link.url
                                                 ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                                 : 'bg-slate-50 text-slate-300 border-slate-200 pointer-events-none'

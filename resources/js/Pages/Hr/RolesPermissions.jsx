@@ -189,7 +189,7 @@ export default function RolesPermissions({ roles = [], permissions = [], company
                             </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowRoleModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-medium">Batal</button>
-                                <button type="submit" disabled={roleForm.processing} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800">
+                                <button type="submit" disabled={roleForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73]">
                                     Simpan Role
                                 </button>
                             </div>
@@ -234,7 +234,7 @@ export default function RolesPermissions({ roles = [], permissions = [], company
                                             onClick={() => switchPortalTab(tab.key)}
                                             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                                                 activePortalTab === tab.key
-                                                    ? 'bg-[#0B0F17] text-white'
+                                                    ? 'bg-[#0E3A8F] text-white'
                                                     : lockedBuiltin
                                                     ? 'bg-slate-100 text-slate-300 cursor-not-allowed'
                                                     : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
@@ -307,7 +307,7 @@ export default function RolesPermissions({ roles = [], permissions = [], company
                                         Tutup
                                     </button>
                                     {!isLockedMasterRole && (
-                                        <button type="submit" className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800">
+                                        <button type="submit" className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73]">
                                             Simpan Permissions
                                         </button>
                                     )}
@@ -325,7 +325,7 @@ export default function RolesPermissions({ roles = [], permissions = [], company
                     <button
                         type="button"
                         onClick={() => setShowRoleModal(true)}
-                        className="px-3.5 py-1.5 bg-[#0B0F17] text-white text-xs font-semibold rounded-lg hover:bg-slate-800"
+                        className="px-3.5 py-1.5 bg-[#0E3A8F] text-white text-xs font-semibold rounded-lg hover:bg-[#0A2D73]"
                     >
                         + Tambah Role
                     </button>
@@ -418,7 +418,7 @@ export default function RolesPermissions({ roles = [], permissions = [], company
                                                         router.post(`/portal/hr/company-users/${u.id}/role`, { role_id: Number(e.target.value) }, { preserveScroll: true });
                                                     }
                                                 }}
-                                                className="border border-slate-200 rounded-md px-2 py-1 text-xs bg-white font-mono focus:outline-none focus:border-slate-900"
+                                                className="border border-slate-200 rounded-md px-2 py-1 text-xs bg-white font-mono focus:outline-none focus:border-[#0E3A8F]"
                                             >
                                                 <option value="" disabled>-- pilih role --</option>
                                                 {roles.map((r) => (

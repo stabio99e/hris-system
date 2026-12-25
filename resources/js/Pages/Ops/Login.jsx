@@ -20,128 +20,126 @@ export default function OpsLogin({
     };
 
     return (
-        <div className="min-h-screen bg-[#0B0F17] text-white flex flex-col justify-between px-4 py-8">
-            <Head title="Central Operator Login — TepatHR.ID">
+        <div className="min-h-screen bg-[#F4F7FC] text-slate-900 flex flex-col justify-between">
+            <Head title="Operator Sign In — TepatHR.ID">
                 <meta name="robots" content="noindex, nofollow, noarchive" />
             </Head>
 
-            <div className="max-w-md w-full mx-auto flex items-center justify-between text-xs text-slate-400">
-                <div className="flex items-center gap-2">
-                    <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" />
-                    <span className="font-mono tracking-wide">{opsDomain}</span>
-                </div>
-                <span className="px-2 py-0.5 rounded border border-slate-700 text-slate-300 font-mono text-[11px]">
-                    NOINDEX / PRIVATE
-                </span>
-            </div>
+            {/* Top Solid Brand Bar */}
+            <div className="h-1.5 w-full bg-[#0E3A8F]" />
 
-            <div className="max-w-md w-full mx-auto my-8">
-                <div className="bg-white text-slate-900 rounded-xl border border-slate-200 shadow-2xl p-7 sm:p-8">
-                    <div className="mb-6">
-                        <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-700 mb-3">
-                            <svg className="w-3.5 h-3.5 text-slate-800" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                            </svg>
-                            Central Operator Portal
-                        </div>
-                        <h1 className="text-xl font-bold text-slate-950 tracking-tight">
-                            TepatHR.ID Platform Ops
-                        </h1>
-                        <p className="text-xs text-slate-500 mt-1">
-                            Masuk dengan akun Operator Platform untuk mengelola Multi-Zone Storage, Backup, Tenant, dan Keamanan.
-                        </p>
+            <main className="flex-1 flex items-center justify-center px-4 py-12">
+                <div className="w-full max-w-[400px]">
+                    <div className="flex items-center justify-between mb-6">
+                        <img
+                            src="/assets/logo/logo.png"
+                            alt="TepatHR.ID"
+                            className="h-9 w-auto object-contain"
+                        />
+                        <span className="px-2.5 py-1 rounded-md bg-[#0A1E46] text-white font-mono text-[11px] font-semibold tracking-wide">
+                            {opsDomain}
+                        </span>
                     </div>
 
-                    {currentNonOpsEmail && (
-                        <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                            Sesi browser saat ini login sebagai <span className="font-mono font-semibold">{currentNonOpsEmail}</span> (bukan Operator Platform). Silakan masuk dengan akun Operator di bawah untuk beralih sesi.
-                        </div>
-                    )}
-
-                    {cfZeroTrust.required && (
-                        <div className="mb-5 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-center justify-between gap-2">
-                            <span className="font-medium">Cloudflare Zero Trust</span>
-                            <span className="font-mono text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                                {cfZeroTrust.cfEmail || 'Verified'}
-                            </span>
-                        </div>
-                    )}
-
-                    <form onSubmit={submit} className="space-y-4">
-                        <div>
-                            <label htmlFor="ops-email" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                Email Operator
-                            </label>
-                            <input
-                                id="ops-email"
-                                type="email"
-                                required
-                                autoComplete="username"
-                                value={data.email}
-                                onChange={(e) => setData('email', e.target.value)}
-                                placeholder="ops@tepathr.id"
-                                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900"
-                            />
-                            {errors.email && (
-                                <p className="mt-1.5 text-xs text-red-600">{errors.email}</p>
-                            )}
+                    <div className="bg-white rounded-2xl border border-[#DCE5F5] shadow-sm p-7">
+                        <div className="mb-6">
+                            <h1 className="text-lg font-bold text-[#0A1E46] tracking-tight">
+                                Masuk Operator Platform
+                            </h1>
+                            <p className="text-xs text-slate-500 mt-1">
+                                Khusus administrator internal TepatHR.ID.
+                            </p>
                         </div>
 
-                        <div>
-                            <label htmlFor="ops-password" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                                Kata Sandi
-                            </label>
-                            <div className="relative">
-                                <input
-                                    id="ops-password"
-                                    type={showPassword ? 'text' : 'password'}
-                                    required
-                                    autoComplete="current-password"
-                                    value={data.password}
-                                    onChange={(e) => setData('password', e.target.value)}
-                                    placeholder="Masukkan kata sandi operator"
-                                    className="w-full px-3.5 py-2.5 pr-16 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={() => setShowPassword((v) => !v)}
-                                    className="absolute inset-y-0 right-0 px-3 text-xs font-medium text-slate-500 hover:text-slate-900"
-                                >
-                                    {showPassword ? 'Tutup' : 'Lihat'}
-                                </button>
+                        {currentNonOpsEmail && (
+                            <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                                Sesi saat ini aktif sebagai <span className="font-mono font-semibold">{currentNonOpsEmail}</span>. Masuk dengan akun Operator untuk beralih.
                             </div>
-                            {errors.password && (
-                                <p className="mt-1.5 text-xs text-red-600">{errors.password}</p>
-                            )}
-                        </div>
+                        )}
 
-                        <div className="flex items-center justify-between pt-1">
-                            <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                        {cfZeroTrust.required && (
+                            <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5] text-xs text-slate-700 flex items-center justify-between gap-2">
+                                <span className="font-medium text-[#0A1E46]">Cloudflare Access</span>
+                                <span className="font-mono text-[11px] text-emerald-700 font-semibold">
+                                    {cfZeroTrust.cfEmail || 'Verified'}
+                                </span>
+                            </div>
+                        )}
+
+                        <form onSubmit={submit} className="space-y-4">
+                            <div>
+                                <label htmlFor="ops-email" className="block text-xs font-semibold text-[#0A1E46] mb-1.5">
+                                    Email Operator
+                                </label>
+                                <input
+                                    id="ops-email"
+                                    type="email"
+                                    required
+                                    autoComplete="username"
+                                    value={data.email}
+                                    onChange={(e) => setData('email', e.target.value)}
+                                    placeholder="admin@tepathr.id"
+                                    className="w-full px-3.5 py-2.5 rounded-xl border border-[#D4E0F2] text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0E3A8F]/20 focus:border-[#0E3A8F]"
+                                />
+                                {errors.email && (
+                                    <p className="mt-1.5 text-xs text-rose-600">{errors.email}</p>
+                                )}
+                            </div>
+
+                            <div>
+                                <label htmlFor="ops-password" className="block text-xs font-semibold text-[#0A1E46] mb-1.5">
+                                    Kata Sandi
+                                </label>
+                                <div className="relative">
+                                    <input
+                                        id="ops-password"
+                                        type={showPassword ? 'text' : 'password'}
+                                        required
+                                        autoComplete="current-password"
+                                        value={data.password}
+                                        onChange={(e) => setData('password', e.target.value)}
+                                        placeholder="Masukkan kata sandi"
+                                        className="w-full px-3.5 py-2.5 pr-16 rounded-xl border border-[#D4E0F2] text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0E3A8F]/20 focus:border-[#0E3A8F]"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowPassword((v) => !v)}
+                                        className="absolute inset-y-0 right-0 px-3 text-xs font-semibold text-slate-500 hover:text-[#0E3A8F]"
+                                    >
+                                        {showPassword ? 'Tutup' : 'Lihat'}
+                                    </button>
+                                </div>
+                                {errors.password && (
+                                    <p className="mt-1.5 text-xs text-rose-600">{errors.password}</p>
+                                )}
+                            </div>
+
+                            <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer pt-0.5">
                                 <input
                                     type="checkbox"
                                     checked={data.remember}
                                     onChange={(e) => setData('remember', e.target.checked)}
-                                    className="rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                                    className="rounded border-slate-300 text-[#0E3A8F] focus:ring-[#0E3A8F]"
                                 />
-                                Ingat sesi di perangkat ini
+                                Pertahankan sesi di perangkat ini
                             </label>
-                            <span className="text-[11px] text-slate-400">Maks 5 percobaan/menit</span>
-                        </div>
 
-                        <button
-                            type="submit"
-                            disabled={processing}
-                            className="w-full mt-2 py-2.5 px-4 rounded-lg bg-[#0B0F17] hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-semibold transition-colors"
-                        >
-                            {processing ? 'Memverifikasi...' : 'Masuk ke Operator Panel'}
-                        </button>
-                    </form>
+                            <button
+                                type="submit"
+                                disabled={processing}
+                                className="w-full py-2.5 px-4 rounded-xl bg-[#0E3A8F] hover:bg-[#0A2D73] disabled:opacity-60 text-white text-sm font-bold transition-colors"
+                            >
+                                {processing ? 'Memverifikasi...' : 'Masuk'}
+                            </button>
+                        </form>
+                    </div>
+
+                    <div className="mt-5 flex items-center justify-between text-[11px] text-slate-400 px-1">
+                        <span>TepatHR.ID Internal Ops</span>
+                        <span className="font-mono">X-Robots-Tag: noindex</span>
+                    </div>
                 </div>
-            </div>
-
-            <div className="max-w-md w-full mx-auto text-center text-[11px] text-slate-500">
-                Akses terbatas khusus tim internal TepatHR.ID. Semua aktivitas dicatat dan dilindungi header X-Robots-Tag noindex.
-            </div>
+            </main>
         </div>
     );
 }

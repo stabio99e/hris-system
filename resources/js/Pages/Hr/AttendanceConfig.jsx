@@ -336,7 +336,7 @@ export default function AttendanceConfig({
                         <button
                             type="submit"
                             disabled={ruleForm.processing}
-                            className="w-full px-4 py-2.5 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 disabled:opacity-50 transition"
+                            className="w-full px-4 py-2.5 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73] disabled:opacity-50 transition"
                         >
                             {ruleForm.processing ? 'Menyimpan...' : 'Simpan Kebijakan Absensi'}
                         </button>
@@ -374,7 +374,7 @@ export default function AttendanceConfig({
                                         onClick={() => setCoordBranchId(b.id)}
                                         className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition ${
                                             active
-                                                ? 'bg-[#0B0F17] text-white border-[#0B0F17]'
+                                                ? 'bg-[#0E3A8F] text-white border-[#0E3A8F]'
                                                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                         }`}
                                     >
@@ -544,7 +544,7 @@ export default function AttendanceConfig({
                                     <button
                                         type="submit"
                                         disabled={locForm.processing}
-                                        className="px-5 py-2.5 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 disabled:opacity-50 transition"
+                                        className="px-5 py-2.5 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73] disabled:opacity-50 transition"
                                     >
                                         {locForm.processing
                                             ? 'Menyimpan...'

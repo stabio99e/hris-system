@@ -102,7 +102,7 @@ export default function KopraExportModal({
                                 value={debitAccountNo}
                                 onChange={(e) => setDebitAccountNo(e.target.value.replace(/\D+/g, ''))}
                                 placeholder="Contoh: 1234567890993"
-                                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-slate-900"
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-[#0E3A8F]"
                             />
                             <p className="mt-1 text-[11px] text-slate-400">
                                 Diisi otomatis ke sel <code className="font-mono">C14</code> dan tersimpan untuk periode bulan berikutnya.
@@ -117,7 +117,7 @@ export default function KopraExportModal({
                                 type="date"
                                 value={transferDate}
                                 onChange={(e) => setTransferDate(e.target.value)}
-                                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-slate-900"
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-[#0E3A8F]"
                             />
                             <p className="mt-1 text-[10px] text-slate-400">
                                 Hari ini = Immediate &bull; Tanggal maju = Pukul 05:00 WIB
@@ -131,7 +131,7 @@ export default function KopraExportModal({
                             <select
                                 value={chargeInstruction}
                                 onChange={(e) => setChargeInstruction(e.target.value)}
-                                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:outline-none focus:border-slate-900"
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:outline-none focus:border-[#0E3A8F]"
                             >
                                 <option value="OUR">OUR — Ditanggung Perusahaan</option>
                                 <option value="BEN">BEN — Ditanggung Penerima</option>
@@ -145,7 +145,7 @@ export default function KopraExportModal({
                             <select
                                 value={interbankMethod}
                                 onChange={(e) => setInterbankMethod(e.target.value)}
-                                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:outline-none focus:border-slate-900"
+                                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:outline-none focus:border-[#0E3A8F]"
                             >
                                 <option value="BI FAST">BI FAST (Rekomendasi — Mandiri otomatis In-House, Bank lain BI FAST)</option>
                                 <option value="Online">Online (Mandiri otomatis In-House, Bank lain Realtime Online)</option>
@@ -175,7 +175,7 @@ export default function KopraExportModal({
                             <button
                                 type="button"
                                 onClick={() => triggerDownload('xlsx')}
-                                className="px-4 py-2 rounded-lg bg-[#0B0F17] text-white font-semibold hover:bg-slate-800 transition"
+                                className="px-4 py-2 rounded-lg bg-[#0E3A8F] text-white font-semibold hover:bg-[#0A2D73] transition"
                             >
                                 Download Template Kopra Mandiri (.xlsx)
                             </button>

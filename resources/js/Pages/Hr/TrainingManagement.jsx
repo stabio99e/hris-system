@@ -11,7 +11,7 @@ const STATUS_BADGE = {
     rejected: { label: 'Ditolak', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
 
-const inputCls = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900 bg-white';
+const inputCls = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3A8F]/15 focus:border-[#0E3A8F] bg-white';
 
 const EMPTY_TRAINING = {
     title: '',
@@ -234,7 +234,7 @@ export default function TrainingManagement({
                         </div>
                         <div className="p-4 bg-slate-50 flex items-center justify-center max-h-[75vh] overflow-auto">
                             {previewUrl.toLowerCase().endsWith('.pdf') ? (
-                                <a href={previewUrl} target="_blank" rel="noreferrer" className="px-4 py-2 rounded-lg bg-[#0B0F17] text-white text-xs font-semibold">
+                                <a href={previewUrl} target="_blank" rel="noreferrer" className="px-4 py-2 rounded-lg bg-[#0E3A8F] text-white text-xs font-semibold">
                                     Lihat Dokumen PDF
                                 </a>
                             ) : (
@@ -272,7 +272,7 @@ export default function TrainingManagement({
                         type="button"
                         onClick={() => setActiveTab('programs')}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                            activeTab === 'programs' ? 'bg-[#0B0F17] text-white' : 'text-slate-600 hover:text-slate-900'
+                            activeTab === 'programs' ? 'bg-[#0E3A8F] text-white' : 'text-slate-600 hover:text-slate-900'
                         }`}
                     >
                         Program ({trainings.length})
@@ -281,7 +281,7 @@ export default function TrainingManagement({
                         type="button"
                         onClick={() => setActiveTab('participants')}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${
-                            activeTab === 'participants' ? 'bg-[#0B0F17] text-white' : 'text-slate-600 hover:text-slate-900'
+                            activeTab === 'participants' ? 'bg-[#0E3A8F] text-white' : 'text-slate-600 hover:text-slate-900'
                         }`}
                     >
                         Peserta &amp; Absensi ({enrollments.length})
@@ -290,7 +290,7 @@ export default function TrainingManagement({
                         type="button"
                         onClick={() => setActiveTab('claims')}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 ${
-                            activeTab === 'claims' ? 'bg-[#0B0F17] text-white' : 'text-slate-600 hover:text-slate-900'
+                            activeTab === 'claims' ? 'bg-[#0E3A8F] text-white' : 'text-slate-600 hover:text-slate-900'
                         }`}
                     >
                         <span>Klaim Hadir Susulan</span>
@@ -316,7 +316,7 @@ export default function TrainingManagement({
                     <button
                         type="button"
                         onClick={openCreateTraining}
-                        className="px-3.5 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800"
+                        className="px-3.5 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73]"
                     >
                         + Buat Training / Kegiatan
                     </button>
@@ -535,7 +535,7 @@ export default function TrainingManagement({
                                                 <button
                                                     type="button"
                                                     onClick={() => openReview(enr, 'approved')}
-                                                    className="px-2.5 py-1 rounded-md bg-[#0B0F17] text-white font-semibold hover:bg-slate-800"
+                                                    className="px-2.5 py-1 rounded-md bg-[#0E3A8F] text-white font-semibold hover:bg-[#0A2D73]"
                                                 >
                                                     {enr.attendance_synced_at ? 'Detail / Update' : 'Hadir & Sinkron'}
                                                 </button>
@@ -609,7 +609,7 @@ export default function TrainingManagement({
                                     <button
                                         type="button"
                                         onClick={() => openReview(c, 'approved')}
-                                        className="px-3.5 py-1.5 rounded-lg bg-[#0B0F17] text-white text-xs font-semibold hover:bg-slate-800"
+                                        className="px-3.5 py-1.5 rounded-lg bg-[#0E3A8F] text-white text-xs font-semibold hover:bg-[#0A2D73]"
                                     >
                                         Setujui &amp; Sinkron Absen
                                     </button>
@@ -742,7 +742,7 @@ export default function TrainingManagement({
                             </div>
                             <div className="pt-2 flex justify-end gap-2">
                                 <button type="button" onClick={() => setShowTrainingModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-medium">Batal</button>
-                                <button type="submit" disabled={form.processing} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800">
+                                <button type="submit" disabled={form.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73]">
                                     {editingId ? 'Simpan Perubahan' : 'Buat Program'}
                                 </button>
                             </div>
@@ -801,7 +801,7 @@ export default function TrainingManagement({
                             </div>
                             <div className="pt-2 flex justify-end gap-2">
                                 <button type="button" onClick={() => setShowParticipantModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-xs">Batal</button>
-                                <button type="submit" disabled={participantForm.processing} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800">
+                                <button type="submit" disabled={participantForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73]">
                                     Simpan &amp; Sinkron
                                 </button>
                             </div>
@@ -829,7 +829,7 @@ export default function TrainingManagement({
                                         type="button"
                                         onClick={() => reviewForm.setData('decision', 'approved')}
                                         className={`py-2 px-3 rounded-lg border text-xs font-semibold ${
-                                            reviewForm.data.decision === 'approved' ? 'bg-[#0B0F17] text-white border-[#0B0F17]' : 'bg-white text-slate-700 border-slate-300'
+                                            reviewForm.data.decision === 'approved' ? 'bg-[#0E3A8F] text-white border-[#0E3A8F]' : 'bg-white text-slate-700 border-slate-300'
                                         }`}
                                     >
                                         Setujui &amp; Sinkron Absen
@@ -882,7 +882,7 @@ export default function TrainingManagement({
                                     type="submit"
                                     disabled={reviewForm.processing}
                                     className={`px-4 py-2 rounded-lg text-xs font-semibold text-white ${
-                                        reviewForm.data.decision === 'rejected' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#0B0F17] hover:bg-slate-800'
+                                        reviewForm.data.decision === 'rejected' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#0E3A8F] hover:bg-[#0A2D73]'
                                     }`}
                                 >
                                     Simpan Keputusan

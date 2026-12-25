@@ -227,7 +227,7 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                             </label>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowConfigModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-xs">Batal</button>
-                                <button type="submit" disabled={configForm.processing} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800">Simpan Konfigurasi</button>
+                                <button type="submit" disabled={configForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73]">Simpan Konfigurasi</button>
                             </div>
                         </form>
                     </div>
@@ -257,7 +257,7 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                                         setPayslipVisibleCount(PAYSLIP_PAGE_SIZE);
                                     }}
                                     placeholder="Cari nama, NIK, PT, cabang..."
-                                    className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-56 focus:outline-none focus:border-slate-900"
+                                    className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-56 focus:outline-none focus:border-[#0E3A8F]"
                                 />
                                 <button type="button" onClick={() => setDetailRun(null)} className="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
                             </div>
@@ -383,7 +383,7 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                                                                     type="button"
                                                                     disabled={savingPayslip}
                                                                     onClick={saveEditedPayslip}
-                                                                    className="px-2 py-1 rounded bg-[#0B0F17] text-white text-[11px] font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                                                    className="px-2 py-1 rounded bg-[#0E3A8F] text-white text-[11px] font-semibold hover:bg-[#0A2D73] disabled:opacity-50"
                                                                 >
                                                                     {savingPayslip ? '...' : 'Simpan'}
                                                                 </button>
@@ -424,7 +424,7 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                                         <button
                                             type="button"
                                             onClick={() => setPayslipVisibleCount((c) => c + PAYSLIP_PAGE_SIZE)}
-                                            className="px-3.5 py-1.5 rounded-lg bg-[#0B0F17] text-white font-semibold hover:bg-slate-800 transition"
+                                            className="px-3.5 py-1.5 rounded-lg bg-[#0E3A8F] text-white font-semibold hover:bg-[#0A2D73] transition"
                                         >
                                             Load More (+{Math.min(PAYSLIP_PAGE_SIZE, filteredPayslips.length - visiblePayslips.length)} lagi)
                                         </button>
@@ -455,7 +455,7 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                                                 setDetailRun(null);
                                                 setFinanceTarget(target);
                                             }}
-                                            className="px-3.5 py-1.5 rounded-lg bg-[#0B0F17] text-white font-semibold hover:bg-slate-800 transition"
+                                            className="px-3.5 py-1.5 rounded-lg bg-[#0E3A8F] text-white font-semibold hover:bg-[#0A2D73] transition"
                                         >
                                             Kirim ke Finance
                                         </button>
@@ -495,7 +495,7 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                 <button type="button" onClick={() => setShowConfigModal(true)} className="px-4 py-2 border border-slate-300 bg-white text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50">
                     Konfigurasi BPJS/TER
                 </button>
-                <button type="submit" disabled={processing} className="bg-[#0B0F17] text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-slate-800">
+                <button type="submit" disabled={processing} className="bg-[#0E3A8F] text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">
                     {processing ? 'Menghitung...' : 'Run Payroll'}
                 </button>
             </form>
@@ -571,7 +571,7 @@ export default function PayrollProcessing({ runs = [], config = null }) {
                                             >
                                                 Hitung Ulang
                                             </button>
-                                            <button type="button" onClick={() => setFinanceTarget(run)} className="px-2.5 py-1 rounded-md bg-[#0B0F17] text-white text-xs font-medium hover:bg-slate-800">
+                                            <button type="button" onClick={() => setFinanceTarget(run)} className="px-2.5 py-1 rounded-md bg-[#0E3A8F] text-white text-xs font-medium hover:bg-[#0A2D73]">
                                                 Kirim ke Finance
                                             </button>
                                         </>

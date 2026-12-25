@@ -302,7 +302,7 @@ export default function PerformanceReview({
                                     <button
                                         type="submit"
                                         disabled={kpiForm.processing || !activeCycle}
-                                        className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                        className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg font-semibold hover:bg-[#0A2D73] disabled:opacity-50"
                                     >
                                         {editingKpi ? 'Simpan Perubahan Realisasi' : 'Simpan Item KPI'}
                                     </button>
@@ -366,7 +366,7 @@ export default function PerformanceReview({
                                 <button
                                     type="submit"
                                     disabled={reviewForm.processing || !activeCycle}
-                                    className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                    className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg font-semibold hover:bg-[#0A2D73] disabled:opacity-50"
                                 >
                                     Simpan Penilaian Final
                                 </button>
@@ -473,7 +473,7 @@ export default function PerformanceReview({
                                             <button
                                                 type="button"
                                                 onClick={() => openReviewModal(m)}
-                                                className="px-2.5 py-1 rounded-md bg-[#0B0F17] text-white hover:bg-slate-800 font-medium"
+                                                className="px-2.5 py-1 rounded-md bg-[#0E3A8F] text-white hover:bg-[#0A2D73] font-medium"
                                             >
                                                 {m.review?.status === 'completed' ? 'Edit Review' : 'Beri Nilai'}
                                             </button>
@@ -497,7 +497,7 @@ export default function PerformanceReview({
                                         preserveScroll
                                         className={`px-2.5 py-1 rounded-md border ${
                                             link.active
-                                                ? 'bg-[#0B0F17] text-white border-[#0B0F17] font-medium'
+                                                ? 'bg-[#0E3A8F] text-white border-[#0E3A8F] font-medium'
                                                 : link.url
                                                 ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                                 : 'bg-slate-50 text-slate-300 border-slate-200 pointer-events-none'
