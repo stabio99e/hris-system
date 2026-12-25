@@ -187,7 +187,7 @@ export default function OpsBlogManager({
             setAiSuccess(
                 gen.cover_image_url
                     ? 'Artikel SEO, tag, dan gambar thumbnail berhasil dibuat oleh Gemini AI.'
-                    : 'Artikel SEO & tag berhasil dibuat oleh Gemini AI (Anda bisa upload thumbnail sendiri jika diperlukan).'
+                    : `Artikel SEO & tag berhasil dibuat. Thumbnail AI tidak tersedia (${gen.cover_image_error || 'tidak ada data gambar'}).`
             );
         } catch (err) {
             setAiError(`Terjadi kesalahan koneksi ke server: ${err.message}`);

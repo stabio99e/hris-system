@@ -373,10 +373,23 @@ class BlogService
             ]);
         }
 
+        $imageError = null;
         $coverImageUrl = $this->generateCoverImageWithGemini(
             (string) $decoded['title'],
-            (string) ($decoded['cover_image_alt'] ?? $decoded['title'])
+            (string) ($decoded['cover_image_alt'] ?? $decoded['title']),
+            $imageError
         );
+
+        if (! $coverImageUrl) {
+            $coverImageUrl = $this->generateBrandedPngThumbnail(
+                (string) $decoded['title'],
+                (string) ($categoryName ?: 'HRIS & Payroll'),
+                (string) ($decoded['focus_keyword'] ?? '')
+            );
+            if ($coverImageUrl) {
+                $imageError = null;
+            }
+        }
 
         return [
             'title' => (string) $decoded['title'],
@@ -386,25 +399,30 @@ class BlogService
             'meta_description' => (string) ($decoded['meta_description'] ?? ''),
             'focus_keyword' => (string) ($decoded['focus_keyword'] ?? ($keywords ?? '')),
             'cover_image_url' => $coverImageUrl,
+            'cover_image_error' => $imageError,
             'cover_image_alt' => (string) ($decoded['cover_image_alt'] ?? $decoded['title']),
             'suggested_tags' => is_array($decoded['suggested_tags'] ?? null) ? $decoded['suggested_tags'] : [],
         ];
     }
 
     /**
-     * Generate gambar thumbnail artikel via Gemini Image API & simpan ke public/assets/blog/.
+     * Generate gambar thumbnail artikel via Gemini / Imagen API & simpan ke public/assets/blog/.
      */
-    private function generateCoverImageWithGemini(string $title, string $altPrompt): ?string
+    private function generateCoverImageWithGemini(string $title, string $altPrompt, ?string &$lastError = null): ?string
     {
         $apiKey = trim((string) config('services.gemini.api_key'));
         if ($apiKey === '') {
+            $lastError = 'GEMINI_API_KEY kosong.';
             return null;
         }
 
         $imagePrompt = "Clean modern 3D editorial business illustration for an Indonesian HRIS & Payroll blog article titled '{$title}'. Visual concept: {$altPrompt}. Soft white and royal blue (#0E3A8F) studio aesthetic, minimal corporate SaaS style, 16:9 landscape thumbnail, no readable text or watermarks.";
 
+        // 1. Coba endpoint Gemini Image (generateContent + responseModalities IMAGE)
         $imageModels = array_values(array_unique(array_filter([
-            trim((string) config('services.gemini.image_model', 'gemini-2.5-flash-image')),
+            trim((string) config('services.gemini.image_model', 'gemini-3.1-flash-image-preview')),
+            'gemini-3.1-flash-image-preview',
+            'gemini-2.5-flash-image',
             'gemini-2.0-flash-exp-image-generation',
         ])));
 
@@ -417,11 +435,12 @@ class BlogService
                             ['parts' => [['text' => $imagePrompt]]],
                         ],
                         'generationConfig' => [
-                            'responseModalities' => ['TEXT', 'IMAGE'],
+                            'responseModalities' => ['IMAGE'],
                         ],
                     ]);
 
                 if (! $res->successful()) {
+                    $lastError = "{$imgModel}: " . Str::limit((string) ($res->json('error.message') ?? $res->status()), 140);
                     continue;
                 }
 
@@ -429,32 +448,45 @@ class BlogService
                 foreach ($parts as $part) {
                     $inline = $part['inlineData'] ?? $part['inline_data'] ?? null;
                     if (! empty($inline['data'])) {
-                        return $this->saveBase64CoverImage(
+                        $saved = $this->saveBase64CoverImage(
                             (string) $inline['data'],
                             (string) ($inline['mimeType'] ?? $inline['mime_type'] ?? 'image/png')
                         );
+                        if ($saved) {
+                            $lastError = null;
+                            return $saved;
+                        }
                     }
                 }
-            } catch (\Throwable) {
-                continue;
+                $lastError = "{$imgModel}: respons tidak berisi data gambar.";
+            } catch (\Throwable $e) {
+                $lastError = "{$imgModel}: " . Str::limit($e->getMessage(), 120);
             }
         }
 
-        // Fallback ke Imagen predict endpoint jika tersedia di API key
-        try {
-            $res = Http::timeout(45)
-                ->acceptJson()
-                ->post("https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key={$apiKey}", [
-                    'instances' => [['prompt' => $imagePrompt]],
-                    'parameters' => ['sampleCount' => 1, 'aspectRatio' => '16:9'],
-                ]);
+        // 2. Fallback ke Imagen predict endpoint (Imagen 4 / Imagen 3)
+        foreach (['imagen-4.0-generate-001', 'imagen-3.0-generate-002'] as $imagenModel) {
+            try {
+                $res = Http::timeout(45)
+                    ->acceptJson()
+                    ->post("https://generativelanguage.googleapis.com/v1beta/models/{$imagenModel}:predict?key={$apiKey}", [
+                        'instances' => [['prompt' => $imagePrompt]],
+                        'parameters' => ['sampleCount' => 1, 'aspectRatio' => '16:9'],
+                    ]);
 
-            $b64 = $res->json('predictions.0.bytesBase64Encoded');
-            if ($res->successful() && ! empty($b64)) {
-                return $this->saveBase64CoverImage((string) $b64, 'image/png');
+                $b64 = $res->json('predictions.0.bytesBase64Encoded');
+                if ($res->successful() && ! empty($b64)) {
+                    $saved = $this->saveBase64CoverImage((string) $b64, 'image/png');
+                    if ($saved) {
+                        $lastError = null;
+                        return $saved;
+                    }
+                } else {
+                    $lastError = "{$imagenModel}: " . Str::limit((string) ($res->json('error.message') ?? $res->status()), 140);
+                }
+            } catch (\Throwable $e) {
+                $lastError = "{$imagenModel}: " . Str::limit($e->getMessage(), 120);
             }
-        } catch (\Throwable) {
-            // Abaikan jika tidak tersedia, artikel tetap tersimpan dengan fallback thumbnail
         }
 
         return null;
@@ -475,6 +507,97 @@ class BlogService
         $ext = str_contains($mimeType, 'jpeg') || str_contains($mimeType, 'jpg') ? 'jpg' : 'png';
         $filename = 'ai-' . Str::uuid()->toString() . '.' . $ext;
         file_put_contents($dir . DIRECTORY_SEPARATOR . $filename, $binary);
+
+        return '/assets/blog/' . $filename;
+    }
+
+    /**
+     * Fallback otomatis: buat thumbnail PNG 1200x630 (standar OpenGraph) dengan PHP GD
+     * ketika API key Gemini tidak memiliki akses model image generation.
+     */
+    private function generateBrandedPngThumbnail(string $title, string $category, string $keyword): ?string
+    {
+        if (! function_exists('imagecreatetruecolor')) {
+            return null;
+        }
+
+        $w = 1200;
+        $h = 630;
+        $im = imagecreatetruecolor($w, $h);
+        if (! $im) {
+            return null;
+        }
+
+        $bg = imagecolorallocate($im, 244, 247, 252);       // #F4F7FC
+        $white = imagecolorallocate($im, 255, 255, 255);
+        $navy = imagecolorallocate($im, 10, 30, 70);        // #0A1E46
+        $blue = imagecolorallocate($im, 14, 58, 143);       // #0E3A8F
+        $softBlue = imagecolorallocate($im, 238, 243, 252); // #EEF3FC
+        $border = imagecolorallocate($im, 220, 229, 245);   // #DCE5F5
+        $amber = imagecolorallocate($im, 245, 158, 11);     // #F59E0B
+        $muted = imagecolorallocate($im, 100, 116, 139);    // #64748B
+
+        imagefilledrectangle($im, 0, 0, $w, $h, $bg);
+
+        // Decorative right geometric card
+        imagefilledrectangle($im, 780, 60, 1140, 570, $blue);
+        imagefilledellipse($im, 1080, 140, 180, 180, $navy);
+        imagefilledrectangle($im, 825, 250, 1095, 360, $white);
+        imagefilledrectangle($im, 825, 385, 1095, 495, $softBlue);
+        imagefilledrectangle($im, 855, 285, 975, 302, $blue);
+        imagefilledrectangle($im, 855, 318, 1045, 330, $border);
+        imagefilledrectangle($im, 855, 420, 1015, 436, $navy);
+        imagefilledrectangle($im, 855, 450, 1060, 462, $border);
+
+        // Main left white card
+        imagefilledrectangle($im, 60, 60, 750, 570, $white);
+        imagerectangle($im, 60, 60, 750, 570, $border);
+        imagefilledrectangle($im, 60, 60, 74, 570, $blue);
+
+        // Category pill
+        imagefilledrectangle($im, 110, 110, 390, 150, $softBlue);
+        imagefilledrectangle($im, 110, 110, 118, 150, $amber);
+
+        $fontPath = collect([
+            '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+            '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+            '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
+            '/System/Library/Fonts/Helvetica.ttc',
+        ])->first(fn ($p) => is_file($p));
+
+        $cleanTitle = trim(preg_replace('/\s+/', ' ', $title) ?? $title);
+        $wrapped = explode("\n", wordwrap($cleanTitle, 26, "\n", true));
+        $wrapped = array_slice($wrapped, 0, 4);
+
+        if ($fontPath && function_exists('imagettftext')) {
+            imagettftext($im, 14, 0, 132, 136, $blue, $fontPath, strtoupper(Str::limit($category, 26, '')));
+            $y = 225;
+            foreach ($wrapped as $line) {
+                imagettftext($im, 28, 0, 110, $y, $navy, $fontPath, $line);
+                $y += 50;
+            }
+            if ($keyword !== '') {
+                imagettftext($im, 13, 0, 110, 495, $muted, $fontPath, 'Topik: ' . Str::limit($keyword, 42));
+            }
+            imagettftext($im, 15, 0, 110, 535, $blue, $fontPath, 'TepatHR.ID  |  tepathr.id/artikel');
+        } else {
+            imagestring($im, 4, 132, 122, strtoupper(Str::limit($category, 28, '')), $blue);
+            $y = 210;
+            foreach ($wrapped as $line) {
+                imagestring($im, 5, 110, $y, $line, $navy);
+                $y += 32;
+            }
+            imagestring($im, 4, 110, 520, 'TepatHR.ID | tepathr.id/artikel', $blue);
+        }
+
+        $dir = public_path('assets/blog');
+        if (! is_dir($dir)) {
+            mkdir($dir, 0755, true);
+        }
+
+        $filename = 'cover-' . Str::uuid()->toString() . '.png';
+        imagepng($im, $dir . DIRECTORY_SEPARATOR . $filename, 6);
+        imagedestroy($im);
 
         return '/assets/blog/' . $filename;
     }
