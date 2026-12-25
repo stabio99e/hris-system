@@ -55,15 +55,19 @@ return function (bool $withRouteNames = false): void {
             Route::get('profile', [ProfileController::class, 'show']);
             Route::put('profile', [ProfileController::class, 'update']);
 
-            // 4. Attendance & Timesheet
-            Route::get('attendances', [AttendanceController::class, 'index']);
-            Route::post('attendances/clock-in', [AttendanceController::class, 'clockIn']);
-            Route::post('attendances/clock-out', [AttendanceController::class, 'clockOut']);
+            // 4. Attendance & Timesheet (Modul Absensi / Full Service)
+            Route::middleware(EnsurePlanFeature::class . ':attendance')->group(function () {
+                Route::get('attendances', [AttendanceController::class, 'index']);
+                Route::post('attendances/clock-in', [AttendanceController::class, 'clockIn']);
+                Route::post('attendances/clock-out', [AttendanceController::class, 'clockOut']);
+            });
 
-            // 5. Leave & Permission
-            Route::get('leaves', [LeaveController::class, 'index']);
-            Route::get('leaves/balances', [LeaveController::class, 'balances']);
-            Route::post('leaves', [LeaveController::class, 'store']);
+            // 5. Leave & Permission (Modul Absensi / Full Service)
+            Route::middleware(EnsurePlanFeature::class . ':leave')->group(function () {
+                Route::get('leaves', [LeaveController::class, 'index']);
+                Route::get('leaves/balances', [LeaveController::class, 'balances']);
+                Route::post('leaves', [LeaveController::class, 'store']);
+            });
 
             // 6. Reimbursement (Business & Enterprise)
             Route::middleware(EnsurePlanFeature::class . ':reimbursement')->group(function () {

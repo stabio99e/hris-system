@@ -41,10 +41,10 @@ const PORTAL_MENUS = {
         {
             group: 'Approvals & Time',
             items: [
-                { label: 'Team Attendance', href: '/portal/manager/attendance', icon: 'clock', perm: 'manager.attendance.manage' },
-                { label: 'Leave Approval', href: '/portal/manager/leave-approvals', icon: 'calendar', perm: 'manager.leaves.approve' },
-                { label: 'Reimbursement Approval', href: '/portal/manager/reimbursements', icon: 'wallet', perm: 'manager.reimbursements.approve', feature: 'reimbursement', minPlan: 'Business' },
-                { label: 'Performance Review', href: '/portal/manager/performance', icon: 'award', perm: 'manager.performance.review', feature: 'performance', minPlan: 'Enterprise' },
+                { label: 'Team Attendance', href: '/portal/manager/attendance', icon: 'clock', perm: 'manager.attendance.manage', feature: 'attendance', minPlan: 'Absensi' },
+                { label: 'Leave Approval', href: '/portal/manager/leave-approvals', icon: 'calendar', perm: 'manager.leaves.approve', feature: 'leave', minPlan: 'Absensi' },
+                { label: 'Reimbursement Approval', href: '/portal/manager/reimbursements', icon: 'wallet', perm: 'manager.reimbursements.approve', feature: 'reimbursement', minPlan: 'Payroll' },
+                { label: 'Performance Review', href: '/portal/manager/performance', icon: 'award', perm: 'manager.performance.review', feature: 'performance', minPlan: 'Absensi' },
             ],
         },
     ],
@@ -61,24 +61,24 @@ const PORTAL_MENUS = {
             items: [
                 { label: 'Employee Database', href: '/portal/hr/employees', icon: 'users', perm: 'hr.employees.manage' },
                 { label: 'Organization Structure', href: '/portal/hr/organization', icon: 'network', perm: 'hr.organization.manage' },
-                { label: 'Recruitment', href: '/portal/hr/recruitment', icon: 'briefcase', perm: 'hr.recruitment.manage', feature: 'recruitment', minPlan: 'Enterprise' },
+                { label: 'Recruitment', href: '/portal/hr/recruitment', icon: 'briefcase', perm: 'hr.recruitment.manage', feature: 'recruitment', minPlan: 'Absensi' },
             ],
         },
         {
             group: 'Time & Payroll',
             items: [
-                { label: 'Monitoring Absensi', href: '/portal/hr/attendances', icon: 'clock', perm: 'hr.attendances.view' },
-                { label: 'Attendance Config', href: '/portal/hr/attendance-config', icon: 'settings', perm: 'hr.attendance_config.manage' },
-                { label: 'Shift & Work Schedule', href: '/portal/hr/shifts', icon: 'calendar', perm: 'hr.shifts.manage' },
-                { label: 'Leave Policy', href: '/portal/hr/leave-policies', icon: 'shield', perm: 'hr.leave_policies.manage' },
-                { label: 'Payroll Processing', href: '/portal/hr/payroll', icon: 'wallet', perm: 'hr.payroll.run', feature: 'payroll', minPlan: 'Business' },
+                { label: 'Monitoring Absensi', href: '/portal/hr/attendances', icon: 'clock', perm: 'hr.attendances.view', feature: 'attendance', minPlan: 'Absensi' },
+                { label: 'Attendance Config', href: '/portal/hr/attendance-config', icon: 'settings', perm: 'hr.attendance_config.manage', feature: 'attendance', minPlan: 'Absensi' },
+                { label: 'Shift & Work Schedule', href: '/portal/hr/shifts', icon: 'calendar', perm: 'hr.shifts.manage', feature: 'shift', minPlan: 'Absensi' },
+                { label: 'Leave Policy', href: '/portal/hr/leave-policies', icon: 'shield', perm: 'hr.leave_policies.manage', feature: 'leave', minPlan: 'Absensi' },
+                { label: 'Payroll Processing', href: '/portal/hr/payroll', icon: 'wallet', perm: 'hr.payroll.run', feature: 'payroll', minPlan: 'Payroll' },
             ],
         },
         {
             group: 'Growth & Docs',
             items: [
-                { label: 'Performance Management', href: '/portal/hr/performance', icon: 'award', perm: 'hr.performance.manage', feature: 'performance', minPlan: 'Enterprise' },
-                { label: 'Training Management', href: '/portal/hr/trainings', icon: 'award', perm: 'hr.trainings.manage', feature: 'training', minPlan: 'Enterprise' },
+                { label: 'Performance Management', href: '/portal/hr/performance', icon: 'award', perm: 'hr.performance.manage', feature: 'performance', minPlan: 'Absensi' },
+                { label: 'Training Management', href: '/portal/hr/trainings', icon: 'award', perm: 'hr.trainings.manage', feature: 'training', minPlan: 'Absensi' },
                 { label: 'Document Management', href: '/portal/hr/documents', icon: 'document', perm: 'hr.documents.manage' },
             ],
         },
@@ -203,9 +203,9 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                             />
                         </Link>
                         <div className="flex items-center gap-1.5">
-                            {currentPlan?.name && (
-                                <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E]">
-                                    {currentPlan.name}
+                            {currentPlan?.label && (
+                                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] whitespace-nowrap">
+                                    {currentPlan.label}
                                 </span>
                             )}
                             <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#EEF3FC] border border-[#D4E2FA] text-[#0E3A8F]">
@@ -312,7 +312,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                                         </span>
                                                         {locked && item.minPlan && (
                                                             <span className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase shrink-0 ${
-                                                                item.minPlan === 'Business'
+                                                                item.minPlan === 'Payroll'
                                                                     ? 'bg-[#FEF3C7] text-[#92400E]'
                                                                     : 'bg-[#EEF3FC] text-[#0E3A8F]'
                                                             }`}>

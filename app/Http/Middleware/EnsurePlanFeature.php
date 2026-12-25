@@ -31,15 +31,15 @@ class EnsurePlanFeature
             return $next($request);
         }
 
-        $plan = $company->subscription_plan ?: 'starter';
+        $plan = $this->pricingService->normalizePlan($company->subscription_plan);
         if ($this->pricingService->hasFeature($plan, $feature)) {
             return $next($request);
         }
 
         $required = $this->pricingService->requiredPlanFor($feature);
         $label = $this->pricingService->featureLabel($feature);
-        $currentLabel = ucfirst($plan);
-        $message = "Fitur {$label} hanya tersedia mulai paket {$required}. Paket perusahaan Anda saat ini adalah {$currentLabel}. Silakan upgrade paket di menu Company Settings.";
+        $currentLabel = $this->pricingService->planDisplayName($plan);
+        $message = "Fitur {$label} termasuk dalam {$required} atau Full Service. Layanan aktif perusahaan Anda saat ini adalah {$currentLabel}. Hubungi tim sales TepatHR.ID untuk mengaktifkan modul ini.";
 
         $apiDomain = strtolower(trim((string) env('API_DOMAIN', 'api.tepathr.id')));
         $isApiRequest = ($apiDomain !== '' && strtolower($request->getHost()) === $apiDomain)
@@ -53,35 +53,35 @@ class EnsurePlanFeature
                 'error_code' => 'PLAN_FEATURE_LOCKED',
                 'feature' => $feature,
                 'current_plan' => $plan,
-                'required_plan' => strtolower($required),
+                'required_plan' => $required,
             ], 403);
         }
 
-        // Untuk halaman web GET, tampilkan halaman upgrade rapi di dalam PortalLayout (bukan 403)
+        // Untuk halaman web GET, tampilkan halaman info modul rapi di dalam PortalLayout (bukan 403)
         if ($request->isMethod('GET')) {
             $portal = $request->is('portal/manager*')
                 ? 'manager'
                 : ($request->is('portal/finance*') ? 'finance' : 'hr');
 
-            $highlights = strtolower($required) === 'enterprise'
+            $highlights = $required === 'Payroll Service'
                 ? [
-                    'Multi-Company Workspace Switcher Unlimited',
-                    'KPI Cycles, Performance Review & Self-Assessment',
-                    'Training Management, Sertifikasi & Klaim Hadir Susulan',
-                    'Recruitment Pipeline (Job Posting & Applicant Tracking)',
+                    'Payroll Otomatis (BPJS Kesehatan, JHT, JKK, JKM, JP) & PPh 21 TER PP 58/2023',
+                    'Slip Gaji PDF di Aplikasi Mobile Karyawan',
+                    'Reimbursement, Expense Management & Verifikasi Berlapis HR → Finance',
+                    'Ekspor CSV Bulk Transfer Payroll Perbankan',
                 ]
                 : [
-                    'Maks. 3 Workspace Perusahaan & Multi-Cabang Unlimited',
-                    'Payroll Otomatis (BPJS Kesehatan, JHT, JKK, JKM, JP) & PPh 21 TER PP 58/2023',
-                    'Slip Gaji PDF & Ekspor CSV Bulk Transfer Bank Mandiri Kopra',
-                    'Reimbursement, Expense Management, Portal Manager & Portal Finance',
+                    'Absensi GPS Geofencing & Kamera Selfie Langsung di Mobile',
+                    'Shift & Auto-Generate Jadwal Kerja Multi-Cabang',
+                    'Pengajuan Cuti, Izin, Leave Policy & Portal Manager',
+                    'KPI Cycles, Training Management & Recruitment Pipeline',
                 ];
 
             return Inertia::render('Portal/FeatureLocked', [
                 'portal' => $portal,
                 'feature' => $feature,
                 'featureLabel' => $label,
-                'currentPlan' => $plan,
+                'currentPlan' => $currentLabel,
                 'requiredPlan' => $required,
                 'highlights' => $highlights,
             ])->toResponse($request);

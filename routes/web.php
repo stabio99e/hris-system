@@ -13,6 +13,7 @@ use App\Http\Middleware\ForceNoIndexHeader;
 use App\Http\Middleware\ResolveWorkspaceContext;
 use App\Models\CompanyUser;
 use App\Services\PricingService;
+use App\Services\PublicFeatureCatalog;
 use App\Services\RbacService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -41,6 +42,7 @@ if ($opsDomain !== '') {
             Route::post('/backups/run', [PlatformOpsController::class, 'runBackup']);
             Route::post('/logs/clear', [PlatformOpsController::class, 'clearLaravelLog']);
             Route::put('/tenants/{id}/zone', [PlatformOpsController::class, 'pinTenantZone'])->whereNumber('id');
+            Route::put('/tenants/{id}/plan', [PlatformOpsController::class, 'updateTenantPlan'])->whereNumber('id');
             Route::get('/registration-orders', [RegistrationOrderController::class, 'index']);
             Route::post('/registration-orders/{order}/approve', [RegistrationOrderController::class, 'approve']);
             Route::post('/registration-orders/{order}/reject', [RegistrationOrderController::class, 'reject']);
@@ -54,21 +56,68 @@ Route::get('/', function (PricingService $pricingService) {
     ]);
 });
 
+Route::get('/produk', function (PricingService $pricingService) {
+    return Inertia::render('Public/Products', [
+        'plans' => $pricingService->getPlans(),
+    ]);
+});
+
+Route::get('/solusi', function () {
+    return Inertia::render('Public/Solutions');
+});
+
+Route::get('/harga', function (PricingService $pricingService) {
+    return Inertia::render('Public/Pricing', [
+        'plans' => $pricingService->getPlans(),
+    ]);
+});
+
+Route::get('/fitur/{slug}', function (string $slug) {
+    $feature = PublicFeatureCatalog::find($slug);
+    if (! $feature) {
+        abort(404);
+    }
+
+    $related = array_values(array_filter(
+        PublicFeatureCatalog::all(),
+        fn ($item) => $item['slug'] !== $slug && $item['module'] === $feature['module']
+    ));
+
+    return Inertia::render('Public/FeatureDetail', [
+        'feature' => $feature,
+        'related' => array_slice($related, 0, 3),
+    ]);
+});
+
 Route::get('/sitemap.xml', function () {
     $baseUrl = rtrim((string) config('app.url', url('/')), '/');
     $lastmod = now()->toAtomString();
+    $urls = [
+        ['loc' => "{$baseUrl}/", 'priority' => '1.0'],
+        ['loc' => "{$baseUrl}/produk", 'priority' => '0.9'],
+        ['loc' => "{$baseUrl}/solusi", 'priority' => '0.9'],
+        ['loc' => "{$baseUrl}/harga", 'priority' => '0.9'],
+        ['loc' => "{$baseUrl}/konsultasi", 'priority' => '0.8'],
+    ];
 
-    $xml = <<<XML
-<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-    <url>
-        <loc>{$baseUrl}/</loc>
-        <lastmod>{$lastmod}</lastmod>
-        <changefreq>weekly</changefreq>
-        <priority>1.0</priority>
-    </url>
-</urlset>
-XML;
+    foreach (PublicFeatureCatalog::slugs() as $slug) {
+        $urls[] = ['loc' => "{$baseUrl}/fitur/{$slug}", 'priority' => '0.8'];
+    }
+
+    $items = '';
+    foreach ($urls as $u) {
+        $items .= "    <url>\n"
+            . "        <loc>{$u['loc']}</loc>\n"
+            . "        <lastmod>{$lastmod}</lastmod>\n"
+            . "        <changefreq>weekly</changefreq>\n"
+            . "        <priority>{$u['priority']}</priority>\n"
+            . "    </url>\n";
+    }
+
+    $xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        . "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n"
+        . $items
+        . "</urlset>";
 
     return response($xml, 200, [
         'Content-Type' => 'application/xml; charset=UTF-8',
@@ -155,6 +204,9 @@ Route::post('/logout', function (Request $request) {
 
 Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
 Route::post('/register', [RegisteredUserController::class, 'store']);
+Route::get('/konsultasi', [RegisteredUserController::class, 'createConsultation'])->name('consultation');
+Route::post('/konsultasi', [RegisteredUserController::class, 'storeConsultation']);
+Route::redirect('/booking-demo', '/konsultasi');
 
 // Fallback path /platform-ops untuk testing lokal (http://127.0.0.1:8000/platform-ops).
 // Di produksi, set OPS_SUBDOMAIN_ONLY=true di .env agar hanya bisa diakses via https://ops.tepathr.id.
@@ -174,6 +226,7 @@ if (! filter_var(env('OPS_SUBDOMAIN_ONLY', false), FILTER_VALIDATE_BOOLEAN)) {
             Route::post('/backups/run', [PlatformOpsController::class, 'runBackup']);
             Route::post('/logs/clear', [PlatformOpsController::class, 'clearLaravelLog']);
             Route::put('/tenants/{id}/zone', [PlatformOpsController::class, 'pinTenantZone'])->whereNumber('id');
+            Route::put('/tenants/{id}/plan', [PlatformOpsController::class, 'updateTenantPlan'])->whereNumber('id');
         });
     });
 }
@@ -226,7 +279,6 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
     // HR & Admin Portal
     Route::prefix('hr')->middleware(EnsurePortalRole::class . ':hr_admin')->group(function () {
         Route::get('dashboard', [HrPortalController::class, 'dashboard']);
-        Route::get('attendances', [HrPortalController::class, 'attendances']);
         Route::get('employees', [HrPortalController::class, 'employees']);
         Route::get('employees/template', [HrPortalController::class, 'downloadEmployeeTemplate']);
         Route::post('employees/import', [HrPortalController::class, 'importEmployees']);
@@ -257,25 +309,32 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
         Route::get('organization/positions/template', [HrPortalController::class, 'downloadPositionTemplate']);
         Route::post('organization/positions/import', [HrPortalController::class, 'importPositions']);
 
-        Route::get('attendance-config', [HrPortalController::class, 'attendanceConfig']);
-        Route::post('attendance-config', [HrPortalController::class, 'saveAttendanceConfig']);
-        Route::put('attendance-config/branches/{id}', [HrPortalController::class, 'updateBranchLocation'])->whereNumber('id');
+        Route::middleware(EnsurePlanFeature::class . ':attendance')->group(function () {
+            Route::get('attendances', [HrPortalController::class, 'attendances']);
+            Route::get('attendance-config', [HrPortalController::class, 'attendanceConfig']);
+            Route::post('attendance-config', [HrPortalController::class, 'saveAttendanceConfig']);
+            Route::put('attendance-config/branches/{id}', [HrPortalController::class, 'updateBranchLocation'])->whereNumber('id');
+        });
 
-        Route::get('shifts', [HrPortalController::class, 'shifts']);
-        Route::post('shifts', [HrPortalController::class, 'storeShift']);
-        Route::put('shifts/{id}', [HrPortalController::class, 'updateShift'])->whereNumber('id');
-        Route::delete('shifts/{id}', [HrPortalController::class, 'destroyShift'])->whereNumber('id');
-        Route::get('shifts/template', [HrPortalController::class, 'downloadShiftTemplate']);
-        Route::post('shifts/import', [HrPortalController::class, 'importShifts']);
-        Route::post('shifts/auto-schedule', [HrPortalController::class, 'autoScheduleShifts']);
+        Route::middleware(EnsurePlanFeature::class . ':shift')->group(function () {
+            Route::get('shifts', [HrPortalController::class, 'shifts']);
+            Route::post('shifts', [HrPortalController::class, 'storeShift']);
+            Route::put('shifts/{id}', [HrPortalController::class, 'updateShift'])->whereNumber('id');
+            Route::delete('shifts/{id}', [HrPortalController::class, 'destroyShift'])->whereNumber('id');
+            Route::get('shifts/template', [HrPortalController::class, 'downloadShiftTemplate']);
+            Route::post('shifts/import', [HrPortalController::class, 'importShifts']);
+            Route::post('shifts/auto-schedule', [HrPortalController::class, 'autoScheduleShifts']);
+        });
 
-        Route::get('leave-policies', [HrPortalController::class, 'leavePolicies']);
-        Route::post('leave-policies', [HrPortalController::class, 'storeLeavePolicy']);
-        Route::put('leave-policies/{id}', [HrPortalController::class, 'updateLeavePolicy'])->whereNumber('id');
-        Route::delete('leave-policies/{id}', [HrPortalController::class, 'destroyLeavePolicy'])->whereNumber('id');
-        Route::get('leave-policies/template', [HrPortalController::class, 'downloadLeavePolicyTemplate']);
-        Route::post('leave-policies/import', [HrPortalController::class, 'importLeavePolicies']);
-        Route::post('leave-policies/generate-balances', [HrPortalController::class, 'generateLeaveBalances']);
+        Route::middleware(EnsurePlanFeature::class . ':leave')->group(function () {
+            Route::get('leave-policies', [HrPortalController::class, 'leavePolicies']);
+            Route::post('leave-policies', [HrPortalController::class, 'storeLeavePolicy']);
+            Route::put('leave-policies/{id}', [HrPortalController::class, 'updateLeavePolicy'])->whereNumber('id');
+            Route::delete('leave-policies/{id}', [HrPortalController::class, 'destroyLeavePolicy'])->whereNumber('id');
+            Route::get('leave-policies/template', [HrPortalController::class, 'downloadLeavePolicyTemplate']);
+            Route::post('leave-policies/import', [HrPortalController::class, 'importLeavePolicies']);
+            Route::post('leave-policies/generate-balances', [HrPortalController::class, 'generateLeaveBalances']);
+        });
         Route::middleware(EnsurePlanFeature::class . ':payroll')->group(function () {
             Route::get('payroll', [HrPortalController::class, 'payroll']);
             Route::post('payroll/run', [HrPortalController::class, 'runPayroll']);

@@ -192,6 +192,17 @@ export default function OpsDashboard({
         );
     };
 
+    const handleUpdateTenantPlan = (companyId, plan, maxEmployees) => {
+        router.put(
+            `${opsBasePath}/tenants/${companyId}/plan`,
+            {
+                subscription_plan: plan,
+                max_employees: maxEmployees || null,
+            },
+            { preserveScroll: true }
+        );
+    };
+
     const handleLogout = () => {
         router.post(`${opsBasePath}/logout`);
     };
@@ -629,7 +640,7 @@ export default function OpsDashboard({
                                             <tr className="bg-[#F8FAFD] border-b border-[#E8EFFA] text-[11px] font-bold uppercase tracking-wider text-slate-500">
                                                 <th className="px-5 py-2.5">Perusahaan</th>
                                                 <th className="px-5 py-2.5">Owner</th>
-                                                <th className="px-5 py-2.5">UUID (SSO)</th>
+                                                <th className="px-5 py-2.5">Modul Aktif</th>
                                                 <th className="px-5 py-2.5">Cabang / Staf</th>
                                                 <th className="px-5 py-2.5">Storage</th>
                                                 <th className="px-5 py-2.5">Routing Zona</th>
@@ -646,22 +657,23 @@ export default function OpsDashboard({
                                                 filteredTenants.map((t) => (
                                                     <tr key={t.id} className="hover:bg-[#F8FAFD]">
                                                         <td className="px-5 py-3">
-                                                            <div className="flex items-center gap-2">
-                                                                <span className="font-semibold text-[#0A1E46]">{t.name}</span>
-                                                                {t.subscription_plan && (
-                                                                    <span className="px-1.5 py-0.5 rounded bg-[#EEF3FC] text-[#0E3A8F] text-[10px] font-bold uppercase">
-                                                                        {t.subscription_plan}
-                                                                    </span>
-                                                                )}
-                                                            </div>
+                                                            <div className="font-semibold text-[#0A1E46]">{t.name}</div>
                                                             <div className="text-[11px] text-slate-400">#{t.id}{t.slug ? ` • ${t.slug}` : ''}</div>
                                                         </td>
                                                         <td className="px-5 py-3">
                                                             <div className="font-semibold text-slate-800">{t.owner_name || '-'}</div>
                                                             <div className="text-[11px] text-slate-400 font-mono">{t.owner_email || '-'}</div>
                                                         </td>
-                                                        <td className="px-5 py-3 font-mono text-[11px] text-slate-500">
-                                                            {t.uuid || '-'}
+                                                        <td className="px-5 py-3">
+                                                            <select
+                                                                value={t.subscription_plan || 'full_service'}
+                                                                onChange={(e) => handleUpdateTenantPlan(t.id, e.target.value, t.max_employees)}
+                                                                className="px-2.5 py-1.5 rounded-lg border border-[#D4E0F2] bg-white text-xs font-semibold text-[#0E3A8F] focus:outline-none focus:border-[#0E3A8F]"
+                                                            >
+                                                                <option value="attendance">Modul Absensi</option>
+                                                                <option value="payroll">Payroll Service</option>
+                                                                <option value="full_service">Full Service</option>
+                                                            </select>
                                                         </td>
                                                         <td className="px-5 py-3 text-slate-700 tabular-nums">
                                                             {t.branches_count} cabang • {t.employees_count} staf

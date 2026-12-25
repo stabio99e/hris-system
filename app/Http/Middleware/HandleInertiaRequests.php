@@ -82,8 +82,8 @@ class HandleInertiaRequests extends Middleware
                 /** @var PricingService $pricing */
                 $pricing = app(PricingService::class);
                 $company = Company::find($companyId);
-                $planName = $company?->subscription_plan ?: 'starter';
-                $billingType = $company?->billing_type ?: 'per_employee';
+                $planName = $pricing->normalizePlan($company?->subscription_plan);
+                $billingType = $company?->billing_type ?: 'custom';
                 $planFeatures = $pricing->getFeatures($planName);
 
                 $ctx = $rbac->getUserAccessContext($user, (int) $companyId, $isOwner);
@@ -104,7 +104,9 @@ class HandleInertiaRequests extends Middleware
 
                 $currentPlan = [
                     'name' => $planName,
+                    'label' => $pricing->planDisplayName($planName),
                     'billing_type' => $billingType,
+                    'max_employees' => $company?->max_employees,
                     'features' => $planFeatures,
                     'limits' => $pricing->getLimits($planName, $billingType),
                 ];
