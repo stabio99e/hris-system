@@ -62,14 +62,20 @@ class ReimbursementController extends Controller
             ]);
 
             $file = $request->file('file');
-            $storedPath = $file->store("{$folder}/{$companyId}", 'public');
+            $stored = app(\App\Services\StorageZoneService::class)->storePrivateFile($file, [
+                'company_id' => $companyId,
+                'branch_id' => app()->bound('currentBranchId') ? app('currentBranchId') : null,
+                'uploaded_by' => $request->user()?->id,
+                'module' => $folder,
+            ]);
 
             return response()->json([
                 'message' => 'File bukti berhasil diunggah.',
-                'url' => '/storage/' . $storedPath,
+                'url' => $stored['signed_url'],
+                'private_ref' => $stored['private_ref'],
                 'file_name' => $file->getClientOriginalName(),
                 'mime_type' => $file->getMimeType(),
-                'size_bytes' => $file->getSize(),
+                'size_bytes' => $stored['size_bytes'],
             ], 201);
         }
 
@@ -115,15 +121,25 @@ class ReimbursementController extends Controller
             $safeExt = 'jpg';
         }
 
-        $storagePath = "{$folder}/{$companyId}/" . Str::uuid() . ".{$safeExt}";
-        Storage::disk('public')->put($storagePath, $decoded);
+        $stored = app(\App\Services\StorageZoneService::class)->storePrivateBytes(
+            $decoded,
+            basename((string) $data['file_name']) ?: ('upload.' . $safeExt),
+            $detectedMime,
+            [
+                'company_id' => $companyId,
+                'branch_id' => app()->bound('currentBranchId') ? app('currentBranchId') : null,
+                'uploaded_by' => $request->user()?->id,
+                'module' => $folder,
+            ]
+        );
 
         return response()->json([
             'message' => 'File bukti berhasil diunggah.',
-            'url' => '/storage/' . $storagePath,
+            'url' => $stored['signed_url'],
+            'private_ref' => $stored['private_ref'],
             'file_name' => basename((string) $data['file_name']),
             'mime_type' => $detectedMime,
-            'size_bytes' => $sizeBytes,
+            'size_bytes' => $stored['size_bytes'],
         ], 201);
     }
 

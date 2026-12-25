@@ -146,7 +146,13 @@ class EmployeeService
             unset($data['basic_salary'], $data['photo']);
 
             if ($photo instanceof UploadedFile) {
-                $data['photo_url'] = '/storage/' . $photo->store("employees/{$companyId}", 'public');
+                $stored = app(StorageZoneService::class)->storePrivateFile($photo, [
+                    'company_id' => $companyId,
+                    'branch_id' => $data['branch_id'] ?? null,
+                    'uploaded_by' => auth()->id(),
+                    'module' => 'employee_photos',
+                ]);
+                $data['photo_url'] = $stored['private_ref'];
             }
 
             $employee = Employee::create(array_merge($data, ['company_id' => $companyId]));
@@ -164,10 +170,17 @@ class EmployeeService
             unset($data['basic_salary'], $data['photo']);
 
             if ($photo instanceof UploadedFile) {
-                if ($employee->photo_url) {
-                    Storage::disk('public')->delete(str_replace('/storage/', '', $employee->photo_url));
+                $rawOld = $employee->getRawOriginal('photo_url');
+                if ($rawOld && str_starts_with((string) $rawOld, '/storage/')) {
+                    Storage::disk('public')->delete(str_replace('/storage/', '', (string) $rawOld));
                 }
-                $data['photo_url'] = '/storage/' . $photo->store("employees/{$employee->company_id}", 'public');
+                $stored = app(StorageZoneService::class)->storePrivateFile($photo, [
+                    'company_id' => $employee->company_id,
+                    'branch_id' => $data['branch_id'] ?? $employee->branch_id,
+                    'uploaded_by' => auth()->id(),
+                    'module' => 'employee_photos',
+                ]);
+                $data['photo_url'] = $stored['private_ref'];
             }
 
             $employee->update($data);

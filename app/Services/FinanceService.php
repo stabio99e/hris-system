@@ -441,8 +441,13 @@ class FinanceService
     {
         $receiptUrl = $data['receipt_url'] ?? null;
         if ($receipt) {
-            $path = $receipt->store("expenses/{$companyId}", 'public');
-            $receiptUrl = '/storage/' . $path;
+            $stored = app(StorageZoneService::class)->storePrivateFile($receipt, [
+                'company_id' => $companyId,
+                'branch_id' => $data['branch_id'] ?? null,
+                'uploaded_by' => $userId,
+                'module' => 'expenses',
+            ]);
+            $receiptUrl = $stored['signed_url'];
         }
 
         return DB::table('expenses')->insertGetId([
@@ -474,8 +479,13 @@ class FinanceService
 
         $receiptUrl = $existing->receipt_url;
         if ($receipt) {
-            $path = $receipt->store("expenses/{$companyId}", 'public');
-            $receiptUrl = '/storage/' . $path;
+            $stored = app(StorageZoneService::class)->storePrivateFile($receipt, [
+                'company_id' => $companyId,
+                'branch_id' => $data['branch_id'] ?? null,
+                'uploaded_by' => auth()->id(),
+                'module' => 'expenses',
+            ]);
+            $receiptUrl = $stored['signed_url'];
         }
 
         DB::table('expenses')

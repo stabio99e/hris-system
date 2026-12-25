@@ -18,6 +18,11 @@ const NAV_ITEMS = [
         icon: 'M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99',
     },
     {
+        id: 'logs',
+        label: 'Log Laravel',
+        icon: 'M6.75 7.5l3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0021 18V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v12a2.25 2.25 0 002.25 2.25z',
+    },
+    {
         id: 'security',
         label: 'Keamanan & CDN',
         icon: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z',
@@ -43,6 +48,7 @@ export default function OpsDashboard({
     localDisk = {},
     serverTelemetry = {},
     charts = {},
+    laravelLog = {},
     zones = [],
     tenants = [],
     backupLogs = [],
@@ -56,7 +62,7 @@ export default function OpsDashboard({
     const [activeTab, setActiveTab] = useState(() => {
         if (typeof window !== 'undefined') {
             const tabParam = new URLSearchParams(window.location.search).get('tab');
-            if (['overview', 'zones', 'backups', 'security'].includes(tabParam)) {
+            if (['overview', 'zones', 'backups', 'logs', 'security'].includes(tabParam)) {
                 return tabParam;
             }
         }
@@ -64,6 +70,9 @@ export default function OpsDashboard({
     });
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [tenantSearch, setTenantSearch] = useState('');
+    const [logLevelFilter, setLogLevelFilter] = useState('ALL');
+    const [logSearch, setLogSearch] = useState('');
+    const [expandedLogId, setExpandedLogId] = useState(null);
     const [chartMetric, setChartMetric] = useState('attendances');
     const [refreshing, setRefreshing] = useState(false);
     const [zoneModalOpen, setZoneModalOpen] = useState(false);
@@ -190,10 +199,28 @@ export default function OpsDashboard({
     const handleRefreshMetrics = () => {
         setRefreshing(true);
         router.reload({
-            only: ['stats', 'localDisk', 'serverTelemetry', 'charts'],
+            only: ['stats', 'localDisk', 'serverTelemetry', 'charts', 'laravelLog'],
             onFinish: () => setRefreshing(false),
         });
     };
+
+    const handleClearLog = () => {
+        if (window.confirm('Kosongkan seluruh isi storage/logs/laravel.log?')) {
+            router.post(`${opsBasePath}/logs/clear`, {}, { preserveScroll: true });
+        }
+    };
+
+    const logEntries = laravelLog?.entries || [];
+    const filteredLogEntries = logEntries.filter((entry) => {
+        if (logLevelFilter !== 'ALL' && entry.level !== logLevelFilter) return false;
+        const q = logSearch.trim().toLowerCase();
+        if (!q) return true;
+        return (
+            (entry.message || '').toLowerCase().includes(q) ||
+            (entry.trace || '').toLowerCase().includes(q) ||
+            (entry.timestamp || '').toLowerCase().includes(q)
+        );
+    });
 
     const dailySeries = charts?.daily || [];
     const maxSeriesValue = Math.max(
@@ -845,7 +872,124 @@ export default function OpsDashboard({
                         </div>
                     )}
 
-                    {/* TAB 4: KEAMANAN & CDN */}
+                    {/* TAB 4: LOG LARAVEL */}
+                    {activeTab === 'logs' && (
+                        <div className="space-y-4">
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                <div className="text-xs text-slate-600 space-y-0.5">
+                                    <div className="font-bold text-[#0A1E46] font-mono">
+                                        {laravelLog?.path || 'storage/logs/laravel.log'}
+                                    </div>
+                                    <div className="text-[11px] text-slate-400">
+                                        Ukuran: <strong className="text-slate-700">{laravelLog?.size_formatted || '0 B'}</strong>
+                                        {laravelLog?.updated_at ? ` • Diperbarui ${laravelLog.updated_at}` : ''}
+                                        {' • '}Menampilkan maks. 80 entri terbaru
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={handleRefreshMetrics}
+                                        disabled={refreshing}
+                                        className="px-3.5 py-2 rounded-xl border border-[#D4E0F2] bg-white hover:bg-[#F4F7FC] text-xs font-semibold text-[#0E3A8F] disabled:opacity-50"
+                                    >
+                                        {refreshing ? 'Memuat...' : 'Refresh Log'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={handleClearLog}
+                                        className="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700"
+                                    >
+                                        Kosongkan Log
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] overflow-hidden">
+                                <div className="px-5 py-3.5 border-b border-[#E8EFFA] flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                        {['ALL', 'ERROR', 'CRITICAL', 'WARNING', 'INFO'].map((lvl) => (
+                                            <button
+                                                key={lvl}
+                                                type="button"
+                                                onClick={() => setLogLevelFilter(lvl)}
+                                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                                                    logLevelFilter === lvl
+                                                        ? 'bg-[#0A1E46] text-white'
+                                                        : 'bg-[#F4F7FC] text-slate-600 hover:text-[#0E3A8F]'
+                                                }`}
+                                            >
+                                                {lvl === 'ALL' ? `Semua (${logEntries.length})` : lvl}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={logSearch}
+                                        onChange={(e) => setLogSearch(e.target.value)}
+                                        placeholder="Cari pesan error / stack trace..."
+                                        className="w-full md:w-72 px-3 py-1.5 rounded-lg border border-[#D4E0F2] text-xs focus:outline-none focus:border-[#0E3A8F]"
+                                    />
+                                </div>
+
+                                <div className="divide-y divide-[#EEF3FA]">
+                                    {filteredLogEntries.length === 0 ? (
+                                        <div className="px-5 py-10 text-center text-xs text-slate-400">
+                                            {laravelLog?.exists
+                                                ? 'Tidak ada entri log yang cocok (atau log kosong).'
+                                                : 'File storage/logs/laravel.log belum terbentuk.'}
+                                        </div>
+                                    ) : (
+                                        filteredLogEntries.map((entry) => {
+                                            const isExpanded = expandedLogId === entry.id;
+                                            const levelColor =
+                                                entry.level === 'ERROR' || entry.level === 'CRITICAL' || entry.level === 'EMERGENCY'
+                                                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                                    : entry.level === 'WARNING'
+                                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                        : 'bg-[#EEF3FC] text-[#0E3A8F] border-[#D4E2FA]';
+
+                                            return (
+                                                <div key={entry.id} className="px-5 py-3.5 hover:bg-[#F8FAFD]">
+                                                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                                                        <div className="flex items-start gap-2.5 min-w-0">
+                                                            <span className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase shrink-0 mt-0.5 ${levelColor}`}>
+                                                                {entry.level}
+                                                            </span>
+                                                            <div className="min-w-0">
+                                                                <div className="text-xs font-semibold text-[#0A1E46] break-words font-mono">
+                                                                    {entry.message}
+                                                                </div>
+                                                                <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                                                                    {entry.timestamp} • {entry.env}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        {entry.trace && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setExpandedLogId(isExpanded ? null : entry.id)}
+                                                                className="px-2.5 py-1 rounded-lg border border-[#D4E0F2] bg-white text-[11px] font-semibold text-[#0E3A8F] hover:bg-[#EEF3FC] shrink-0 self-start"
+                                                            >
+                                                                {isExpanded ? 'Tutup Trace' : 'Lihat Trace'}
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                    {isExpanded && entry.trace && (
+                                                        <pre className="mt-3 p-3.5 rounded-xl bg-[#0A1E46] text-blue-100 text-[11px] font-mono overflow-x-auto max-h-80 leading-relaxed whitespace-pre-wrap break-all">
+                                                            {entry.trace}
+                                                        </pre>
+                                                    )}
+                                                </div>
+                                            );
+                                        })
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB 5: KEAMANAN & CDN */}
                     {activeTab === 'security' && (
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                             <div className="bg-white rounded-xl border border-[#DCE5F5] p-5">

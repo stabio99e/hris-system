@@ -296,6 +296,18 @@ class StorageZoneService
      */
     public function storePrivateFile(UploadedFile $file, array $meta = []): array
     {
+        $contents = (string) file_get_contents($file->getRealPath());
+        $originalName = $file->getClientOriginalName() ?: ('file.' . ($file->extension() ?: 'bin'));
+        $mimeType = $file->getClientMimeType() ?: 'application/octet-stream';
+
+        return $this->storePrivateBytes($contents, $originalName, $mimeType, $meta);
+    }
+
+    /**
+     * Simpan raw bytes (mis. hasil decode base64 dari Mobile) ke zona privat.
+     */
+    public function storePrivateBytes(string $contents, string $originalName, string $mimeType = 'application/octet-stream', array $meta = []): array
+    {
         $this->ensureSchema();
 
         $companyId = isset($meta['company_id']) ? (int) $meta['company_id'] : null;
@@ -307,7 +319,7 @@ class StorageZoneService
         $disk = $this->buildDisk($zone);
 
         $uuid = (string) Str::uuid();
-        $ext = strtolower($file->getClientOriginalExtension() ?: $file->extension() ?: 'bin');
+        $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION) ?: 'bin');
         $tenantSegment = $companyId ? (string) $companyId : 'platform';
         $objectKey = sprintf(
             'tenants/%s/%s/%s/%s/%s.%s',
@@ -319,7 +331,6 @@ class StorageZoneService
             $ext
         );
 
-        $contents = file_get_contents($file->getRealPath());
         $sizeBytes = strlen($contents);
         $sha256 = hash('sha256', $contents);
 
@@ -333,8 +344,8 @@ class StorageZoneService
             'module' => $module,
             'primary_zone_id' => $zone->id,
             'object_key' => $objectKey,
-            'original_name' => $file->getClientOriginalName(),
-            'mime_type' => $file->getClientMimeType() ?: 'application/octet-stream',
+            'original_name' => basename($originalName),
+            'mime_type' => $mimeType,
             'size_bytes' => $sizeBytes,
             'sha256_hash' => $sha256,
             'visibility' => 'private',
@@ -348,31 +359,60 @@ class StorageZoneService
         return [
             'id' => $id,
             'uuid' => $uuid,
+            'private_ref' => 'private://' . $uuid,
             'zone_code' => $zone->code,
             'object_key' => $objectKey,
             'size_bytes' => $sizeBytes,
-            'signed_url' => $this->buildSignedMediaUrl($uuid),
+            'signed_url' => $this->buildSignedMediaUrl($uuid, 120, $zone->cdn_base_url ?? null),
         ];
     }
 
-    public function buildSignedMediaUrl(string $uuid, int $ttlMinutes = 10, ?string $cdnBaseUrl = null): string
+    public function extractPrivateUuid(?string $value): ?string
     {
-        $signed = URL::temporarySignedRoute(
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return null;
+        }
+        if (str_starts_with($raw, 'private://')) {
+            return trim(substr($raw, 10)) ?: null;
+        }
+        if (preg_match('#/media/private/([0-9a-f\-]{36})#i', $raw, $m)) {
+            return $m[1];
+        }
+
+        return null;
+    }
+
+    public function resolveMediaUrl(?string $value, int $ttlMinutes = 120): ?string
+    {
+        if ($value === null || trim($value) === '') {
+            return $value;
+        }
+
+        $uuid = $this->extractPrivateUuid($value);
+        if ($uuid !== null) {
+            return $this->buildSignedMediaUrl($uuid, $ttlMinutes);
+        }
+
+        return $value;
+    }
+
+    public function buildSignedMediaUrl(string $uuid, int $ttlMinutes = 120, ?string $cdnBaseUrl = null): string
+    {
+        // Gunakan relative signature (absolute: false) agar valid saat diakses lewat https://cdn.tepathr.id
+        $relativeSigned = URL::temporarySignedRoute(
             'media.private.show',
             now()->addMinutes($ttlMinutes),
-            ['uuid' => $uuid]
+            ['uuid' => $uuid],
+            false
         );
 
         $cdn = rtrim((string) ($cdnBaseUrl ?: env('CDN_BASE_URL', '')), '/');
         if ($cdn === '') {
-            return $signed;
+            $cdn = rtrim((string) url('/'), '/');
         }
 
-        $parsed = parse_url($signed);
-        $path = $parsed['path'] ?? ('/media/private/' . $uuid);
-        $query = isset($parsed['query']) ? ('?' . $parsed['query']) : '';
-
-        return $cdn . $path . $query;
+        return $cdn . '/' . ltrim($relativeSigned, '/');
     }
 
     public function streamPrivateFile(string $uuid): StreamedResponse
@@ -424,6 +464,7 @@ class StorageZoneService
             'Content-Disposition' => 'inline; filename="' . $filename . '"',
             'X-Robots-Tag' => 'noindex, nofollow, noarchive',
             'Cache-Control' => 'private, no-store, max-age=0',
+            'Access-Control-Allow-Origin' => '*',
         ]);
     }
 
@@ -765,12 +806,12 @@ class StorageZoneService
             ->get()
             ->keyBy('company_id');
 
-        $ownersByCompany = (Schema::hasTable('company_user') && Schema::hasTable('users'))
-            ? DB::table('company_user')
-                ->join('users', 'users.id', '=', 'company_user.user_id')
-                ->select('company_user.company_id', 'company_user.is_owner', 'users.name', 'users.email')
-                ->orderByDesc('company_user.is_owner')
-                ->orderBy('company_user.id')
+        $ownersByCompany = (Schema::hasTable('company_users') && Schema::hasTable('users'))
+            ? DB::table('company_users')
+                ->join('users', 'users.id', '=', 'company_users.user_id')
+                ->select('company_users.company_id', 'company_users.is_owner', 'users.name', 'users.email')
+                ->orderByDesc('company_users.is_owner')
+                ->orderBy('company_users.id')
                 ->get()
                 ->groupBy('company_id')
                 ->map(fn ($rows) => $rows->first())
@@ -854,6 +895,7 @@ class StorageZoneService
             ],
             'serverTelemetry' => $this->getServerTelemetry(),
             'charts' => $this->getPlatformChartData(),
+            'laravelLog' => $this->getLaravelLogTail(80),
             'zones' => $zones,
             'tenants' => $tenants,
             'backupLogs' => $backupLogs,
@@ -1026,6 +1068,82 @@ class StorageZoneService
         $parts[] = $mins . 'm';
 
         return implode(' ', $parts);
+    }
+
+    /**
+     * Membaca tail storage/logs/laravel.log secara aman (maks 256 KB terakhir) tanpa membebani memori.
+     */
+    public function getLaravelLogTail(int $maxEntries = 80): array
+    {
+        $path = storage_path('logs/laravel.log');
+        if (! is_file($path) || ! is_readable($path)) {
+            return [
+                'exists' => false,
+                'path' => $path,
+                'size_bytes' => 0,
+                'size_formatted' => '0 B',
+                'updated_at' => null,
+                'entries' => [],
+            ];
+        }
+
+        $size = (int) (@filesize($path) ?: 0);
+        $updatedAt = @filemtime($path) ? date('d M Y, H:i:s', (int) filemtime($path)) : null;
+
+        $readBytes = min($size, 262144); // 256 KB terakhir
+        $content = '';
+        if ($readBytes > 0) {
+            $fp = @fopen($path, 'rb');
+            if ($fp) {
+                if ($size > $readBytes) {
+                    fseek($fp, -$readBytes, SEEK_END);
+                }
+                $content = (string) fread($fp, $readBytes);
+                fclose($fp);
+            }
+        }
+
+        // Parse entri log standar Laravel: [2026-12-25 14:00:00] production.ERROR: Message ...
+        $pattern = '/^\[(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})\]\s+([a-zA-Z0-9_\-]+)\.([A-Z]+):\s*(.*)$/m';
+        $entries = [];
+
+        if ($content !== '' && preg_match_all($pattern, $content, $matches, PREG_OFFSET_CAPTURE)) {
+            $total = count($matches[0]);
+            for ($i = 0; $i < $total; $i++) {
+                $start = $matches[0][$i][1] + strlen($matches[0][$i][0]);
+                $end = ($i + 1 < $total) ? $matches[0][$i + 1][1] : strlen($content);
+                $stack = trim(substr($content, $start, max(0, $end - $start)));
+
+                $entries[] = [
+                    'id' => $i + 1,
+                    'timestamp' => $matches[1][$i][0],
+                    'env' => $matches[2][$i][0],
+                    'level' => strtoupper($matches[3][$i][0]),
+                    'message' => trim($matches[4][$i][0]),
+                    'trace' => $stack !== '' ? mb_substr($stack, 0, 6000) : '',
+                ];
+            }
+        }
+
+        // Terbaru di atas
+        $entries = array_slice(array_reverse($entries), 0, $maxEntries);
+
+        return [
+            'exists' => true,
+            'path' => $path,
+            'size_bytes' => $size,
+            'size_formatted' => $this->formatBytes($size),
+            'updated_at' => $updatedAt,
+            'entries' => $entries,
+        ];
+    }
+
+    public function clearLaravelLog(): void
+    {
+        $path = storage_path('logs/laravel.log');
+        if (is_file($path) && is_writable($path)) {
+            @file_put_contents($path, '');
+        }
     }
 
     public function formatBytes(int $bytes): string
