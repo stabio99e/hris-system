@@ -261,6 +261,14 @@ export default function Landing({ plans = [] }) {
     const [teamSize, setTeamSize] = useState(35);
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [openFaq, setOpenFaq] = useState(0);
+    const [scrolled, setScrolled] = useState(false);
+
+    useEffect(() => {
+        const onScroll = () => setScrolled(window.scrollY > 20);
+        onScroll();
+        window.addEventListener('scroll', onScroll, { passive: true });
+        return () => window.removeEventListener('scroll', onScroll);
+    }, []);
 
     const dashboardHref = auth?.accessible_portals?.[0]
         ? `/portal/${auth.accessible_portals[0]}/dashboard`
@@ -286,20 +294,15 @@ export default function Landing({ plans = [] }) {
                 />
             </Head>
 
-            {/* ================================================================= */}
-            {/* 1. HERO SECTION — Royal Blue Sky + Dreamy Clouds + Glass Window   */}
-            {/* ================================================================= */}
-            <section
-                aria-label="Hero TepatHR.ID"
-                className="relative pt-4 pb-20 sm:pb-24 px-4 sm:px-6 overflow-hidden bg-[#0E3A8F]"
+            {/* Fixed Top Navbar */}
+            <header
+                className={`fixed top-0 inset-x-0 z-50 px-4 sm:px-6 transition-all duration-200 ${
+                    scrolled || mobileMenuOpen
+                        ? 'bg-[#0E3A8F]/95 backdrop-blur-md shadow-lg shadow-blue-950/20 border-b border-white/15 py-2'
+                        : 'bg-transparent py-3.5'
+                }`}
             >
-                {/* Dreamy layered cloud bank behind the hero dashboard */}
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[280px] sm:h-[340px] flex items-end z-0">
-                    <CloudBank tint="#DCE8FA" opacity={0.95} className="h-full" />
-                </div>
-
-                {/* Top Navbar Inside Hero */}
-                <header className="max-w-6xl mx-auto h-16 flex items-center justify-between relative z-20">
+                <div className="max-w-6xl mx-auto h-14 flex items-center justify-between">
                     <Link
                         href="/"
                         aria-label="Beranda TepatHR.ID"
@@ -368,11 +371,11 @@ export default function Landing({ plans = [] }) {
                             </svg>
                         </button>
                     </div>
-                </header>
+                </div>
 
                 {/* Mobile Navigation Drawer */}
                 {mobileMenuOpen && (
-                    <div className="md:hidden max-w-6xl mx-auto mt-2 relative z-30 rounded-2xl bg-[#0A1E46] border border-white/20 p-4 shadow-2xl space-y-1 text-sm font-semibold text-white">
+                    <div className="md:hidden max-w-6xl mx-auto mt-2.5 rounded-2xl bg-[#0A1E46] border border-white/20 p-4 shadow-2xl space-y-1 text-sm font-semibold text-white">
                         {[
                             { href: '#solusi', label: 'Solusi' },
                             { href: '#fitur', label: 'Fitur' },
@@ -407,6 +410,19 @@ export default function Landing({ plans = [] }) {
                         )}
                     </div>
                 )}
+            </header>
+
+            {/* ================================================================= */}
+            {/* 1. HERO SECTION — Royal Blue Sky + Dreamy Clouds + Glass Window   */}
+            {/* ================================================================= */}
+            <section
+                aria-label="Hero TepatHR.ID"
+                className="relative pt-24 sm:pt-28 pb-20 sm:pb-24 px-4 sm:px-6 overflow-hidden bg-[#0E3A8F]"
+            >
+                {/* Dreamy layered cloud bank behind the hero dashboard */}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[280px] sm:h-[340px] flex items-end z-0">
+                    <CloudBank tint="#DCE8FA" opacity={0.95} className="h-full" />
+                </div>
 
                 {/* Hero Copy Block with NON-OVERLAPPING Side Callouts */}
                 <div className="max-w-6xl mx-auto pt-10 sm:pt-14 text-center relative z-10 animate-fade-up">

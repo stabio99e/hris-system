@@ -36,27 +36,9 @@ class RegisteredUserController extends Controller
 
         $order = $this->registrationService->createOrder($data);
 
-        return redirect('/register/success')->with('registration_order', [
-            'order_number' => $order->order_number,
-            'company_name' => $order->company_name,
-            'name' => $order->name,
-            'email' => $order->email,
-            'subscription_plan' => $order->subscription_plan,
-            'billing_type' => $order->billing_type,
-            'employee_count' => $order->employee_count,
-            'amount' => $order->amount,
-        ]);
-    }
-
-    public function success(Request $request): Response|RedirectResponse
-    {
-        $order = $request->session()->get('registration_order');
-        if (! $order) {
-            return redirect('/register');
-        }
-
-        return Inertia::render('Auth/RegisterSuccess', [
-            'order' => $order,
-        ]);
+        return redirect('/login')->with(
+            'success',
+            "Pendaftaran {$order->company_name} ({$order->order_number}) berhasil dikirim. Setelah disetujui admin TepatHR.ID, silakan masuk menggunakan email & kata sandi Anda."
+        );
     }
 }

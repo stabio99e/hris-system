@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Company;
 use App\Models\CompanyUser;
+use App\Services\PricingService;
 use App\Services\RbacService;
 use App\Services\WorkspaceService;
 use Illuminate\Http\Request;
@@ -67,6 +69,7 @@ class HandleInertiaRequests extends Middleware
             $role = null;
             $permissions = ['*'];
             $accessiblePortals = [];
+            $currentPlan = null;
 
             if ($companyId) {
                 $isOwner = CompanyUser::where('company_id', $companyId)
@@ -76,12 +79,35 @@ class HandleInertiaRequests extends Middleware
 
                 /** @var RbacService $rbac */
                 $rbac = app(RbacService::class);
+                /** @var PricingService $pricing */
+                $pricing = app(PricingService::class);
+                $company = Company::find($companyId);
+                $planName = $company?->subscription_plan ?: 'starter';
+                $billingType = $company?->billing_type ?: 'per_employee';
+                $planFeatures = $pricing->getFeatures($planName);
+
                 $ctx = $rbac->getUserAccessContext($user, (int) $companyId, $isOwner);
                 $role = $ctx['role'];
                 $permissions = $ctx['enforce_granular']
                     ? $ctx['permissions']
                     : ['*'];
-                $accessiblePortals = $rbac->getAccessiblePortals($user, (int) $companyId, $isOwner);
+                $rawPortals = $rbac->getAccessiblePortals($user, (int) $companyId, $isOwner);
+                $accessiblePortals = array_values(array_filter($rawPortals, function (string $p) use ($planFeatures) {
+                    if ($p === 'manager') {
+                        return (bool) ($planFeatures['manager_portal'] ?? false);
+                    }
+                    if ($p === 'finance') {
+                        return (bool) ($planFeatures['finance_portal'] ?? false);
+                    }
+                    return true;
+                }));
+
+                $currentPlan = [
+                    'name' => $planName,
+                    'billing_type' => $billingType,
+                    'features' => $planFeatures,
+                    'limits' => $pricing->getLimits($planName, $billingType),
+                ];
             }
 
             return [
@@ -93,6 +119,7 @@ class HandleInertiaRequests extends Middleware
                 'role' => $role,
                 'permissions' => $permissions,
                 'accessible_portals' => $accessiblePortals,
+                'plan' => $currentPlan,
             ];
         };
 
