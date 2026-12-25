@@ -765,20 +765,36 @@ class StorageZoneService
             ->get()
             ->keyBy('company_id');
 
+        $ownersByCompany = (Schema::hasTable('company_user') && Schema::hasTable('users'))
+            ? DB::table('company_user')
+                ->join('users', 'users.id', '=', 'company_user.user_id')
+                ->select('company_user.company_id', 'company_user.is_owner', 'users.name', 'users.email')
+                ->orderByDesc('company_user.is_owner')
+                ->orderBy('company_user.id')
+                ->get()
+                ->groupBy('company_id')
+                ->map(fn ($rows) => $rows->first())
+            : collect();
+
         $tenants = Schema::hasTable('companies')
             ? DB::table('companies')
                 ->orderByDesc('id')
                 ->limit(100)
                 ->get()
-                ->map(function ($c) use ($empCounts, $branchCounts, $fileAggByCompany) {
+                ->map(function ($c) use ($empCounts, $branchCounts, $fileAggByCompany, $ownersByCompany) {
                     $f = $fileAggByCompany->get($c->id);
                     $bytes = (int) ($f->total_bytes ?? 0);
+                    $owner = $ownersByCompany->get($c->id);
 
                     return [
                         'id' => (int) $c->id,
                         'uuid' => $c->uuid ?? null,
                         'name' => $c->name,
                         'slug' => $c->slug ?? null,
+                        'owner_name' => $owner->name ?? null,
+                        'owner_email' => $owner->email ?? null,
+                        'subscription_plan' => $c->subscription_plan ?? null,
+                        'subscription_status' => $c->subscription_status ?? null,
                         'employees_count' => (int) ($empCounts[$c->id] ?? 0),
                         'branches_count' => (int) ($branchCounts[$c->id] ?? 0),
                         'files_count' => (int) ($f->files_count ?? 0),
