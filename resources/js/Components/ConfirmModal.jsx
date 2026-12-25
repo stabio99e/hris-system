@@ -60,7 +60,7 @@ export default function ConfirmModal({
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="Masukkan kata sandi Anda..."
-                            className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900"
+                            className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3A8F]/15 focus:border-[#0E3A8F]"
                         />
                     )}
                     <div className="flex justify-end gap-2 pt-2">
@@ -75,7 +75,7 @@ export default function ConfirmModal({
                             type="submit"
                             disabled={processing || (requirePassword && !password)}
                             className={`px-4 py-2 text-white rounded-lg text-sm font-semibold transition disabled:opacity-50 ${
-                                isDanger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#0B0F17] hover:bg-slate-800'
+                                isDanger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#0E3A8F] hover:bg-[#0A2D73]'
                             }`}
                         >
                             {processing ? 'Memproses...' : confirmLabel}

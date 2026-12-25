@@ -179,31 +179,32 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
         .toUpperCase();
 
     return (
-        <div className="h-screen overflow-hidden flex bg-[#FAFAFA] text-slate-900 font-sans antialiased">
+        <div className="h-screen overflow-hidden flex bg-[#F4F7FC] text-slate-900 font-sans antialiased">
             {sidebarOpen && (
-                <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden" />
+                <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 z-30 bg-[#0A1E46]/45 lg:hidden" />
             )}
 
-            {/* Clean Monochrome White Sidebar */}
-            <aside className={`fixed inset-y-0 left-0 z-40 w-[256px] h-screen bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 transition-transform duration-200 lg:static lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+            {/* TepatHR.ID Brand Sidebar matching Landing Page */}
+            <aside className={`fixed inset-y-0 left-0 z-40 w-[262px] h-screen bg-white border-r border-[#DCE5F5] flex flex-col justify-between shrink-0 transition-transform duration-200 lg:static lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
                 <div className="flex-1 flex flex-col min-h-0">
                     {/* Brand */}
-                    <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100 shrink-0">
-                        <Link href="/" className="flex items-center gap-2.5">
-                            <div className="w-7 h-7 rounded-lg bg-[#0B0F17] flex items-center justify-center text-white font-bold text-xs">
-                                T
-                            </div>
-                            <span className="font-bold text-[15px] text-slate-900 tracking-tight">TepatHR</span>
+                    <div className="h-16 px-5 flex items-center justify-between border-b border-[#E8EFFA] shrink-0">
+                        <Link href="/" className="flex items-center">
+                            <img
+                                src="/assets/logo/logo.png"
+                                alt="TepatHR.ID"
+                                className="h-8 w-auto object-contain"
+                            />
                         </Link>
-                        <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#EEF3FC] border border-[#D4E2FA] text-[#0E3A8F]">
                             {portal}
                         </span>
                     </div>
 
                     {/* Workspace Switcher */}
-                    <div className="px-4 py-3 border-b border-slate-100 space-y-2 shrink-0">
+                    <div className="px-4 py-3.5 border-b border-[#E8EFFA] space-y-2.5 shrink-0">
                         {accessiblePortals.length > 1 && (
-                            <div className={`grid gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200 ${accessiblePortals.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                            <div className={`grid gap-1 p-1 rounded-xl bg-[#F1F5FD] border border-[#DCE5F5] ${accessiblePortals.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
                                 {accessiblePortals.map((p) => {
                                     const active = portal === p;
                                     const label = p === 'hr' ? 'HR' : p === 'manager' ? 'Manager' : 'Finance';
@@ -211,10 +212,10 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                         <Link
                                             key={p}
                                             href={`/portal/${p}/dashboard`}
-                                            className={`text-center py-1 rounded-md text-[11px] font-semibold transition ${
+                                            className={`text-center py-1.5 rounded-lg text-[11px] font-bold transition ${
                                                 active
-                                                    ? 'bg-[#0B0F17] text-white shadow-sm'
-                                                    : 'text-slate-600 hover:text-slate-900'
+                                                    ? 'bg-[#0E3A8F] text-white shadow-xs'
+                                                    : 'text-slate-600 hover:text-[#0E3A8F]'
                                             }`}
                                         >
                                             {label}
@@ -223,12 +224,12 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                 })}
                             </div>
                         )}
-                        <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-2">
-                            <span className="w-5 h-5 rounded bg-[#0B0F17] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                        <div className="px-2.5 py-2 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5] flex items-center gap-2">
+                            <span className="w-6 h-6 rounded-lg bg-[#0E3A8F] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
                                 {currentCompany?.name?.slice(0, 2).toUpperCase()}
                             </span>
                             {workspaces.length <= 1 && portal !== 'hr' ? (
-                                <span className="w-full text-xs font-semibold text-slate-800 truncate">
+                                <span className="w-full text-xs font-bold text-[#0A1E46] truncate">
                                     {currentCompany?.name}
                                 </span>
                             ) : (
@@ -239,7 +240,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                         setSelectedCompany(cid);
                                         router.post('/portal/switch-workspace', { company_id: cid });
                                     }}
-                                    className="w-full bg-transparent text-xs font-semibold text-slate-800 focus:outline-none"
+                                    className="w-full bg-transparent text-xs font-bold text-[#0A1E46] focus:outline-none"
                                 >
                                     {workspaces.map((w) => (
                                         <option key={w.id} value={w.id}>{w.name}</option>
@@ -251,7 +252,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                             <button
                                 type="button"
                                 onClick={() => setWsModalOpen(true)}
-                                className="block w-full text-center py-1 rounded-lg text-[11px] font-medium text-slate-700 hover:bg-slate-100 border border-slate-200 transition"
+                                className="block w-full text-center py-2 rounded-xl text-[11px] font-bold bg-[#0E3A8F] text-white hover:bg-[#0A2D73] transition shadow-xs"
                             >
                                 + Workspace / Cabang
                             </button>
@@ -267,7 +268,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                     <button
                                         type="button"
                                         onClick={() => toggleGroup(grp.group)}
-                                        className="w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-700"
+                                        className="w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-[#0E3A8F]"
                                     >
                                         <span>{grp.group}</span>
                                         <svg className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -282,10 +283,10 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                                     <Link
                                                         key={item.href}
                                                         href={item.href}
-                                                        className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] transition ${
+                                                        className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] transition ${
                                                             isActive
-                                                                ? 'bg-[#0B0F17] text-white font-medium'
-                                                                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                                                                ? 'bg-[#0A1E46] text-white font-semibold shadow-xs'
+                                                                : 'text-slate-600 hover:bg-[#EEF3FC] hover:text-[#0E3A8F]'
                                                         }`}
                                                     >
                                                         <MenuIcon name={item.icon} active={isActive} />
@@ -302,13 +303,13 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                 </div>
 
                 {/* Bottom User Card */}
-                <div className="p-3 border-t border-slate-100 space-y-2 shrink-0">
+                <div className="p-3 border-t border-[#E8EFFA] space-y-2 shrink-0">
                     <div className="flex items-center gap-2.5 px-1">
-                        <div className="w-8 h-8 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                        <div className="w-8 h-8 rounded-full bg-[#0E3A8F] text-white text-xs font-bold flex items-center justify-center shrink-0">
                             {initials}
                         </div>
                         <div className="min-w-0">
-                            <div className="text-xs font-semibold text-slate-900 truncate">{user?.name || 'User'}</div>
+                            <div className="text-xs font-bold text-[#0A1E46] truncate">{user?.name || 'User'}</div>
                             <div className="text-[11px] text-slate-400 truncate">{user?.email || ''}</div>
                         </div>
                     </div>
@@ -316,7 +317,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                         href="/logout"
                         method="post"
                         as="button"
-                        className="block w-full text-center py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 transition"
+                        className="block w-full text-center py-1.5 rounded-xl bg-[#F1F5FD] hover:bg-[#E2ECFB] text-xs font-semibold text-[#0E3A8F] transition"
                     >
                         Keluar Sesi
                     </Link>
@@ -325,12 +326,12 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
 
             {/* Main Content */}
             <div className="flex-1 flex flex-col min-w-0">
-                <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
+                <header className="h-16 bg-white border-b border-[#DCE5F5] px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
                     <div className="flex items-center gap-3 min-w-0">
                         <button
                             type="button"
                             onClick={() => setSidebarOpen(true)}
-                            className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 hover:bg-slate-100"
+                            className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 hover:bg-[#EEF3FC] hover:text-[#0E3A8F]"
                             aria-label="Buka menu"
                         >
                             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -339,11 +340,11 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                         </button>
                         <div className="min-w-0">
                             <div className="flex items-center gap-2 text-xs text-slate-400">
-                                <span className="uppercase font-medium">{portal}</span>
+                                <span className="uppercase font-bold text-[#0E3A8F]">{portal}</span>
                                 <span>/</span>
-                                <span className="text-slate-900 font-semibold truncate">{title}</span>
+                                <span className="text-[#0A1E46] font-bold truncate">{title}</span>
                             </div>
-                            {subtitle && <div className="text-[11px] text-slate-400 truncate">{subtitle}</div>}
+                            {subtitle && <div className="text-[11px] text-slate-500 truncate">{subtitle}</div>}
                         </div>
                     </div>
 
@@ -351,14 +352,14 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                         <button
                             type="button"
                             onClick={() => { setSearchQuery(''); setSearchOpen(true); }}
-                            className="hidden md:flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-400 w-56 hover:border-slate-300 transition text-left"
+                            className="hidden md:flex items-center justify-between gap-3 bg-[#F4F7FC] border border-[#DCE5F5] rounded-xl px-3.5 py-1.5 text-xs text-slate-500 w-56 hover:border-[#0E3A8F]/40 transition text-left"
                         >
                             <span>{portal === 'hr' ? 'Cari menu atau karyawan...' : 'Cari menu portal...'}</span>
-                            <kbd className="px-1.5 py-0.5 text-[10px] bg-white border border-slate-200 rounded text-slate-400">⌘K</kbd>
+                            <kbd className="px-1.5 py-0.5 text-[10px] bg-white border border-[#DCE5F5] rounded text-[#0E3A8F] font-semibold">⌘K</kbd>
                         </button>
                         {!canAllBranches && allowedBranches.length <= 1 ? (
-                            <div className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-700 flex items-center gap-1.5">
-                                <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+                            <div className="bg-[#F4F7FC] border border-[#DCE5F5] rounded-xl px-3 py-1.5 text-xs font-semibold text-[#0A1E46] flex items-center gap-1.5">
+                                <svg className="w-3.5 h-3.5 text-[#0E3A8F] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
                                 </svg>
@@ -372,7 +373,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                     setSelectedBranch(bid || '');
                                     router.post('/portal/switch-workspace', { company_id: selectedCompany, branch_id: bid });
                                 }}
-                                className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 focus:outline-none"
+                                className="bg-white border border-[#DCE5F5] rounded-xl px-3 py-1.5 text-xs font-semibold text-[#0A1E46] focus:outline-none focus:border-[#0E3A8F]"
                             >
                                 {canAllBranches && (
                                     <option value="">Semua Cabang ({allowedBranches.length})</option>
@@ -401,14 +402,14 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                             <button
                                 type="button"
                                 onClick={() => setWsTab('company')}
-                                className={`pb-2.5 border-b-2 transition ${wsTab === 'company' ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-400 hover:text-slate-700'}`}
+                                className={`pb-2.5 border-b-2 transition ${wsTab === 'company' ? 'border-[#0E3A8F] text-[#0E3A8F]' : 'border-transparent text-slate-400 hover:text-slate-700'}`}
                             >
                                 + Workspace Perusahaan
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setWsTab('branch')}
-                                className={`pb-2.5 border-b-2 transition ${wsTab === 'branch' ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-400 hover:text-slate-700'}`}
+                                className={`pb-2.5 border-b-2 transition ${wsTab === 'branch' ? 'border-[#0E3A8F] text-[#0E3A8F]' : 'border-transparent text-slate-400 hover:text-slate-700'}`}
                             >
                                 + Cabang ({currentCompany?.name})
                             </button>
@@ -438,7 +439,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                 {props.errors?.name && <p className="text-xs text-rose-600">{props.errors.name}</p>}
                                 <div className="flex justify-end gap-2 pt-2">
                                     <button type="button" onClick={() => setWsModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-xs">Batal</button>
-                                    <button type="submit" disabled={wsSubmitting} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 disabled:opacity-50">
+                                    <button type="submit" disabled={wsSubmitting} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73] disabled:opacity-50">
                                         {wsSubmitting ? 'Menyimpan...' : 'Buat Workspace'}
                                     </button>
                                 </div>
@@ -479,7 +480,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                 {props.errors?.name && <p className="text-xs text-rose-600">{props.errors.name}</p>}
                                 <div className="flex justify-end gap-2 pt-2">
                                     <button type="button" onClick={() => setWsModalOpen(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-xs">Batal</button>
-                                    <button type="submit" disabled={wsSubmitting} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 disabled:opacity-50">
+                                    <button type="submit" disabled={wsSubmitting} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73] disabled:opacity-50">
                                         {wsSubmitting ? 'Menyimpan...' : 'Simpan Cabang'}
                                     </button>
                                 </div>

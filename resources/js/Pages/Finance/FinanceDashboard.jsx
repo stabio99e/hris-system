@@ -74,7 +74,7 @@ export default function FinanceDashboard({
                             <p className="text-[11px] text-slate-400">Akumulasi Payroll Net, Klaim Reimbursement, dan Pengeluaran Operasional</p>
                         </div>
                         <div className="flex items-center gap-3 text-[11px] text-slate-600">
-                            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-xs bg-[#0B0F17]" /> Payroll</span>
+                            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-xs bg-[#0E3A8F]" /> Payroll</span>
                             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" /> Reimbursement</span>
                             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-xs bg-slate-400" /> Operasional</span>
                         </div>
@@ -86,7 +86,7 @@ export default function FinanceDashboard({
                             const heightPct = total > 0 ? Math.max(8, Math.round((total / maxTrend) * 100)) : 4;
                             return (
                                 <div key={d.label} className="flex-1 flex flex-col items-center gap-2 group relative">
-                                    <div className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-12 bg-[#0B0F17] text-white text-[10px] px-2.5 py-1.5 rounded-lg whitespace-nowrap z-10 shadow-lg">
+                                    <div className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-12 bg-[#0E3A8F] text-white text-[10px] px-2.5 py-1.5 rounded-lg whitespace-nowrap z-10 shadow-lg">
                                         <div className="font-semibold">{d.label}: {rp(total)}</div>
                                         <div className="text-slate-300">
                                             Gaji {rpShort(d.payroll)} &bull; Reimb {rpShort(d.reimbursement)} &bull; Ops {rpShort(d.expense)}
@@ -98,7 +98,7 @@ export default function FinanceDashboard({
                                             style={{ height: `${heightPct}%` }}
                                         >
                                             {d.payroll > 0 && (
-                                                <div className="bg-[#0B0F17] w-full" style={{ height: `${(d.payroll / Math.max(1, total)) * 100}%` }} />
+                                                <div className="bg-[#0E3A8F] w-full" style={{ height: `${(d.payroll / Math.max(1, total)) * 100}%` }} />
                                             )}
                                             {d.reimbursement > 0 && (
                                                 <div className="bg-emerald-500 w-full" style={{ height: `${(d.reimbursement / Math.max(1, total)) * 100}%` }} />
@@ -133,7 +133,7 @@ export default function FinanceDashboard({
 
                     <div className="space-y-2 text-xs">
                         <div className="flex justify-between items-center">
-                            <span className="flex items-center gap-2 text-slate-600"><span className="w-2.5 h-2.5 rounded-xs bg-[#0B0F17]" /> Take Home Pay</span>
+                            <span className="flex items-center gap-2 text-slate-600"><span className="w-2.5 h-2.5 rounded-xs bg-[#0E3A8F]" /> Take Home Pay</span>
                             <span className="font-mono font-medium">{pct(costComposition.payroll_net)}%</span>
                         </div>
                         <div className="flex justify-between items-center">

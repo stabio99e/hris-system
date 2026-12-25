@@ -152,7 +152,7 @@ export default function Organization({ departments = [], positions = [] }) {
                     type="button"
                     onClick={() => setActiveTab('departments')}
                     className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition ${
-                        activeTab === 'departments' ? 'bg-[#0B0F17] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                        activeTab === 'departments' ? 'bg-[#0E3A8F] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                     }`}
                 >
                     Departemen ({departments.length})
@@ -161,7 +161,7 @@ export default function Organization({ departments = [], positions = [] }) {
                     type="button"
                     onClick={() => setActiveTab('positions')}
                     className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition ${
-                        activeTab === 'positions' ? 'bg-[#0B0F17] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                        activeTab === 'positions' ? 'bg-[#0E3A8F] text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
                     }`}
                 >
                     Jabatan / Posisi ({positions.length})
@@ -202,7 +202,7 @@ export default function Organization({ departments = [], positions = [] }) {
                             </div>
                             <div className="pt-2 flex justify-end gap-2">
                                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={processing} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-sm font-semibold hover:bg-slate-800">
+                                <button type="submit" disabled={processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">
                                     {editingId ? 'Update' : 'Simpan'}
                                 </button>
                             </div>
@@ -238,7 +238,7 @@ export default function Organization({ departments = [], positions = [] }) {
                             </div>
                             <div className="pt-2 flex justify-end gap-2">
                                 <button type="button" onClick={() => setShowImportModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={importForm.processing} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-sm font-semibold hover:bg-slate-800">
+                                <button type="submit" disabled={importForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">
                                     {importForm.processing ? 'Mengimpor...' : 'Import Sekarang'}
                                 </button>
                             </div>
@@ -295,7 +295,7 @@ export default function Organization({ departments = [], positions = [] }) {
                             </div>
                             <div className="pt-2 flex justify-end gap-2">
                                 <button type="button" onClick={() => setShowPosModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={posForm.processing} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-sm font-semibold hover:bg-slate-800">
+                                <button type="submit" disabled={posForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">
                                     {editingPosId ? 'Update' : 'Simpan'}
                                 </button>
                             </div>
@@ -331,7 +331,7 @@ export default function Organization({ departments = [], positions = [] }) {
                             </div>
                             <div className="pt-2 flex justify-end gap-2">
                                 <button type="button" onClick={() => setShowPosImportModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={posImportForm.processing} className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-sm font-semibold hover:bg-slate-800">
+                                <button type="submit" disabled={posImportForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">
                                     {posImportForm.processing ? 'Mengimpor...' : 'Import Sekarang'}
                                 </button>
                             </div>
@@ -352,7 +352,7 @@ export default function Organization({ departments = [], positions = [] }) {
                             <button type="button" onClick={() => setShowImportModal(true)} className="px-3 py-1.5 bg-slate-800 text-white text-xs font-medium rounded-lg hover:bg-slate-900">
                                 Import Excel/CSV
                             </button>
-                            <button type="button" onClick={startCreate} className="px-3 py-1.5 bg-[#0B0F17] text-white text-xs font-medium rounded-lg hover:bg-slate-800">
+                            <button type="button" onClick={startCreate} className="px-3 py-1.5 bg-[#0E3A8F] text-white text-xs font-medium rounded-lg hover:bg-[#0A2D73]">
                                 + Tambah Departemen
                             </button>
                         </div>
@@ -393,7 +393,7 @@ export default function Organization({ departments = [], positions = [] }) {
                             <button type="button" onClick={() => setShowPosImportModal(true)} className="px-3 py-1.5 bg-slate-800 text-white text-xs font-medium rounded-lg hover:bg-slate-900">
                                 Import Excel/CSV
                             </button>
-                            <button type="button" onClick={startCreatePos} className="px-3 py-1.5 bg-[#0B0F17] text-white text-xs font-medium rounded-lg hover:bg-slate-800">
+                            <button type="button" onClick={startCreatePos} className="px-3 py-1.5 bg-[#0E3A8F] text-white text-xs font-medium rounded-lg hover:bg-[#0A2D73]">
                                 + Tambah Jabatan
                             </button>
                         </div>

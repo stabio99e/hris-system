@@ -3,56 +3,53 @@ import { Link, useForm } from '@inertiajs/react';
 
 const SLIDES = [
     {
-        title: 'Smarter HR Starts Here',
-        desc: 'Pantau kehadiran GPS, kelola payroll BPJS & PPh 21 TER, serta satukan tim dalam satu dashboard HR.',
+        title: 'Software HR Terbaik untuk Bisnis Modern',
+        desc: 'Pantau kehadiran GPS & kamera selfie, kelola payroll BPJS & PPh 21 TER, serta satukan tim dalam satu dashboard HR.',
         tag: 'Terintegrasi dengan Employee Mobile',
     },
     {
         title: 'Multi-Company & Multi-Branch',
-        desc: 'Kelola banyak perusahaan dan cabang dalam satu akun dengan isolasi data yang aman.',
+        desc: 'Kelola banyak perusahaan dan cabang dalam satu akun dengan isolasi data yang aman dan perpindahan workspace instan.',
         tag: 'Switch Workspace Secara Instan',
     },
     {
-        title: 'Payroll & Pajak Otomatis',
-        desc: 'Perhitungan BPJS Kesehatan, BPJS Ketenagakerjaan, dan PPh 21 skema TER sesuai regulasi.',
+        title: 'Payroll & Pajak TER Otomatis',
+        desc: 'Perhitungan BPJS Kesehatan, BPJS Ketenagakerjaan, PPh 21 skema TER PP 58/2023, hingga ekspor CSV Bank Mandiri Kopra.',
         tag: 'Akurat & Siap Verifikasi Finance',
     },
 ];
 
-function HrIllustration() {
+function HrBrandPreviewCard() {
     return (
-        <svg viewBox="0 0 420 260" className="w-full max-w-md mx-auto" fill="none">
-            <rect x="35" y="185" width="350" height="10" rx="5" fill="#CBD5E1" />
-            <rect x="65" y="195" width="8" height="52" rx="4" fill="#94A3B8" />
-            <rect x="347" y="195" width="8" height="52" rx="4" fill="#94A3B8" />
-            {/* Laptop */}
-            <rect x="165" y="142" width="76" height="43" rx="6" fill="#0F172A" />
-            <circle cx="203" cy="163" r="4" fill="#FFFFFF" />
-            <rect x="150" y="181" width="106" height="5" rx="2.5" fill="#475569" />
-            {/* Person Left */}
-            <circle cx="115" cy="92" r="21" fill="#E2E8F0" />
-            <path d="M95 86C95 72 108 64 122 68C134 71 138 82 135 90C128 82 105 80 95 86Z" fill="#0F172A" />
-            <path d="M84 134C84 120 96 112 115 112C134 112 146 120 146 134V185H84V134Z" fill="#1E293B" />
-            {/* Person Center */}
-            <circle cx="212" cy="86" r="20" fill="#CBD5E1" />
-            <path d="M193 80C195 66 212 60 225 67C233 71 234 80 231 86C222 78 202 77 193 80Z" fill="#0F172A" />
-            <path d="M182 128C182 116 194 108 212 108C230 108 242 116 242 128V142H182V128Z" fill="#475569" />
-            {/* Person Right */}
-            <circle cx="305" cy="90" r="20" fill="#E2E8F0" />
-            <path d="M286 84C286 70 300 62 314 66C325 70 328 80 324 88C315 80 295 79 286 84Z" fill="#0F172A" />
-            <circle cx="323" cy="68" r="8" fill="#0F172A" />
-            <path d="M275 132C275 118 287 110 305 110C323 110 335 118 335 132V185H275V132Z" fill="#334155" />
-            {/* Floating Monochrome Cards */}
-            <rect x="44" y="34" width="114" height="36" rx="10" fill="white" stroke="#E2E8F0" />
-            <circle cx="62" cy="52" r="8" fill="#0F172A" />
-            <path d="M58.5 52L61 54.5L65.5 49.5" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            <rect x="76" y="45" width="62" height="5" rx="2.5" fill="#0F172A" />
-            <rect x="76" y="54" width="42" height="4" rx="2" fill="#94A3B8" />
-            <rect x="270" y="28" width="114" height="36" rx="10" fill="white" stroke="#E2E8F0" />
-            <circle cx="288" cy="46" r="8" fill="#F1F5F9" stroke="#CBD5E1" />
-            <rect x="302" y="39" width="64" height="5" rx="2.5" fill="#0F172A" />
-            <rect x="302" y="48" width="45" height="4" rx="2" fill="#94A3B8" />
-        </svg>
+        <div className="w-full max-w-md mx-auto bg-white rounded-2xl border border-white/20 shadow-2xl p-5 text-left text-slate-900">
+            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100">
+                <img src="/assets/logo/logo.png" alt="TepatHR.ID" className="h-7 w-auto object-contain" />
+                <span className="px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#92400E] text-[11px] font-bold">
+                    Live Sync
+                </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 mt-4">
+                <div className="p-3.5 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5]">
+                    <div className="text-[11px] font-medium text-slate-500">Total Payroll</div>
+                    <div className="text-lg font-extrabold text-[#0A1E46] mt-0.5">Rp 148,2 Jt</div>
+                    <div className="text-[11px] font-semibold text-[#0E3A8F] mt-0.5">PPh 21 TER Ready</div>
+                </div>
+                <div className="p-3.5 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5]">
+                    <div className="text-[11px] font-medium text-slate-500">Hadir Hari Ini</div>
+                    <div className="text-lg font-extrabold text-[#0A1E46] mt-0.5">98,4%</div>
+                    <div className="text-[11px] font-semibold text-emerald-600 mt-0.5">GPS &amp; Selfie Verified</div>
+                </div>
+            </div>
+            <div className="mt-3.5 p-3 rounded-xl bg-[#0A1E46] text-white flex items-center justify-between">
+                <div>
+                    <div className="text-[11px] text-blue-200">Ekspor Bank Mandiri</div>
+                    <div className="text-xs font-bold mt-0.5">Kopra Bulk Payroll CSV</div>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-[#FBBF24] text-[#0A1E46] text-[11px] font-extrabold">
+                    1 Klik
+                </span>
+            </div>
+        </div>
     );
 }
 
@@ -71,50 +68,51 @@ export default function Login() {
     };
 
     return (
-        <div className="min-h-screen w-full bg-white text-slate-900 grid grid-cols-1 lg:grid-cols-2 font-sans">
+        <div className="min-h-screen w-full bg-[#F4F7FC] text-slate-900 grid grid-cols-1 lg:grid-cols-2 font-sans">
             {/* Left: Full-height Form */}
             <div className="flex flex-col justify-center px-6 py-12 sm:px-14 lg:px-20 bg-white">
                 <div className="w-full max-w-sm mx-auto">
-                    <Link href="/" className="inline-flex items-center gap-2.5 mb-8">
-                        <div className="w-8 h-8 rounded-lg bg-[#0B0F17] flex items-center justify-center text-white font-bold text-sm">
-                            T
-                        </div>
-                        <span className="text-lg font-bold tracking-tight text-slate-900">TepatHR</span>
+                    <Link href="/" className="inline-flex items-center mb-8">
+                        <img
+                            src="/assets/logo/logo.png"
+                            alt="TepatHR.ID"
+                            className="h-10 w-auto object-contain"
+                        />
                     </Link>
 
-                    <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-                        Welcome to TepatHR
+                    <h1 className="text-2xl font-extrabold tracking-tight text-[#0A1E46]">
+                        Masuk ke TepatHR.ID
                     </h1>
                     <p className="mt-1 text-xs text-slate-500">
-                        Masuk ke workspace HR, Manager, atau Finance Anda.
+                        Akses workspace HR, Manager, atau Finance perusahaan Anda.
                     </p>
 
                     {/* Segmented Tab Switcher */}
-                    <div className="mt-6 p-1 bg-slate-100 rounded-xl grid grid-cols-2 text-xs font-semibold">
-                        <Link href="/login" className="py-2 text-center rounded-lg bg-white text-slate-900 shadow-xs">
-                            Sign In
+                    <div className="mt-6 p-1 bg-[#F1F5FD] border border-[#DCE5F5] rounded-xl grid grid-cols-2 text-xs font-semibold">
+                        <Link href="/login" className="py-2 text-center rounded-lg bg-[#0E3A8F] text-white shadow-xs">
+                            Masuk
                         </Link>
-                        <Link href="/register" className="py-2 text-center rounded-lg text-slate-500 hover:text-slate-900">
-                            Sign Up
+                        <Link href="/register" className="py-2 text-center rounded-lg text-slate-600 hover:text-[#0E3A8F]">
+                            Daftar Gratis
                         </Link>
                     </div>
 
                     <form onSubmit={submit} className="mt-6 space-y-4">
                         <div>
-                            <label className="block text-xs font-medium text-slate-700 mb-1.5">Email</label>
+                            <label className="block text-xs font-semibold text-[#0A1E46] mb-1.5">Email</label>
                             <input
                                 type="email"
                                 required
                                 value={data.email}
                                 onChange={(e) => setData('email', e.target.value)}
                                 placeholder="nama@perusahaan.co.id"
-                                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900 transition"
+                                className="w-full rounded-xl border border-[#D4E0F2] bg-white py-2.5 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3A8F]/20 focus:border-[#0E3A8F] transition"
                             />
                             {errors.email && <p className="mt-1 text-xs text-rose-600">{errors.email}</p>}
                         </div>
 
                         <div>
-                            <label className="block text-xs font-medium text-slate-700 mb-1.5">Password</label>
+                            <label className="block text-xs font-semibold text-[#0A1E46] mb-1.5">Kata Sandi</label>
                             <div className="relative">
                                 <input
                                     type={showPassword ? 'text' : 'password'}
@@ -122,12 +120,12 @@ export default function Login() {
                                     value={data.password}
                                     onChange={(e) => setData('password', e.target.value)}
                                     placeholder="••••••••"
-                                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-3.5 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-900 transition"
+                                    className="w-full rounded-xl border border-[#D4E0F2] bg-white py-2.5 pl-3.5 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3A8F]/20 focus:border-[#0E3A8F] transition"
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#0E3A8F]"
                                     aria-label="Toggle password"
                                 >
                                     <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
@@ -144,37 +142,37 @@ export default function Login() {
                                     type="checkbox"
                                     checked={data.remember}
                                     onChange={(e) => setData('remember', e.target.checked)}
-                                    className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                                    className="h-4 w-4 rounded border-slate-300 text-[#0E3A8F] focus:ring-[#0E3A8F]"
                                 />
-                                Remember me
+                                Ingat saya
                             </label>
-                            <a href="#" className="font-medium text-slate-700 hover:text-slate-950">
-                                Lupa kata sandi?
-                            </a>
+                            <Link href="/" className="font-semibold text-[#0E3A8F] hover:text-[#0A1E46]">
+                                Kembali ke Beranda
+                            </Link>
                         </div>
 
                         <button
                             type="submit"
                             disabled={processing}
-                            className="w-full py-3 px-4 rounded-xl bg-[#0B0F17] text-white text-sm font-semibold hover:bg-slate-800 transition disabled:opacity-50"
+                            className="w-full py-3 px-4 rounded-xl bg-[#0E3A8F] text-white text-sm font-bold hover:bg-[#0A2D73] transition disabled:opacity-50 shadow-sm"
                         >
-                            {processing ? 'Memproses...' : 'Log in'}
+                            {processing ? 'Memproses...' : 'Masuk ke Portal'}
                         </button>
                     </form>
                 </div>
             </div>
 
-            {/* Right: Full-height Monochrome Panel */}
-            <div className="hidden lg:flex flex-col justify-between bg-slate-50 border-l border-slate-200/80 p-14 text-center">
-                <div className="mt-10 space-y-3">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-200 text-xs font-medium text-slate-700">
-                        <svg className="w-3.5 h-3.5 text-slate-900" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
+            {/* Right: Brand Royal Blue Panel matching Landing Page */}
+            <div className="hidden lg:flex flex-col justify-between bg-[#0E3A8F] text-white p-14 text-center relative overflow-hidden">
+                <div className="mt-8 space-y-3 relative z-10">
+                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-xs font-semibold text-white">
+                        <span className="w-2 h-2 rounded-full bg-[#FBBF24]" />
                         <span>{SLIDES[slide].tag}</span>
                     </div>
-                    <h2 className="text-3xl font-bold tracking-tight text-slate-900">{SLIDES[slide].title}</h2>
-                    <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
+                    <h2 className="text-3xl font-extrabold tracking-tight text-white max-w-lg mx-auto leading-tight">
+                        {SLIDES[slide].title}
+                    </h2>
+                    <p className="text-sm text-blue-100 max-w-md mx-auto leading-relaxed">
                         {SLIDES[slide].desc}
                     </p>
                     <div className="flex justify-center gap-1.5 pt-2">
@@ -184,19 +182,19 @@ export default function Login() {
                                 type="button"
                                 onClick={() => setSlide(idx)}
                                 className={`h-1.5 rounded-full transition-all ${
-                                    slide === idx ? 'w-6 bg-slate-900' : 'w-2 bg-slate-300'
+                                    slide === idx ? 'w-7 bg-[#FBBF24]' : 'w-2 bg-white/35'
                                 }`}
                             />
                         ))}
                     </div>
                 </div>
 
-                <div className="my-auto">
-                    <HrIllustration />
+                <div className="my-auto py-8 relative z-10">
+                    <HrBrandPreviewCard />
                 </div>
 
-                <div className="text-xs text-slate-400">
-                    &copy; 2026 TepatHR. Enterprise HRIS Platform.
+                <div className="text-xs text-blue-200/80 relative z-10">
+                    &copy; 2026 TepatHR.ID — Smart HR Solution for Your Business.
                 </div>
             </div>
         </div>

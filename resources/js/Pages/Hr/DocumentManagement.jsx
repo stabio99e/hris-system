@@ -261,7 +261,7 @@ export default function DocumentManagement({
                                 onClick={() => setActiveTab('archive')}
                                 className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${
                                     activeTab === 'archive'
-                                        ? 'bg-[#0B0F17] text-white'
+                                        ? 'bg-[#0E3A8F] text-white'
                                         : 'text-slate-600 hover:text-slate-900'
                                 }`}
                             >
@@ -272,7 +272,7 @@ export default function DocumentManagement({
                                 onClick={() => setActiveTab('requests')}
                                 className={`px-3 py-1.5 rounded-md text-xs font-semibold transition flex items-center gap-1.5 ${
                                     activeTab === 'requests'
-                                        ? 'bg-[#0B0F17] text-white'
+                                        ? 'bg-[#0E3A8F] text-white'
                                         : 'text-slate-600 hover:text-slate-900'
                                 }`}
                             >
@@ -281,7 +281,7 @@ export default function DocumentManagement({
                                     <span
                                         className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
                                             activeTab === 'requests'
-                                                ? 'bg-white text-[#0B0F17]'
+                                                ? 'bg-white text-[#0A1E46]'
                                                 : 'bg-amber-100 text-amber-800'
                                         }`}
                                     >
@@ -294,7 +294,7 @@ export default function DocumentManagement({
                                 onClick={() => setActiveTab('categories')}
                                 className={`px-3 py-1.5 rounded-md text-xs font-semibold transition ${
                                     activeTab === 'categories'
-                                        ? 'bg-[#0B0F17] text-white'
+                                        ? 'bg-[#0E3A8F] text-white'
                                         : 'text-slate-600 hover:text-slate-900'
                                 }`}
                             >
@@ -313,7 +313,7 @@ export default function DocumentManagement({
                             <button
                                 type="button"
                                 onClick={openUploadModal}
-                                className="px-3.5 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 transition"
+                                className="px-3.5 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73] transition"
                             >
                                 + Upload Dokumen
                             </button>
@@ -405,7 +405,7 @@ export default function DocumentManagement({
                                                     </td>
                                                     <td className="px-5 py-3.5">
                                                         {doc.is_company_wide ? (
-                                                            <span className="inline-flex px-2 py-0.5 rounded-md bg-[#0B0F17] text-white text-[11px] font-medium">
+                                                            <span className="inline-flex px-2 py-0.5 rounded-md bg-[#0E3A8F] text-white text-[11px] font-medium">
                                                                 Seluruh Perusahaan
                                                             </span>
                                                         ) : (
@@ -453,7 +453,7 @@ export default function DocumentManagement({
                                             onClick={() => lnk.url && router.get(lnk.url, {}, { preserveState: true })}
                                             className={`px-2.5 py-1 rounded text-xs border ${
                                                 lnk.active
-                                                    ? 'bg-[#0B0F17] text-white border-[#0B0F17]'
+                                                    ? 'bg-[#0E3A8F] text-white border-[#0E3A8F]'
                                                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 disabled:opacity-40'
                                             }`}
                                             dangerouslySetInnerHTML={{ __html: lnk.label }}
@@ -484,7 +484,7 @@ export default function DocumentManagement({
                                             }}
                                             className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${
                                                 active
-                                                    ? 'bg-[#0B0F17] text-white border-[#0B0F17]'
+                                                    ? 'bg-[#0E3A8F] text-white border-[#0E3A8F]'
                                                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
                                             }`}
                                         >
@@ -558,7 +558,7 @@ export default function DocumentManagement({
                                                                     <button
                                                                         type="button"
                                                                         onClick={() => openProcessModal(r, 'complete')}
-                                                                        className="px-2.5 py-1 rounded-md bg-[#0B0F17] text-white hover:bg-slate-800 text-[11px] font-semibold"
+                                                                        className="px-2.5 py-1 rounded-md bg-[#0E3A8F] text-white hover:bg-[#0A2D73] text-[11px] font-semibold"
                                                                     >
                                                                         Terbitkan
                                                                     </button>
@@ -598,7 +598,7 @@ export default function DocumentManagement({
                                             onClick={() => lnk.url && router.get(lnk.url, {}, { preserveState: true })}
                                             className={`px-2.5 py-1 rounded text-xs border ${
                                                 lnk.active
-                                                    ? 'bg-[#0B0F17] text-white border-[#0B0F17]'
+                                                    ? 'bg-[#0E3A8F] text-white border-[#0E3A8F]'
                                                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 disabled:opacity-40'
                                             }`}
                                             dangerouslySetInnerHTML={{ __html: lnk.label }}
@@ -830,7 +830,7 @@ export default function DocumentManagement({
                                 <button
                                     type="submit"
                                     disabled={docForm.processing}
-                                    className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                    className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73] disabled:opacity-50"
                                 >
                                     {docForm.processing ? 'Mengunggah...' : 'Simpan & Upload'}
                                 </button>
@@ -937,7 +937,7 @@ export default function DocumentManagement({
                                 <button
                                     type="submit"
                                     disabled={catForm.processing}
-                                    className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                    className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73] disabled:opacity-50"
                                 >
                                     {catForm.processing ? 'Menyimpan...' : 'Simpan Kategori'}
                                 </button>
@@ -1043,7 +1043,7 @@ export default function DocumentManagement({
                                     className={`px-4 py-2 text-white rounded-lg text-xs font-semibold disabled:opacity-50 ${
                                         processTarget.mode === 'reject'
                                             ? 'bg-rose-600 hover:bg-rose-700'
-                                            : 'bg-[#0B0F17] hover:bg-slate-800'
+                                            : 'bg-[#0E3A8F] hover:bg-[#0A2D73]'
                                     }`}
                                 >
                                     {reqProcessForm.processing

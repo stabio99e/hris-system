@@ -194,7 +194,7 @@ export default function TeamAttendance({
                                 <button
                                     type="submit"
                                     disabled={otForm.processing || !otForm.data.employee_id}
-                                    className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                    className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg font-semibold hover:bg-[#0A2D73] disabled:opacity-50"
                                 >
                                     Simpan &amp; Setujui Lembur
                                 </button>
@@ -232,7 +232,7 @@ export default function TeamAttendance({
                             type="button"
                             onClick={() => setActiveTab('attendance')}
                             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                                activeTab === 'attendance' ? 'bg-[#0B0F17] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                activeTab === 'attendance' ? 'bg-[#0E3A8F] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                             }`}
                         >
                             Log Kehadiran Harian ({attendances.total ?? rows.length})
@@ -241,7 +241,7 @@ export default function TeamAttendance({
                             type="button"
                             onClick={() => setActiveTab('overtime')}
                             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                                activeTab === 'overtime' ? 'bg-[#0B0F17] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                activeTab === 'overtime' ? 'bg-[#0E3A8F] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                             }`}
                         >
                             Lembur / Overtime ({overtimes.length}{stats.pending_overtimes ? ` • ${stats.pending_overtimes} pending` : ''})
@@ -290,7 +290,7 @@ export default function TeamAttendance({
                             <button
                                 type="button"
                                 onClick={() => setShowOtModal(true)}
-                                className="px-3.5 py-1.5 rounded-lg bg-[#0B0F17] text-white text-xs font-semibold hover:bg-slate-800"
+                                className="px-3.5 py-1.5 rounded-lg bg-[#0E3A8F] text-white text-xs font-semibold hover:bg-[#0A2D73]"
                             >
                                 + Tugaskan Lembur
                             </button>
@@ -374,7 +374,7 @@ export default function TeamAttendance({
                                                 preserveScroll
                                                 className={`px-2.5 py-1 rounded-md border ${
                                                     link.active
-                                                        ? 'bg-[#0B0F17] text-white border-[#0B0F17] font-medium'
+                                                        ? 'bg-[#0E3A8F] text-white border-[#0E3A8F] font-medium'
                                                         : link.url
                                                         ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                                         : 'bg-slate-50 text-slate-300 border-slate-200 pointer-events-none'
@@ -435,7 +435,7 @@ export default function TeamAttendance({
                                                     <button
                                                         type="button"
                                                         onClick={() => setOtDecision({ decision: 'approved', item: ot })}
-                                                        className="px-2.5 py-1 rounded-md bg-[#0B0F17] text-white hover:bg-slate-800 font-medium"
+                                                        className="px-2.5 py-1 rounded-md bg-[#0E3A8F] text-white hover:bg-[#0A2D73] font-medium"
                                                     >
                                                         Setujui
                                                     </button>

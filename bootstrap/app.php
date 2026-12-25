@@ -1,11 +1,13 @@
 <?php
 
+use App\Http\Middleware\ForceNoIndexHeader;
 use App\Models\CompanyUser;
 use App\Services\RbacService;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -16,6 +18,31 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
+        then: function (): void {
+            $apiDomain = trim((string) env('API_DOMAIN', 'api.tepathr.id'));
+            if ($apiDomain !== '') {
+                $registerV1Routes = require __DIR__.'/../routes/api_v1.php';
+
+                Route::domain($apiDomain)
+                    ->middleware(['api', ForceNoIndexHeader::class])
+                    ->group(function () use ($registerV1Routes) {
+                        Route::get('/', fn () => response()->json([
+                            'service' => 'TepatHR.ID API',
+                            'version' => 'v1',
+                            'status' => 'ok',
+                        ]));
+
+                        Route::prefix('v1')->group(function () use ($registerV1Routes) {
+                            $registerV1Routes(false);
+                        });
+                    });
+            }
+
+            // Fallback web selalu didaftarkan paling akhir agar tidak menelan route api.tepathr.id/v1/*
+            Route::middleware('web')->fallback(function () {
+                abort(404);
+            });
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
@@ -23,12 +50,20 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || ($request->expectsJson() && ! $request->header('X-Inertia')),
-        );
+        $isApiRequest = static function (Request $request): bool {
+            $apiDomain = strtolower(trim((string) env('API_DOMAIN', 'api.tepathr.id')));
+            $isApiHost = $apiDomain !== '' && strtolower($request->getHost()) === $apiDomain;
 
-        $exceptions->respond(function (Response $response, \Throwable $exception, Request $request): Response {
-            if ($request->is('api/*') || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
+            return $isApiHost
+                || $request->is('api/*')
+                || $request->is('v1/*')
+                || ($request->expectsJson() && ! $request->header('X-Inertia'));
+        };
+
+        $exceptions->shouldRenderJsonWhen($isApiRequest);
+
+        $exceptions->respond(function (Response $response, \Throwable $exception, Request $request) use ($isApiRequest): Response {
+            if ($isApiRequest($request)) {
                 return $response;
             }
 

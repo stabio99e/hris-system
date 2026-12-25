@@ -66,7 +66,7 @@ export default function TeamDashboard({
                             <p className="text-[11px] text-slate-400">Perbandingan hadir tepat waktu, terlambat, dan WFH anggota tim</p>
                         </div>
                         <div className="flex items-center gap-3 text-[11px] text-slate-600">
-                            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-xs bg-[#0B0F17]" /> Tepat Waktu</span>
+                            <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-xs bg-[#0E3A8F]" /> Tepat Waktu</span>
                             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-xs bg-amber-400" /> Terlambat</span>
                             <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-xs bg-emerald-500" /> WFH</span>
                         </div>
@@ -78,7 +78,7 @@ export default function TeamDashboard({
                             const heightPct = total > 0 ? Math.max(8, Math.round((total / maxTrend) * 100)) : 4;
                             return (
                                 <div key={d.label} className="flex-1 flex flex-col items-center gap-2 group relative">
-                                    <div className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-10 bg-[#0B0F17] text-white text-[10px] px-2.5 py-1 rounded-lg whitespace-nowrap z-10 shadow">
+                                    <div className="opacity-0 group-hover:opacity-100 transition pointer-events-none absolute -top-10 bg-[#0E3A8F] text-white text-[10px] px-2.5 py-1 rounded-lg whitespace-nowrap z-10 shadow">
                                         {d.label}: {d.present} hadir, {d.late} telat, {d.wfh} WFH
                                     </div>
                                     <div className="w-full max-w-[38px] h-36 flex items-end justify-center">
@@ -87,7 +87,7 @@ export default function TeamDashboard({
                                             style={{ height: `${heightPct}%` }}
                                         >
                                             {d.present > 0 && (
-                                                <div className="bg-[#0B0F17] w-full" style={{ height: `${(d.present / Math.max(1, total)) * 100}%` }} />
+                                                <div className="bg-[#0E3A8F] w-full" style={{ height: `${(d.present / Math.max(1, total)) * 100}%` }} />
                                             )}
                                             {d.late > 0 && (
                                                 <div className="bg-amber-400 w-full" style={{ height: `${(d.late / Math.max(1, total)) * 100}%` }} />
@@ -122,7 +122,7 @@ export default function TeamDashboard({
 
                     <div className="space-y-2 text-xs">
                         <div className="flex justify-between items-center">
-                            <span className="flex items-center gap-2 text-slate-600"><span className="w-2.5 h-2.5 rounded-xs bg-[#0B0F17]" /> Tepat Waktu</span>
+                            <span className="flex items-center gap-2 text-slate-600"><span className="w-2.5 h-2.5 rounded-xs bg-[#0E3A8F]" /> Tepat Waktu</span>
                             <span className="font-mono font-medium">{todayBreakdown.present} ({pct(todayBreakdown.present)}%)</span>
                         </div>
                         <div className="flex justify-between items-center">

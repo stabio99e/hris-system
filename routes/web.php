@@ -349,7 +349,4 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
     });
 });
 
-// Fallback route agar semua URL 404 tetap melewati middleware session/auth web dan menampilkan ErrorPage sesuai sesi user
-Route::fallback(function () {
-    abort(404);
-});
+// Route::fallback dipindahkan ke bootstrap/app.php (setelah subdomain api.tepathr.id) agar tidak menelan route API.

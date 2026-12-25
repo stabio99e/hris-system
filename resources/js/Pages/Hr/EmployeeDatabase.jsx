@@ -923,7 +923,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                 <button
                                     type="submit"
                                     disabled={bulkAssignForm.processing || !(bulkAssignForm.data.assignments || []).length}
-                                    className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                    className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73] disabled:opacity-50"
                                 >
                                     {bulkAssignForm.processing ? 'Menyimpan...' : `Terapkan ke ${assignTargets.length} Karyawan`}
                                 </button>
@@ -1034,7 +1034,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                     </div>
                 </div>
                 {selectedList.length > 0 && (
-                    <div className="px-4 py-2.5 bg-[#0B0F17] text-white flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div className="px-4 py-2.5 bg-[#0E3A8F] text-white flex flex-wrap items-center justify-between gap-3 text-xs">
                         <div className="flex items-center gap-2">
                             <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-md bg-white text-slate-900 font-bold text-[11px]">
                                 {selectedList.length}

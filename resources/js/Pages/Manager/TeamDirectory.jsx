@@ -133,7 +133,7 @@ export default function TeamDirectory({
                                 <button
                                     type="submit"
                                     disabled={assignForm.processing || !assignForm.data.employee_id}
-                                    className="px-4 py-2 bg-[#0B0F17] text-white rounded-lg font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                    className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg font-semibold hover:bg-[#0A2D73] disabled:opacity-50"
                                 >
                                     Tetapkan Anggota Tim
                                 </button>
@@ -152,7 +152,7 @@ export default function TeamDirectory({
                                 {detailMember.photo_url ? (
                                     <img src={detailMember.photo_url} alt={detailMember.full_name} className="w-10 h-10 rounded-full object-cover border border-slate-200" />
                                 ) : (
-                                    <div className="w-10 h-10 rounded-full bg-[#0B0F17] text-white text-xs font-bold flex items-center justify-center">
+                                    <div className="w-10 h-10 rounded-full bg-[#0E3A8F] text-white text-xs font-bold flex items-center justify-center">
                                         {initials(detailMember.full_name)}
                                     </div>
                                 )}
@@ -219,7 +219,7 @@ export default function TeamDirectory({
                             <div className="flex justify-end gap-2 pt-2">
                                 <Link
                                     href={`/portal/manager/performance?search=${encodeURIComponent(detailMember.employee_code)}`}
-                                    className="px-3.5 py-2 rounded-lg bg-[#0B0F17] text-white font-semibold hover:bg-slate-800"
+                                    className="px-3.5 py-2 rounded-lg bg-[#0E3A8F] text-white font-semibold hover:bg-[#0A2D73]"
                                 >
                                     Kelola KPI &amp; Review &rarr;
                                 </Link>
@@ -247,7 +247,7 @@ export default function TeamDirectory({
                                     }}
                                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                                         scope === t.key
-                                            ? 'bg-[#0B0F17] text-white'
+                                            ? 'bg-[#0E3A8F] text-white'
                                             : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                     }`}
                                 >
@@ -263,7 +263,7 @@ export default function TeamDirectory({
                                     assignForm.setData('employee_id', candidates[0]?.id || '');
                                     setAssignModalOpen(true);
                                 }}
-                                className="px-3.5 py-1.5 rounded-lg bg-[#0B0F17] text-white text-xs font-semibold hover:bg-slate-800"
+                                className="px-3.5 py-1.5 rounded-lg bg-[#0E3A8F] text-white text-xs font-semibold hover:bg-[#0A2D73]"
                             >
                                 + Assign Bawahan Langsung
                             </button>
@@ -411,7 +411,7 @@ export default function TeamDirectory({
                                         preserveScroll
                                         className={`px-2.5 py-1 rounded-md border ${
                                             link.active
-                                                ? 'bg-[#0B0F17] text-white border-[#0B0F17] font-medium'
+                                                ? 'bg-[#0E3A8F] text-white border-[#0E3A8F] font-medium'
                                                 : link.url
                                                 ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                                 : 'bg-slate-50 text-slate-300 border-slate-200 pointer-events-none'

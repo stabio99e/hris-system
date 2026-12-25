@@ -1,23 +1,39 @@
 import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 
-const TABS = [
-    { id: 'overview', label: 'Overview & Tenant' },
-    { id: 'zones', label: 'Multi-Zone Storage' },
-    { id: 'backups', label: 'Backup & Replikasi' },
-    { id: 'security', label: 'Keamanan, CDN & SSO' },
+const NAV_ITEMS = [
+    {
+        id: 'overview',
+        label: 'Overview & Tenant',
+        icon: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z',
+    },
+    {
+        id: 'zones',
+        label: 'Storage Zones',
+        icon: 'M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125',
+    },
+    {
+        id: 'backups',
+        label: 'Backup & Log',
+        icon: 'M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99',
+    },
+    {
+        id: 'security',
+        label: 'Keamanan & CDN',
+        icon: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z',
+    },
 ];
 
 const ROLE_LABELS = {
-    primary: 'Primary (Aktif)',
-    failover: 'Failover (Otomatis saat penuh)',
-    backup: 'Backup (Replikasi)',
+    primary: 'Primary',
+    failover: 'Failover',
+    backup: 'Backup',
 };
 
-const HEALTH_BADGE = {
-    healthy: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    degraded: 'bg-amber-50 text-amber-700 border-amber-200',
-    offline: 'bg-red-50 text-red-700 border-red-200',
+const HEALTH_DOT = {
+    healthy: 'bg-emerald-500',
+    degraded: 'bg-amber-500',
+    offline: 'bg-rose-500',
 };
 
 export default function OpsDashboard({
@@ -36,6 +52,8 @@ export default function OpsDashboard({
     const pageErrors = props?.errors || {};
 
     const [activeTab, setActiveTab] = useState('overview');
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [tenantSearch, setTenantSearch] = useState('');
     const [zoneModalOpen, setZoneModalOpen] = useState(false);
     const [editingZone, setEditingZone] = useState(null);
     const [migrateModalOpen, setMigrateModalOpen] = useState(false);
@@ -157,554 +175,536 @@ export default function OpsDashboard({
         router.post(`${opsBasePath}/logout`);
     };
 
+    const filteredTenants = tenants.filter((t) => {
+        const q = tenantSearch.trim().toLowerCase();
+        if (!q) return true;
+        return (t.name || '').toLowerCase().includes(q) || (t.uuid || '').toLowerCase().includes(q);
+    });
+
     const diskPercent = Number(localDisk.usage_percent || 0);
     const diskHigh = diskPercent >= 80;
+    const activeTitle = NAV_ITEMS.find((n) => n.id === activeTab)?.label || 'Overview';
+    const initials = (operator.name || 'OP')
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
 
     return (
-        <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
-            <Head title="Central Operator Panel — TepatHR.ID">
+        <div className="h-screen overflow-hidden flex bg-[#F4F7FC] text-slate-900 font-sans antialiased">
+            <Head title={`${activeTitle} — Ops TepatHR.ID`}>
                 <meta name="robots" content="noindex, nofollow, noarchive" />
             </Head>
 
-            {/* Top Navigation Bar */}
-            <header className="bg-[#0B0F17] text-white border-b border-slate-800 sticky top-0 z-30">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-white text-[#0B0F17] flex items-center justify-center font-bold text-xs shrink-0">
+            {sidebarOpen && (
+                <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 z-30 bg-[#0A1E46]/45 lg:hidden" />
+            )}
+
+            {/* Left Sidebar — konsisten dengan PortalLayout */}
+            <aside className={`fixed inset-y-0 left-0 z-40 w-[256px] h-screen bg-white border-r border-[#DCE5F5] flex flex-col justify-between shrink-0 transition-transform duration-200 lg:static lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+                <div className="flex-1 flex flex-col min-h-0">
+                    <div className="h-16 px-5 flex items-center justify-between border-b border-[#E8EFFA] shrink-0">
+                        <img
+                            src="/assets/logo/logo.png"
+                            alt="TepatHR.ID"
+                            className="h-8 w-auto object-contain"
+                        />
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-[#0A1E46] text-white">
                             OPS
-                        </div>
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                                <h1 className="text-sm font-bold tracking-tight truncate">
-                                    TepatHR.ID Central Operator
-                                </h1>
-                                <span className="hidden sm:inline-block px-2 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono text-[11px] text-slate-300">
-                                    {security.opsDomain || 'ops.tepathr.id'}
-                                </span>
-                            </div>
-                            <p className="text-[11px] text-slate-400 truncate">
-                                Multi-Zone Storage Control, Tenant Monitor, Backup & Security
-                            </p>
-                        </div>
+                        </span>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+                        <div className="px-2.5 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Platform Control
+                        </div>
+                        {NAV_ITEMS.map((item) => {
+                            const active = activeTab === item.id;
+                            return (
+                                <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setActiveTab(item.id);
+                                        setSidebarOpen(false);
+                                    }}
+                                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] text-left transition ${
+                                        active
+                                            ? 'bg-[#0A1E46] text-white font-semibold'
+                                            : 'text-slate-600 hover:bg-[#EEF3FC] hover:text-[#0E3A8F]'
+                                    }`}
+                                >
+                                    <svg
+                                        className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`}
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                    >
+                                        <path strokeLinecap="round" strokeLinejoin="round" d={item.icon} />
+                                    </svg>
+                                    <span className="truncate">{item.label}</span>
+                                </button>
+                            );
+                        })}
+
+                        <div className="px-2.5 pt-4 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Registrasi & Billing
+                        </div>
                         <Link
                             href="/registration-orders"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition-colors"
+                            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] text-slate-600 hover:bg-[#EEF3FC] hover:text-[#0E3A8F] transition"
                         >
-                            <span>Order Registrasi</span>
+                            <span className="flex items-center gap-2.5 truncate">
+                                <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z" />
+                                </svg>
+                                <span className="truncate">Order Registrasi</span>
+                            </span>
                             {Number(stats.pending_orders_count || 0) > 0 && (
-                                <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-[#0B0F17] text-[10px] font-bold">
+                                <span className="px-1.5 py-0.5 rounded-md bg-[#FBBF24] text-[#0A1E46] text-[10px] font-extrabold tabular-nums">
                                     {stats.pending_orders_count}
                                 </span>
                             )}
                         </Link>
+                    </nav>
+                </div>
 
-                        <div className="hidden md:flex flex-col text-right leading-tight">
-                            <span className="text-xs font-semibold text-white">{operator.name || 'Operator'}</span>
-                            <span className="text-[11px] text-slate-400 font-mono">{operator.email}</span>
+                {/* Operator Footer */}
+                <div className="p-3 border-t border-[#E8EFFA] space-y-2 shrink-0">
+                    <div className="flex items-center gap-2.5 px-1">
+                        <div className="w-8 h-8 rounded-full bg-[#0E3A8F] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                            {initials}
                         </div>
+                        <div className="min-w-0">
+                            <div className="text-xs font-bold text-[#0A1E46] truncate">{operator.name || 'Operator'}</div>
+                            <div className="text-[11px] text-slate-400 truncate font-mono">{operator.email}</div>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="block w-full text-center py-1.5 rounded-xl bg-[#F1F5FD] hover:bg-[#E2ECFB] text-xs font-semibold text-[#0E3A8F] transition"
+                    >
+                        Keluar
+                    </button>
+                </div>
+            </aside>
 
+            {/* Main Area */}
+            <div className="flex-1 flex flex-col min-w-0">
+                <header className="h-16 bg-white border-b border-[#DCE5F5] px-4 sm:px-6 flex items-center justify-between gap-4 shrink-0">
+                    <div className="flex items-center gap-3 min-w-0">
                         <button
                             type="button"
-                            onClick={handleLogout}
-                            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
+                            onClick={() => setSidebarOpen(true)}
+                            className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 hover:bg-[#EEF3FC] hover:text-[#0E3A8F]"
+                            aria-label="Buka menu"
                         >
-                            Keluar
+                            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+                            </svg>
                         </button>
-                    </div>
-                </div>
-
-                {/* Sub-Tab Bar */}
-                <div className="bg-white text-slate-700 border-b border-slate-200">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto">
-                        {TABS.map((tab) => {
-                            const active = activeTab === tab.id;
-                            return (
-                                <button
-                                    key={tab.id}
-                                    type="button"
-                                    onClick={() => setActiveTab(tab.id)}
-                                    className={`px-4 py-3 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors ${
-                                        active
-                                            ? 'border-[#0B0F17] text-[#0B0F17]'
-                                            : 'border-transparent text-slate-500 hover:text-slate-900'
-                                    }`}
-                                >
-                                    {tab.label}
-                                </button>
-                            );
-                        })}
-                    </div>
-                </div>
-            </header>
-
-            <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-                {/* Flash Messages */}
-                {flashSuccess && (
-                    <div className="px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
-                        {flashSuccess}
-                    </div>
-                )}
-                {Object.keys(pageErrors).length > 0 && (
-                    <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs space-y-1">
-                        {Object.values(pageErrors).map((err, idx) => (
-                            <div key={idx}>{err}</div>
-                        ))}
-                    </div>
-                )}
-
-                {/* TAB 1: OVERVIEW & TENANTS */}
-                {activeTab === 'overview' && (
-                    <div className="space-y-6">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                            <div className="bg-white rounded-xl border border-slate-200 p-5">
-                                <div className="text-xs font-medium text-slate-500">Total Perusahaan (Tenant)</div>
-                                <div className="text-2xl font-bold text-slate-950 mt-1">{stats.companies_count ?? 0}</div>
-                                <div className="text-[11px] text-slate-400 mt-1">{stats.users_count ?? 0} akun pengguna terdaftar</div>
-                            </div>
-                            <div className="bg-white rounded-xl border border-slate-200 p-5">
-                                <div className="text-xs font-medium text-slate-500">Total Karyawan Aktif</div>
-                                <div className="text-2xl font-bold text-slate-950 mt-1">{stats.employees_count ?? 0}</div>
-                                <div className="text-[11px] text-slate-400 mt-1">Tersebar lintas perusahaan & cabang</div>
-                            </div>
-                            <div className="bg-white rounded-xl border border-slate-200 p-5">
-                                <div className="text-xs font-medium text-slate-500">Total Berkas Privat</div>
-                                <div className="text-2xl font-bold text-slate-950 mt-1">{stats.total_files ?? 0}</div>
-                                <div className="text-[11px] text-slate-400 mt-1">Ukuran: {stats.total_stored_formatted || '0 B'}</div>
-                            </div>
-                            <div className="bg-white rounded-xl border border-slate-200 p-5">
-                                <div className="text-xs font-medium text-slate-500">Zona Routing Aktif Saat Ini</div>
-                                <div className="text-sm font-bold text-slate-950 mt-1.5 truncate">
-                                    {stats.active_target_zone || 'Local Private Server'}
-                                </div>
-                                <div className="text-[11px] text-slate-500 mt-1 font-mono">
-                                    driver: {stats.active_target_driver || 'local_private'}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Local Server Disk Monitor */}
-                        <div className="bg-white rounded-xl border border-slate-200 p-5">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                                <div>
-                                    <h2 className="text-sm font-bold text-slate-950">Kapasitas Disk Server Lokal (Private)</h2>
-                                    <p className="text-xs text-slate-500 font-mono mt-0.5">{localDisk.path}</p>
-                                </div>
-                                <div className="text-xs font-semibold text-slate-700">
-                                    Terpakai {localDisk.used_formatted || '0 B'} / {localDisk.total_formatted || '0 B'} ({diskPercent}%)
-                                </div>
-                            </div>
-                            <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-                                <div
-                                    className={`h-full rounded-full transition-all ${diskHigh ? 'bg-red-600' : 'bg-[#0B0F17]'}`}
-                                    style={{ width: `${Math.min(100, Math.max(2, diskPercent))}%` }}
-                                />
-                            </div>
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mt-2.5 text-xs text-slate-500">
-                                <span>Sisa ruang kosong: <strong className="text-slate-800">{localDisk.free_formatted || '0 B'}</strong></span>
-                                {diskHigh ? (
-                                    <button
-                                        type="button"
-                                        onClick={() => setActiveTab('zones')}
-                                        className="text-red-700 font-semibold hover:underline text-left sm:text-right"
-                                    >
-                                        Kapasitas melewati 80% — Tambah Object Storage & jalankan Migrasi Zona sekarang
-                                    </button>
-                                ) : (
-                                    <span>Routing otomatis aktif: tenant baru otomatis memakai zona terbaik tanpa perlu memilih manual.</span>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Tenant Table */}
-                        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                                <div>
-                                    <h2 className="text-sm font-bold text-slate-950">Daftar Perusahaan (Tenant) & Kontrol Zona</h2>
-                                    <p className="text-xs text-slate-500 mt-0.5">
-                                        Secara default semua perusahaan menggunakan routing otomatis. Khusus klien Enterprise dapat di-pin ke Storage Zone tertentu.
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left border-collapse">
-                                    <thead>
-                                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                                            <th className="px-5 py-3 font-semibold">Perusahaan</th>
-                                            <th className="px-5 py-3 font-semibold">SSO UUID</th>
-                                            <th className="px-5 py-3 font-semibold">Cabang / Staf</th>
-                                            <th className="px-5 py-3 font-semibold">Berkas Privat</th>
-                                            <th className="px-5 py-3 font-semibold">Storage Zone</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100 text-xs">
-                                        {tenants.length === 0 ? (
-                                            <tr>
-                                                <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
-                                                    Belum ada perusahaan terdaftar.
-                                                </td>
-                                            </tr>
-                                        ) : (
-                                            tenants.map((t) => (
-                                                <tr key={t.id} className="hover:bg-slate-50/70">
-                                                    <td className="px-5 py-3.5">
-                                                        <div className="font-semibold text-slate-900">{t.name}</div>
-                                                        <div className="text-[11px] text-slate-400">ID #{t.id} {t.slug ? `• ${t.slug}` : ''}</div>
-                                                    </td>
-                                                    <td className="px-5 py-3.5 font-mono text-[11px] text-slate-500">
-                                                        {t.uuid || '-'}
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-slate-700">
-                                                        {t.branches_count} cabang • {t.employees_count} staf
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-slate-700">
-                                                        {t.files_count} berkas ({t.storage_formatted})
-                                                    </td>
-                                                    <td className="px-5 py-3.5">
-                                                        <select
-                                                            value={t.pinned_storage_zone_id || ''}
-                                                            onChange={(e) => handlePinTenantZone(t.id, e.target.value)}
-                                                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900"
-                                                        >
-                                                            <option value="">Otomatis (Ikuti Primary/Failover)</option>
-                                                            {zones.map((z) => (
-                                                                <option key={z.id} value={z.id}>
-                                                                    Pin: {z.name} ({z.code})
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                    </td>
-                                                </tr>
-                                            ))
-                                        )}
-                                    </tbody>
-                                </table>
+                        <div className="min-w-0">
+                            <div className="flex items-center gap-2 text-xs text-slate-400">
+                                <span className="font-mono font-semibold text-[#0E3A8F]">{security.opsDomain || 'ops.tepathr.id'}</span>
+                                <span>/</span>
+                                <span className="text-[#0A1E46] font-bold truncate">{activeTitle}</span>
                             </div>
                         </div>
                     </div>
-                )}
 
-                {/* TAB 2: MULTI-ZONE STORAGE */}
-                {activeTab === 'zones' && (
-                    <div className="space-y-5">
-                        {!s3DriverInstalled && (
-                            <div className="px-4 py-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                <div>
-                                    <strong className="font-semibold">Info Driver Object Storage (S3/R2/MinIO):</strong> Paket{' '}
-                                    <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono">league/flysystem-aws-s3-v3</code> belum terpasang di server.
-                                    Saat ini penyimpanan <strong>Local Private Server</strong> aktif penuh. Saat siap migrasi ke Object Storage, jalankan{' '}
-                                    <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono">composer require league/flysystem-aws-s3-v3</code>.
-                                </div>
-                            </div>
-                        )}
+                    <div className="flex items-center gap-2.5 text-xs shrink-0">
+                        <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F7FC] border border-[#DCE5F5] text-slate-600 font-mono text-[11px]">
+                            <span className={`w-1.5 h-1.5 rounded-full ${diskHigh ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+                            Disk {diskPercent}%
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-[#EEF3FC] text-[#0E3A8F] font-mono text-[11px] font-semibold">
+                            {security.appEnv || 'production'}
+                        </span>
+                    </div>
+                </header>
 
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div>
-                                <h2 className="text-base font-bold text-slate-950">Manajemen Multi-Zone Storage</h2>
-                                <p className="text-xs text-slate-500 mt-0.5">
-                                    Mulai dari disk server lokal privat, lalu tambahkan 1 atau lebih Object Storage (Cloudflare R2, AWS S3, MinIO, Biznet Gio) saat kapasitas penuh.
-                                </p>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                                {zones.length >= 2 && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            migrateForm.setData({
-                                                source_zone_id: zones[0]?.id || '',
-                                                target_zone_id: zones[1]?.id || '',
-                                                limit: 100,
-                                            });
-                                            setMigrateModalOpen(true);
-                                        }}
-                                        className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors"
-                                    >
-                                        Migrasi Antar Zona
-                                    </button>
-                                )}
-                                <button
-                                    type="button"
-                                    onClick={openCreateZone}
-                                    className="px-3.5 py-2 rounded-lg bg-[#0B0F17] hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
-                                >
-                                    + Tambah Storage Zone
-                                </button>
-                            </div>
+                <main className="flex-1 p-5 sm:p-6 overflow-y-auto space-y-5">
+                    {flashSuccess && (
+                        <div className="px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                            {flashSuccess}
                         </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                            {zones.map((z) => (
-                                <div key={z.id} className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between gap-4">
-                                    <div>
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div>
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                    <h3 className="text-sm font-bold text-slate-950">{z.name}</h3>
-                                                    <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11px] text-slate-700">
-                                                        {z.code}
-                                                    </span>
-                                                </div>
-                                                <div className="flex items-center gap-2 mt-1.5 text-[11px] text-slate-500 flex-wrap">
-                                                    <span className="font-semibold text-slate-700">{ROLE_LABELS[z.role] || z.role}</span>
-                                                    <span>•</span>
-                                                    <span className="font-mono">{z.driver}</span>
-                                                    <span>•</span>
-                                                    <span>Prioritas #{z.priority}</span>
-                                                    {!z.is_active && (
-                                                        <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">Nonaktif</span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <span className={`px-2 py-0.5 rounded border text-[11px] font-semibold uppercase ${HEALTH_BADGE[z.health_status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
-                                                {z.health_status}
-                                            </span>
-                                        </div>
-
-                                        <div className="grid grid-cols-3 gap-2.5 mt-4 p-3 rounded-lg bg-slate-50 border border-slate-100 text-xs">
-                                            <div>
-                                                <div className="text-[11px] text-slate-500">Berkas</div>
-                                                <div className="font-bold text-slate-900 mt-0.5">{z.files_count}</div>
-                                            </div>
-                                            <div>
-                                                <div className="text-[11px] text-slate-500">Terpakai</div>
-                                                <div className="font-bold text-slate-900 mt-0.5">{z.used_formatted}</div>
-                                            </div>
-                                            <div>
-                                                <div className="text-[11px] text-slate-500">Ambang Offload</div>
-                                                <div className="font-bold text-slate-900 mt-0.5">{z.auto_offload_threshold_percent}%</div>
-                                            </div>
-                                        </div>
-
-                                        <div className="mt-3 space-y-1 text-[11px] text-slate-500">
-                                            {z.bucket && (
-                                                <div>Bucket: <span className="font-mono text-slate-800">{z.bucket}</span> ({z.region || 'auto'})</div>
-                                            )}
-                                            {z.endpoint && (
-                                                <div className="truncate">Endpoint: <span className="font-mono text-slate-800">{z.endpoint}</span></div>
-                                            )}
-                                            {z.cdn_base_url && (
-                                                <div className="truncate">CDN URL: <span className="font-mono text-slate-800">{z.cdn_base_url}</span></div>
-                                            )}
-                                            {z.driver === 's3' && (
-                                                <div>
-                                                    Kredensial:{' '}
-                                                    <span className={z.has_credentials ? 'text-emerald-700 font-medium' : 'text-red-600 font-medium'}>
-                                                        {z.has_credentials ? 'Tersimpan terenkripsi (AES-256)' : 'Belum diatur'}
-                                                    </span>
-                                                </div>
-                                            )}
-                                            {z.notes && <p className="text-slate-500 pt-1">{z.notes}</p>}
-                                        </div>
-                                    </div>
-
-                                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 flex-wrap">
-                                        <div className="flex items-center gap-2">
-                                            <button
-                                                type="button"
-                                                onClick={() => handleTestZone(z.id)}
-                                                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800"
-                                            >
-                                                Tes Koneksi
-                                            </button>
-                                            {!(z.role === 'primary' && z.priority === 1) && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => handleSetPrimary(z.id)}
-                                                    className="px-3 py-1.5 rounded-lg bg-[#0B0F17] hover:bg-slate-800 text-xs font-medium text-white"
-                                                >
-                                                    Jadikan Primary
-                                                </button>
-                                            )}
-                                        </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => openEditZone(z)}
-                                            className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-950 hover:bg-slate-100"
-                                        >
-                                            Edit
-                                        </button>
-                                    </div>
-                                </div>
+                    )}
+                    {Object.keys(pageErrors).length > 0 && (
+                        <div className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-1">
+                            {Object.values(pageErrors).map((err, idx) => (
+                                <div key={idx}>{err}</div>
                             ))}
                         </div>
-                    </div>
-                )}
+                    )}
 
-                {/* TAB 3: BACKUP & REPLIKASI */}
-                {activeTab === 'backups' && (
-                    <div className="space-y-5">
-                        <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                            <div>
-                                <h2 className="text-sm font-bold text-slate-950">Replikasi Backup & Riwayat Migrasi</h2>
-                                <p className="text-xs text-slate-500 mt-0.5">
-                                    Berkas privat menunggu replikasi backup:{' '}
-                                    <strong className="text-slate-900">{stats.pending_backup_files ?? 0} berkas</strong>.
-                                    Pastikan minimal 1 Storage Zone ber-role <strong>Backup</strong> aktif untuk menyalin berkas otomatis.
-                                </p>
+                    {/* TAB 1: OVERVIEW & TENANTS */}
+                    {activeTab === 'overview' && (
+                        <div className="space-y-5">
+                            {/* Compact Metric Strip */}
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div className="bg-white rounded-xl border border-[#DCE5F5] p-4">
+                                    <div className="text-[11px] font-semibold text-slate-500">Perusahaan</div>
+                                    <div className="text-2xl font-extrabold text-[#0A1E46] mt-1 tabular-nums">{stats.companies_count ?? 0}</div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">{stats.users_count ?? 0} akun terdaftar</div>
+                                </div>
+                                <div className="bg-white rounded-xl border border-[#DCE5F5] p-4">
+                                    <div className="text-[11px] font-semibold text-slate-500">Total Karyawan</div>
+                                    <div className="text-2xl font-extrabold text-[#0A1E46] mt-1 tabular-nums">{stats.employees_count ?? 0}</div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">Aktif di seluruh tenant</div>
+                                </div>
+                                <div className="bg-white rounded-xl border border-[#DCE5F5] p-4">
+                                    <div className="text-[11px] font-semibold text-slate-500">Berkas Privat</div>
+                                    <div className="text-2xl font-extrabold text-[#0A1E46] mt-1 tabular-nums">{stats.total_files ?? 0}</div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">{stats.total_stored_formatted || '0 B'}</div>
+                                </div>
+                                <div className="bg-white rounded-xl border border-[#DCE5F5] p-4">
+                                    <div className="text-[11px] font-semibold text-slate-500">Target Upload Aktif</div>
+                                    <div className="text-sm font-bold text-[#0E3A8F] mt-1.5 truncate">
+                                        {stats.active_target_zone || 'Local Private Server'}
+                                    </div>
+                                    <div className="text-[11px] text-slate-400 mt-1 font-mono">
+                                        {stats.active_target_driver || 'local_private'}
+                                    </div>
+                                </div>
                             </div>
-                            <button
-                                type="button"
-                                onClick={handleRunBackup}
-                                className="px-4 py-2 rounded-lg bg-[#0B0F17] hover:bg-slate-800 text-white text-xs font-semibold shrink-0"
-                            >
-                                Jalankan Replikasi Backup Sekarang
-                            </button>
-                        </div>
 
-                        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left border-collapse">
-                                    <thead>
-                                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                                            <th className="px-5 py-3 font-semibold">Jenis</th>
-                                            <th className="px-5 py-3 font-semibold">Sumber → Tujuan</th>
-                                            <th className="px-5 py-3 font-semibold">Status</th>
-                                            <th className="px-5 py-3 font-semibold">Volume</th>
-                                            <th className="px-5 py-3 font-semibold">Ringkasan</th>
-                                            <th className="px-5 py-3 font-semibold">Waktu</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100 text-xs">
-                                        {backupLogs.length === 0 ? (
-                                            <tr>
-                                                <td colSpan={6} className="px-5 py-8 text-center text-slate-400">
-                                                    Belum ada riwayat migrasi atau replikasi backup.
-                                                </td>
+                            {/* Local Disk Bar */}
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] p-4">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-xs font-bold text-[#0A1E46]">Disk Server Lokal</span>
+                                        <span className="text-[11px] text-slate-400 font-mono hidden md:inline">{localDisk.path}</span>
+                                    </div>
+                                    <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                                        {localDisk.used_formatted || '0 B'} / {localDisk.total_formatted || '0 B'} ({diskPercent}%) • Sisa {localDisk.free_formatted || '0 B'}
+                                    </div>
+                                </div>
+                                <div className="w-full h-2 bg-[#E8EFFA] rounded-full overflow-hidden">
+                                    <div
+                                        className={`h-full rounded-full ${diskHigh ? 'bg-rose-600' : 'bg-[#0E3A8F]'}`}
+                                        style={{ width: `${Math.min(100, Math.max(2, diskPercent))}%` }}
+                                    />
+                                </div>
+                                {diskHigh && (
+                                    <div className="mt-2 flex items-center justify-between text-xs text-rose-700">
+                                        <span>Kapasitas melewati 80%. Disarankan tambah Object Storage dan migrasikan berkas.</span>
+                                        <button type="button" onClick={() => setActiveTab('zones')} className="font-bold underline">
+                                            Atur Zona
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Tenant Table */}
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] overflow-hidden">
+                                <div className="px-5 py-3.5 border-b border-[#E8EFFA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <h2 className="text-sm font-bold text-[#0A1E46]">Daftar Tenant ({filteredTenants.length})</h2>
+                                    <input
+                                        type="text"
+                                        value={tenantSearch}
+                                        onChange={(e) => setTenantSearch(e.target.value)}
+                                        placeholder="Cari nama perusahaan atau UUID..."
+                                        className="w-full sm:w-64 px-3 py-1.5 rounded-lg border border-[#D4E0F2] text-xs focus:outline-none focus:border-[#0E3A8F]"
+                                    />
+                                </div>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left border-collapse">
+                                        <thead>
+                                            <tr className="bg-[#F8FAFD] border-b border-[#E8EFFA] text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                                <th className="px-5 py-2.5">Perusahaan</th>
+                                                <th className="px-5 py-2.5">UUID (SSO)</th>
+                                                <th className="px-5 py-2.5">Cabang / Staf</th>
+                                                <th className="px-5 py-2.5">Storage</th>
+                                                <th className="px-5 py-2.5">Routing Zona</th>
                                             </tr>
-                                        ) : (
-                                            backupLogs.map((log) => (
-                                                <tr key={log.id} className="hover:bg-slate-50/70">
-                                                    <td className="px-5 py-3.5 font-mono text-[11px] text-slate-800">
-                                                        {log.type}
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-slate-700">
-                                                        {log.source_zone_name} → {log.target_zone_name}
-                                                    </td>
-                                                    <td className="px-5 py-3.5">
-                                                        <span className={`px-2 py-0.5 rounded border text-[11px] font-semibold uppercase ${
-                                                            log.status === 'completed'
-                                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                                                : log.status === 'failed'
-                                                                    ? 'bg-red-50 text-red-700 border-red-200'
-                                                                    : 'bg-slate-100 text-slate-700 border-slate-200'
-                                                        }`}>
-                                                            {log.status}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-slate-700">
-                                                        {log.files_processed} berkas ({log.bytes_formatted})
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-slate-600 max-w-md">
-                                                        {log.error_message || log.summary || '-'}
-                                                    </td>
-                                                    <td className="px-5 py-3.5 text-[11px] text-slate-400 whitespace-nowrap font-mono">
-                                                        {log.finished_at}
+                                        </thead>
+                                        <tbody className="divide-y divide-[#EEF3FA] text-xs">
+                                            {filteredTenants.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={5} className="px-5 py-8 text-center text-slate-400">
+                                                        Tidak ada data perusahaan.
                                                     </td>
                                                 </tr>
-                                            ))
-                                        )}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* TAB 4: KEAMANAN, CDN & SSO */}
-                {activeTab === 'security' && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-                            <h2 className="text-sm font-bold text-slate-950">Status Keamanan & Anti-Indexing</h2>
-                            <div className="divide-y divide-slate-100 text-xs">
-                                <div className="py-3 flex items-center justify-between gap-3">
-                                    <div>
-                                        <div className="font-semibold text-slate-900">Subdomain Operator</div>
-                                        <div className="text-slate-500 font-mono">{security.opsDomain}</div>
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11px]">
-                                        {security.appEnv}
-                                    </span>
-                                </div>
-                                <div className="py-3 flex items-center justify-between gap-3">
-                                    <div>
-                                        <div className="font-semibold text-slate-900">Cloudflare Zero Trust Access</div>
-                                        <div className="text-slate-500">
-                                            Header: <span className="font-mono">Cf-Access-Authenticated-User-Email</span>
-                                        </div>
-                                    </div>
-                                    <span className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${
-                                        security.cfZeroTrustRequired
-                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                            : 'bg-amber-50 text-amber-700 border-amber-200'
-                                    }`}>
-                                        {security.cfZeroTrustRequired ? 'WAJIB AKTIF' : 'OPSIONAL (LOCAL)'}
-                                    </span>
-                                </div>
-                                <div className="py-3 flex items-center justify-between gap-3">
-                                    <div>
-                                        <div className="font-semibold text-slate-900">HTTP Header X-Robots-Tag</div>
-                                        <div className="text-slate-500">Aktif pada /platform-ops, /portal/*, dan /media/private/*</div>
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
-                                        noindex, nofollow
-                                    </span>
-                                </div>
-                                <div className="py-3 flex items-center justify-between gap-3">
-                                    <div>
-                                        <div className="font-semibold text-slate-900">Private Signed Media Gateway</div>
-                                        <div className="text-slate-500 font-mono">{security.cdnBaseUrl}/media/private/{'{uuid}'}</div>
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
-                                        Signed URL
-                                    </span>
-                                </div>
-                                <div className="py-3 flex items-center justify-between gap-3">
-                                    <div>
-                                        <div className="font-semibold text-slate-900">Kesiapan Ekosistem SSO</div>
-                                        <div className="text-slate-500">Kolom users.uuid & companies.uuid sudah terisi untuk OAuth2/OIDC</div>
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
-                                        READY
-                                    </span>
+                                            ) : (
+                                                filteredTenants.map((t) => (
+                                                    <tr key={t.id} className="hover:bg-[#F8FAFD]">
+                                                        <td className="px-5 py-3">
+                                                            <div className="font-semibold text-[#0A1E46]">{t.name}</div>
+                                                            <div className="text-[11px] text-slate-400">#{t.id}{t.slug ? ` • ${t.slug}` : ''}</div>
+                                                        </td>
+                                                        <td className="px-5 py-3 font-mono text-[11px] text-slate-500">
+                                                            {t.uuid || '-'}
+                                                        </td>
+                                                        <td className="px-5 py-3 text-slate-700 tabular-nums">
+                                                            {t.branches_count} cabang • {t.employees_count} staf
+                                                        </td>
+                                                        <td className="px-5 py-3 text-slate-700 tabular-nums">
+                                                            {t.files_count} file ({t.storage_formatted})
+                                                        </td>
+                                                        <td className="px-5 py-3">
+                                                            <select
+                                                                value={t.pinned_storage_zone_id || ''}
+                                                                onChange={(e) => handlePinTenantZone(t.id, e.target.value)}
+                                                                className="px-2.5 py-1.5 rounded-lg border border-[#D4E0F2] bg-white text-xs text-slate-800 focus:outline-none focus:border-[#0E3A8F]"
+                                                            >
+                                                                <option value="">Otomatis</option>
+                                                                {zones.map((z) => (
+                                                                    <option key={z.id} value={z.id}>
+                                                                        {z.name} ({z.code})
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                        </td>
+                                                    </tr>
+                                                ))
+                                            )}
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         </div>
+                    )}
 
-                        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-                            <h2 className="text-sm font-bold text-slate-950">Konfigurasi Produksi (.env & Cloudflare)</h2>
-                            <p className="text-xs text-slate-500">
-                                Pasang variabel berikut di server produksi agar subdomain <span className="font-mono text-slate-800">ops.tepathr.id</span> terkunci ganda oleh Cloudflare Zero Trust + login email & password, dan media privat melewati <span className="font-mono text-slate-800">cdn.tepathr.id</span>.
-                            </p>
-                            <pre className="p-4 rounded-lg bg-[#0B0F17] text-slate-200 text-[11px] font-mono overflow-x-auto leading-relaxed">
+                    {/* TAB 2: STORAGE ZONES */}
+                    {activeTab === 'zones' && (
+                        <div className="space-y-4">
+                            {!s3DriverInstalled && (
+                                <div className="px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+                                    Paket <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono">league/flysystem-aws-s3-v3</code> belum terpasang. Local Private Server aktif; jalankan <code className="px-1.5 py-0.5 rounded bg-amber-100 font-mono">composer require league/flysystem-aws-s3-v3</code> saat siap menghubungkan R2/S3/MinIO.
+                                </div>
+                            )}
+
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <h2 className="text-sm font-bold text-[#0A1E46]">Daftar Storage Zone ({zones.length})</h2>
+                                <div className="flex items-center gap-2">
+                                    {zones.length >= 2 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                migrateForm.setData({
+                                                    source_zone_id: zones[0]?.id || '',
+                                                    target_zone_id: zones[1]?.id || '',
+                                                    limit: 100,
+                                                });
+                                                setMigrateModalOpen(true);
+                                            }}
+                                            className="px-3.5 py-2 rounded-xl border border-[#D4E0F2] bg-white hover:bg-[#F4F7FC] text-xs font-semibold text-[#0A1E46]"
+                                        >
+                                            Migrasi Zona
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={openCreateZone}
+                                        className="px-3.5 py-2 rounded-xl bg-[#0E3A8F] hover:bg-[#0A2D73] text-white text-xs font-bold"
+                                    >
+                                        + Tambah Zone
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] overflow-hidden">
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left border-collapse">
+                                        <thead>
+                                            <tr className="bg-[#F8FAFD] border-b border-[#E8EFFA] text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                                <th className="px-5 py-3">Zona</th>
+                                                <th className="px-5 py-3">Peran & Driver</th>
+                                                <th className="px-5 py-3">Kapasitas</th>
+                                                <th className="px-5 py-3">Status</th>
+                                                <th className="px-5 py-3 text-right">Aksi</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#EEF3FA] text-xs">
+                                            {zones.map((z) => (
+                                                <tr key={z.id} className="hover:bg-[#F8FAFD]">
+                                                    <td className="px-5 py-3.5">
+                                                        <div className="font-bold text-[#0A1E46]">{z.name}</div>
+                                                        <div className="text-[11px] text-slate-400 font-mono">
+                                                            {z.code}{z.bucket ? ` • bucket: ${z.bucket}` : ''}
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-5 py-3.5">
+                                                        <div className="font-semibold text-slate-800">
+                                                            {ROLE_LABELS[z.role] || z.role} <span className="text-slate-400 font-normal">(#{z.priority})</span>
+                                                        </div>
+                                                        <div className="text-[11px] text-slate-400 font-mono">
+                                                            {z.driver} • offload {z.auto_offload_threshold_percent}%
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-5 py-3.5 tabular-nums text-slate-700">
+                                                        <div className="font-semibold">{z.used_formatted}</div>
+                                                        <div className="text-[11px] text-slate-400">{z.files_count} berkas</div>
+                                                    </td>
+                                                    <td className="px-5 py-3.5">
+                                                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 capitalize">
+                                                            <span className={`w-2 h-2 rounded-full ${HEALTH_DOT[z.health_status] || 'bg-slate-400'}`} />
+                                                            {z.health_status}
+                                                        </span>
+                                                        {!z.is_active && (
+                                                            <div className="text-[10px] text-slate-400">Nonaktif</div>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-1.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleTestZone(z.id)}
+                                                            className="px-2.5 py-1.5 rounded-lg border border-[#D4E0F2] bg-white hover:bg-[#F4F7FC] text-[11px] font-semibold text-slate-700"
+                                                        >
+                                                            Tes
+                                                        </button>
+                                                        {!(z.role === 'primary' && z.priority === 1) && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleSetPrimary(z.id)}
+                                                                className="px-2.5 py-1.5 rounded-lg bg-[#0E3A8F] hover:bg-[#0A2D73] text-[11px] font-semibold text-white"
+                                                            >
+                                                                Set Primary
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openEditZone(z)}
+                                                            className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-[#0E3A8F] hover:bg-[#EEF3FC]"
+                                                        >
+                                                            Edit
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB 3: BACKUP & LOG */}
+                    {activeTab === 'backups' && (
+                        <div className="space-y-4">
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="text-xs text-slate-600">
+                                    Menunggu replikasi backup: <strong className="text-[#0A1E46] tabular-nums">{stats.pending_backup_files ?? 0} berkas</strong>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleRunBackup}
+                                    className="px-4 py-2 rounded-xl bg-[#0E3A8F] hover:bg-[#0A2D73] text-white text-xs font-bold shrink-0"
+                                >
+                                    Jalankan Replikasi Backup
+                                </button>
+                            </div>
+
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] overflow-hidden">
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left border-collapse">
+                                        <thead>
+                                            <tr className="bg-[#F8FAFD] border-b border-[#E8EFFA] text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                                <th className="px-5 py-3">Tipe</th>
+                                                <th className="px-5 py-3">Rute</th>
+                                                <th className="px-5 py-3">Status</th>
+                                                <th className="px-5 py-3">Volume</th>
+                                                <th className="px-5 py-3">Keterangan</th>
+                                                <th className="px-5 py-3">Waktu</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#EEF3FA] text-xs">
+                                            {backupLogs.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={6} className="px-5 py-8 text-center text-slate-400">
+                                                        Belum ada riwayat migrasi atau backup.
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                backupLogs.map((log) => (
+                                                    <tr key={log.id} className="hover:bg-[#F8FAFD]">
+                                                        <td className="px-5 py-3 font-mono text-[11px] text-[#0A1E46]">{log.type}</td>
+                                                        <td className="px-5 py-3 text-slate-700">{log.source_zone_name} &rarr; {log.target_zone_name}</td>
+                                                        <td className="px-5 py-3">
+                                                            <span className={`px-2 py-0.5 rounded text-[11px] font-semibold uppercase ${
+                                                                log.status === 'completed'
+                                                                    ? 'bg-emerald-50 text-emerald-700'
+                                                                    : log.status === 'failed'
+                                                                        ? 'bg-rose-50 text-rose-700'
+                                                                        : 'bg-slate-100 text-slate-700'
+                                                            }`}>
+                                                                {log.status}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-5 py-3 tabular-nums text-slate-700">{log.files_processed} file ({log.bytes_formatted})</td>
+                                                        <td className="px-5 py-3 text-slate-600 max-w-sm truncate">{log.error_message || log.summary || '-'}</td>
+                                                        <td className="px-5 py-3 font-mono text-[11px] text-slate-400 whitespace-nowrap">{log.finished_at}</td>
+                                                    </tr>
+                                                ))
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB 4: KEAMANAN & CDN */}
+                    {activeTab === 'security' && (
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] p-5">
+                                <h2 className="text-sm font-bold text-[#0A1E46] mb-3">Status Konfigurasi</h2>
+                                <dl className="divide-y divide-[#EEF3FA] text-xs">
+                                    <div className="py-2.5 flex items-center justify-between gap-3">
+                                        <dt className="text-slate-500">Ops Host</dt>
+                                        <dd className="font-mono font-semibold text-[#0A1E46]">{security.opsDomain}</dd>
+                                    </div>
+                                    <div className="py-2.5 flex items-center justify-between gap-3">
+                                        <dt className="text-slate-500">Cloudflare Zero Trust</dt>
+                                        <dd className={`font-semibold ${security.cfZeroTrustRequired ? 'text-emerald-700' : 'text-amber-700'}`}>
+                                            {security.cfZeroTrustRequired ? 'Wajib Aktif' : 'Opsional'}
+                                        </dd>
+                                    </div>
+                                    <div className="py-2.5 flex items-center justify-between gap-3">
+                                        <dt className="text-slate-500">Private Media CDN</dt>
+                                        <dd className="font-mono text-[#0A1E46]">{security.cdnBaseUrl}/media/private/{'{uuid}'}</dd>
+                                    </div>
+                                    <div className="py-2.5 flex items-center justify-between gap-3">
+                                        <dt className="text-slate-500">Anti-Indexing</dt>
+                                        <dd className="font-mono text-emerald-700 font-semibold">X-Robots-Tag: noindex</dd>
+                                    </div>
+                                    <div className="py-2.5 flex items-center justify-between gap-3">
+                                        <dt className="text-slate-500">SSO UUID (Users & Companies)</dt>
+                                        <dd className="text-emerald-700 font-semibold">Aktif</dd>
+                                    </div>
+                                </dl>
+                            </div>
+
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] p-5">
+                                <h2 className="text-sm font-bold text-[#0A1E46] mb-3">Variabel .env Produksi</h2>
+                                <pre className="p-4 rounded-xl bg-[#0A1E46] text-blue-100 text-[11px] font-mono overflow-x-auto leading-relaxed">
 {`OPS_DOMAIN=ops.tepathr.id
-CDN_BASE_URL=https://cdn.tepathr.id
+OPS_SUBDOMAIN_ONLY=true
 OPS_REQUIRE_CF_ACCESS=true
-PLATFORM_ADMIN_EMAILS=admin@tepathr.id,ops@tepathr.id`}
-                            </pre>
-                            <div className="text-xs text-slate-600 space-y-1.5 pt-1">
-                                <p><strong>1. Cloudflare Zero Trust:</strong> Buat Access Application untuk <span className="font-mono">ops.tepathr.id</span> dengan policy Email/OTP khusus tim internal.</p>
-                                <p><strong>2. Cloudflare CDN:</strong> Arahkan CNAME <span className="font-mono">cdn.tepathr.id</span> ke origin/R2 dengan aturan bypass cache untuk <span className="font-mono">/media/private/*</span> dan header <span className="font-mono">X-Robots-Tag: noindex</span>.</p>
-                                <p><strong>3. Migrasi Tanpa Putus:</strong> Karena seluruh berkas diakses via UUID Signed URL, memindahkan berkas dari Local Server ke Object Storage tidak pernah merusak tautan di aplikasi HR maupun Mobile.</p>
+CDN_BASE_URL=https://cdn.tepathr.id
+PLATFORM_ADMIN_EMAILS=admin@tepathr.id`}
+                                </pre>
                             </div>
                         </div>
-                    </div>
-                )}
-            </main>
+                    )}
+                </main>
+            </div>
 
             {/* MODAL: ADD / EDIT STORAGE ZONE */}
             {zoneModalOpen && (
-                <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto">
-                        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-                            <h3 className="text-sm font-bold text-slate-950">
-                                {editingZone ? `Edit Storage Zone: ${editingZone.name}` : 'Tambah Storage Zone Baru'}
+                <div className="fixed inset-0 z-50 bg-[#0A1E46]/45 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl border border-[#DCE5F5] shadow-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto">
+                        <div className="px-6 py-4 border-b border-[#E8EFFA] flex items-center justify-between">
+                            <h3 className="text-sm font-bold text-[#0A1E46]">
+                                {editingZone ? `Edit Zone: ${editingZone.name}` : 'Tambah Storage Zone'}
                             </h3>
                             <button
                                 type="button"
                                 onClick={() => setZoneModalOpen(false)}
-                                className="text-xs text-slate-500 hover:text-slate-900"
+                                className="text-xs font-semibold text-slate-400 hover:text-[#0A1E46]"
                             >
                                 Tutup
                             </button>
@@ -713,7 +713,7 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id,ops@tepathr.id`}
                         <form onSubmit={submitZone} className="p-6 space-y-4 text-xs">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                 <div>
-                                    <label className="block font-semibold text-slate-700 mb-1">Kode Zona</label>
+                                    <label className="block font-semibold text-[#0A1E46] mb-1">Kode Zona</label>
                                     <input
                                         type="text"
                                         required
@@ -721,145 +721,140 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id,ops@tepathr.id`}
                                         value={zoneForm.data.code}
                                         onChange={(e) => zoneForm.setData('code', e.target.value)}
                                         placeholder="r2-jkt-01"
-                                        className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono disabled:bg-slate-100"
+                                        className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2] font-mono disabled:bg-slate-100"
                                     />
-                                    {zoneForm.errors.code && <p className="text-red-600 mt-1">{zoneForm.errors.code}</p>}
+                                    {zoneForm.errors.code && <p className="text-rose-600 mt-1">{zoneForm.errors.code}</p>}
                                 </div>
                                 <div>
-                                    <label className="block font-semibold text-slate-700 mb-1">Nama Zona</label>
+                                    <label className="block font-semibold text-[#0A1E46] mb-1">Nama Zona</label>
                                     <input
                                         type="text"
                                         required
                                         value={zoneForm.data.name}
                                         onChange={(e) => zoneForm.setData('name', e.target.value)}
                                         placeholder="Cloudflare R2 Jakarta"
-                                        className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                                        className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2]"
                                     />
                                 </div>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                                 <div>
-                                    <label className="block font-semibold text-slate-700 mb-1">Driver</label>
+                                    <label className="block font-semibold text-[#0A1E46] mb-1">Driver</label>
                                     <select
                                         disabled={Boolean(editingZone)}
                                         value={zoneForm.data.driver}
                                         onChange={(e) => zoneForm.setData('driver', e.target.value)}
-                                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white disabled:bg-slate-100"
+                                        className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2] bg-white disabled:bg-slate-100"
                                     >
-                                        <option value="s3">Object Storage (S3 / R2 / MinIO)</option>
-                                        <option value="local_private">Local Private Server</option>
+                                        <option value="s3">S3 / R2 / MinIO</option>
+                                        <option value="local_private">Local Private</option>
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="block font-semibold text-slate-700 mb-1">Peran Zona</label>
+                                    <label className="block font-semibold text-[#0A1E46] mb-1">Peran</label>
                                     <select
                                         value={zoneForm.data.role}
                                         onChange={(e) => zoneForm.setData('role', e.target.value)}
-                                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                                        className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2] bg-white"
                                     >
                                         <option value="primary">Primary</option>
-                                        <option value="failover">Failover (Otomatis)</option>
-                                        <option value="backup">Backup (Replikasi)</option>
+                                        <option value="failover">Failover</option>
+                                        <option value="backup">Backup</option>
                                     </select>
                                 </div>
                                 <div>
-                                    <label className="block font-semibold text-slate-700 mb-1">Prioritas</label>
+                                    <label className="block font-semibold text-[#0A1E46] mb-1">Prioritas</label>
                                     <input
                                         type="number"
                                         min="1"
                                         max="999"
                                         value={zoneForm.data.priority}
                                         onChange={(e) => zoneForm.setData('priority', e.target.value)}
-                                        className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                                        className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2]"
                                     />
                                 </div>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                                 <div>
-                                    <label className="block font-semibold text-slate-700 mb-1">Ambang Auto-Offload (%)</label>
+                                    <label className="block font-semibold text-[#0A1E46] mb-1">Ambang Auto-Offload (%)</label>
                                     <input
                                         type="number"
                                         min="20"
                                         max="98"
                                         value={zoneForm.data.auto_offload_threshold_percent}
                                         onChange={(e) => zoneForm.setData('auto_offload_threshold_percent', e.target.value)}
-                                        className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                                        className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2]"
                                     />
                                 </div>
                                 <div>
-                                    <label className="block font-semibold text-slate-700 mb-1">Kuota Maks (GB, Opsional)</label>
+                                    <label className="block font-semibold text-[#0A1E46] mb-1">Kuota Maks (GB)</label>
                                     <input
                                         type="number"
                                         min="1"
                                         value={zoneForm.data.max_quota_gb}
                                         onChange={(e) => zoneForm.setData('max_quota_gb', e.target.value)}
-                                        placeholder="Kosongkan jika unlimited"
-                                        className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                                        placeholder="Opsional"
+                                        className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2]"
                                     />
                                 </div>
                             </div>
 
                             {zoneForm.data.driver === 's3' && (
-                                <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
-                                    <div className="font-semibold text-slate-800">Konfigurasi Object Storage (S3 Compatible)</div>
+                                <div className="p-4 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5] space-y-3">
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div>
-                                            <label className="block font-medium text-slate-700 mb-1">Bucket Name</label>
+                                            <label className="block font-semibold text-[#0A1E46] mb-1">Bucket</label>
                                             <input
                                                 type="text"
                                                 value={zoneForm.data.bucket}
                                                 onChange={(e) => zoneForm.setData('bucket', e.target.value)}
                                                 placeholder="tepathr-private-prod"
-                                                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono"
+                                                className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2] bg-white font-mono"
                                             />
-                                            {zoneForm.errors.bucket && <p className="text-red-600 mt-1">{zoneForm.errors.bucket}</p>}
+                                            {zoneForm.errors.bucket && <p className="text-rose-600 mt-1">{zoneForm.errors.bucket}</p>}
                                         </div>
                                         <div>
-                                            <label className="block font-medium text-slate-700 mb-1">Region</label>
+                                            <label className="block font-semibold text-[#0A1E46] mb-1">Region</label>
                                             <input
                                                 type="text"
                                                 value={zoneForm.data.region}
                                                 onChange={(e) => zoneForm.setData('region', e.target.value)}
-                                                placeholder="auto / ap-southeast-1"
-                                                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono"
+                                                placeholder="auto"
+                                                className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2] bg-white font-mono"
                                             />
                                         </div>
                                     </div>
                                     <div>
-                                        <label className="block font-medium text-slate-700 mb-1">Endpoint URL (R2 / MinIO / Biznet Gio)</label>
+                                        <label className="block font-semibold text-[#0A1E46] mb-1">Endpoint URL</label>
                                         <input
                                             type="url"
                                             value={zoneForm.data.endpoint}
                                             onChange={(e) => zoneForm.setData('endpoint', e.target.value)}
                                             placeholder="https://<account-id>.r2.cloudflarestorage.com"
-                                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono"
+                                            className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2] bg-white font-mono"
                                         />
                                     </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div>
-                                            <label className="block font-medium text-slate-700 mb-1">
-                                                Access Key {editingZone ? '(Kosongkan jika tetap)' : ''}
-                                            </label>
+                                            <label className="block font-semibold text-[#0A1E46] mb-1">Access Key</label>
                                             <input
                                                 type="password"
                                                 value={zoneForm.data.access_key}
                                                 onChange={(e) => zoneForm.setData('access_key', e.target.value)}
-                                                placeholder="Disimpan terenkripsi"
-                                                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono"
+                                                placeholder={editingZone ? 'Kosongkan jika tetap' : 'Terenkripsi AES-256'}
+                                                className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2] bg-white font-mono"
                                             />
                                         </div>
                                         <div>
-                                            <label className="block font-medium text-slate-700 mb-1">
-                                                Secret Key {editingZone ? '(Kosongkan jika tetap)' : ''}
-                                            </label>
+                                            <label className="block font-semibold text-[#0A1E46] mb-1">Secret Key</label>
                                             <input
                                                 type="password"
                                                 value={zoneForm.data.secret_key}
                                                 onChange={(e) => zoneForm.setData('secret_key', e.target.value)}
-                                                placeholder="Disimpan terenkripsi"
-                                                className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono"
+                                                placeholder={editingZone ? 'Kosongkan jika tetap' : 'Terenkripsi AES-256'}
+                                                className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2] bg-white font-mono"
                                             />
                                         </div>
                                     </div>
@@ -867,23 +862,13 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id,ops@tepathr.id`}
                             )}
 
                             <div>
-                                <label className="block font-semibold text-slate-700 mb-1">CDN Base URL (Opsional)</label>
+                                <label className="block font-semibold text-[#0A1E46] mb-1">CDN Base URL</label>
                                 <input
                                     type="url"
                                     value={zoneForm.data.cdn_base_url}
                                     onChange={(e) => zoneForm.setData('cdn_base_url', e.target.value)}
                                     placeholder="https://cdn.tepathr.id"
-                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono"
-                                />
-                            </div>
-
-                            <div>
-                                <label className="block font-semibold text-slate-700 mb-1">Catatan</label>
-                                <textarea
-                                    rows={2}
-                                    value={zoneForm.data.notes}
-                                    onChange={(e) => zoneForm.setData('notes', e.target.value)}
-                                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                                    className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2] font-mono"
                                 />
                             </div>
 
@@ -892,25 +877,25 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id,ops@tepathr.id`}
                                     type="checkbox"
                                     checked={zoneForm.data.is_active}
                                     onChange={(e) => zoneForm.setData('is_active', e.target.checked)}
-                                    className="rounded border-slate-300 text-slate-900"
+                                    className="rounded border-slate-300 text-[#0E3A8F]"
                                 />
-                                <span className="font-medium text-slate-700">Aktifkan zona ini dalam routing otomatis</span>
+                                <span className="font-medium text-slate-700">Aktifkan zona</span>
                             </label>
 
-                            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+                            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E8EFFA]">
                                 <button
                                     type="button"
                                     onClick={() => setZoneModalOpen(false)}
-                                    className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-medium hover:bg-slate-50"
+                                    className="px-4 py-2 rounded-xl border border-[#D4E0F2] text-slate-700 font-semibold"
                                 >
                                     Batal
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={zoneForm.processing}
-                                    className="px-4 py-2 rounded-lg bg-[#0B0F17] hover:bg-slate-800 text-white font-semibold disabled:opacity-60"
+                                    className="px-4 py-2 rounded-xl bg-[#0E3A8F] hover:bg-[#0A2D73] text-white font-bold disabled:opacity-60"
                                 >
-                                    {zoneForm.processing ? 'Menyimpan...' : 'Simpan Zona'}
+                                    {zoneForm.processing ? 'Menyimpan...' : 'Simpan'}
                                 </button>
                             </div>
                         </form>
@@ -918,44 +903,41 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id,ops@tepathr.id`}
                 </div>
             )}
 
-            {/* MODAL: MIGRATE FILES BETWEEN ZONES */}
+            {/* MODAL: MIGRATE FILES */}
             {migrateModalOpen && (
-                <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-xl border border-slate-200 shadow-2xl max-w-md w-full">
-                        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-                            <h3 className="text-sm font-bold text-slate-950">Migrasi Berkas Antar Storage Zone</h3>
+                <div className="fixed inset-0 z-50 bg-[#0A1E46]/45 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl border border-[#DCE5F5] shadow-2xl max-w-md w-full">
+                        <div className="px-6 py-4 border-b border-[#E8EFFA] flex items-center justify-between">
+                            <h3 className="text-sm font-bold text-[#0A1E46]">Migrasi Berkas Antar Zona</h3>
                             <button
                                 type="button"
                                 onClick={() => setMigrateModalOpen(false)}
-                                className="text-xs text-slate-500 hover:text-slate-900"
+                                className="text-xs font-semibold text-slate-400 hover:text-[#0A1E46]"
                             >
                                 Tutup
                             </button>
                         </div>
                         <form onSubmit={submitMigrate} className="p-6 space-y-4 text-xs">
-                            <p className="text-slate-600 leading-relaxed">
-                                Berkas dari zona sumber akan disalin ke zona tujuan, diverifikasi checksum <strong>SHA-256</strong>, lalu pointer database diperbarui tanpa memutus tautan berkas di aplikasi HR maupun Mobile.
-                            </p>
                             <div>
-                                <label className="block font-semibold text-slate-700 mb-1">Zona Sumber</label>
+                                <label className="block font-semibold text-[#0A1E46] mb-1">Zona Sumber</label>
                                 <select
                                     value={migrateForm.data.source_zone_id}
                                     onChange={(e) => migrateForm.setData('source_zone_id', e.target.value)}
-                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                                    className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2] bg-white"
                                 >
                                     {zones.map((z) => (
                                         <option key={z.id} value={z.id}>
-                                            {z.name} ({z.files_count} berkas • {z.used_formatted})
+                                            {z.name} ({z.files_count} file • {z.used_formatted})
                                         </option>
                                     ))}
                                 </select>
                             </div>
                             <div>
-                                <label className="block font-semibold text-slate-700 mb-1">Zona Tujuan</label>
+                                <label className="block font-semibold text-[#0A1E46] mb-1">Zona Tujuan</label>
                                 <select
                                     value={migrateForm.data.target_zone_id}
                                     onChange={(e) => migrateForm.setData('target_zone_id', e.target.value)}
-                                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                                    className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2] bg-white"
                                 >
                                     {zones.map((z) => (
                                         <option key={z.id} value={z.id}>
@@ -965,28 +947,28 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id,ops@tepathr.id`}
                                 </select>
                             </div>
                             <div>
-                                <label className="block font-semibold text-slate-700 mb-1">Batas Berkas per Batch</label>
+                                <label className="block font-semibold text-[#0A1E46] mb-1">Batch Limit</label>
                                 <input
                                     type="number"
                                     min="1"
                                     max="500"
                                     value={migrateForm.data.limit}
                                     onChange={(e) => migrateForm.setData('limit', e.target.value)}
-                                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                                    className="w-full px-3 py-2 rounded-xl border border-[#D4E0F2]"
                                 />
                             </div>
-                            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
+                            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E8EFFA]">
                                 <button
                                     type="button"
                                     onClick={() => setMigrateModalOpen(false)}
-                                    className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-medium"
+                                    className="px-4 py-2 rounded-xl border border-[#D4E0F2] text-slate-700 font-semibold"
                                 >
                                     Batal
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={migrateForm.processing}
-                                    className="px-4 py-2 rounded-lg bg-[#0B0F17] hover:bg-slate-800 text-white font-semibold disabled:opacity-60"
+                                    className="px-4 py-2 rounded-xl bg-[#0E3A8F] hover:bg-[#0A2D73] text-white font-bold disabled:opacity-60"
                                 >
                                     {migrateForm.processing ? 'Memindahkan...' : 'Mulai Migrasi'}
                                 </button>
