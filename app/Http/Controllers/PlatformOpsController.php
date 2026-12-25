@@ -37,10 +37,10 @@ class PlatformOpsController extends Controller
 
         return Inertia::render('Ops/Login', [
             'cfZeroTrust' => [
-                'required' => filter_var(env('OPS_REQUIRE_CF_ACCESS', false), FILTER_VALIDATE_BOOLEAN),
+                'required' => (bool) config('platform.ops_require_cf_access', false),
                 'cfEmail' => (string) $request->header('Cf-Access-Authenticated-User-Email', ''),
             ],
-            'opsDomain' => (string) env('OPS_DOMAIN', 'ops.tepathr.id'),
+            'opsDomain' => (string) config('platform.ops_domain', 'ops.tepathr.id'),
             'opsBasePath' => $basePath,
             'currentNonOpsEmail' => $request->user() ? (string) $request->user()->email : null,
         ]);
@@ -125,9 +125,9 @@ class PlatformOpsController extends Controller
             'backupLogs' => $data['backupLogs'],
             's3DriverInstalled' => $data['s3DriverInstalled'],
             'security' => [
-                'opsDomain' => (string) env('OPS_DOMAIN', 'ops.tepathr.id'),
-                'cdnBaseUrl' => (string) env('CDN_BASE_URL', 'https://cdn.tepathr.id'),
-                'cfZeroTrustRequired' => filter_var(env('OPS_REQUIRE_CF_ACCESS', false), FILTER_VALIDATE_BOOLEAN),
+                'opsDomain' => (string) config('platform.ops_domain', 'ops.tepathr.id'),
+                'cdnBaseUrl' => (string) (config('platform.cdn_base_url') ?: 'https://cdn.tepathr.id'),
+                'cfZeroTrustRequired' => (bool) config('platform.ops_require_cf_access', false),
                 'cfHeaderPresent' => trim((string) $request->header('Cf-Access-Authenticated-User-Email', '')) !== '',
                 'cfEmail' => (string) $request->header('Cf-Access-Authenticated-User-Email', ''),
                 'appEnv' => app()->environment(),

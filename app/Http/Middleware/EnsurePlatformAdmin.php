@@ -28,10 +28,7 @@ class EnsurePlatformAdmin
             return true;
         }
 
-        $admins = array_filter(array_map(
-            fn ($v) => strtolower(trim($v)),
-            explode(',', (string) env('PLATFORM_ADMIN_EMAILS', ''))
-        ));
+        $admins = config('platform.admin_emails', []);
 
         if (! empty($admins)) {
             return in_array(strtolower((string) ($user->email ?? '')), $admins, true);
@@ -43,7 +40,7 @@ class EnsurePlatformAdmin
 
     public static function passesCloudflareZeroTrust(Request $request): bool
     {
-        if (! filter_var(env('OPS_REQUIRE_CF_ACCESS', false), FILTER_VALIDATE_BOOLEAN)) {
+        if (! config('platform.ops_require_cf_access', false)) {
             return true;
         }
 
@@ -52,17 +49,14 @@ class EnsurePlatformAdmin
             return false;
         }
 
-        $admins = array_filter(array_map(
-            fn ($v) => strtolower(trim($v)),
-            explode(',', (string) env('PLATFORM_ADMIN_EMAILS', ''))
-        ));
+        $admins = config('platform.admin_emails', []);
 
         return empty($admins) || in_array($cfEmail, $admins, true);
     }
 
     public static function isOpsHost(Request $request): bool
     {
-        $opsDomain = strtolower(trim((string) env('OPS_DOMAIN', 'ops.tepathr.id')));
+        $opsDomain = strtolower(trim((string) config('platform.ops_domain', 'ops.tepathr.id')));
 
         return $opsDomain !== '' && strtolower($request->getHost()) === $opsDomain;
     }

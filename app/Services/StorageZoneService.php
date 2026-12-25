@@ -125,7 +125,7 @@ class StorageZoneService
                 'auto_offload_threshold_percent' => 80,
                 'max_quota_gb' => null,
                 'used_bytes' => 0,
-                'cdn_base_url' => env('CDN_BASE_URL') ?: null,
+                'cdn_base_url' => config('platform.cdn_base_url') ?: null,
                 'health_status' => 'healthy',
                 'last_checked_at' => now(),
                 'notes' => 'Penyimpanan privat bawaan di disk server (storage/app/private). Tambahkan zona Object Storage (R2/S3/MinIO) saat kapasitas mulai penuh.',
@@ -407,7 +407,12 @@ class StorageZoneService
             false
         );
 
-        $cdn = rtrim((string) ($cdnBaseUrl ?: env('CDN_BASE_URL', '')), '/');
+        $cdn = rtrim((string) ($cdnBaseUrl ?: config('platform.cdn_base_url', '')), '/');
+        if ($cdn === '') {
+            // Fallback ke cdn_base_url zona primary di database jika .env belum diisi
+            $zoneCdn = DB::table('storage_zones')->whereNotNull('cdn_base_url')->where('cdn_base_url', '!=', '')->orderBy('priority')->value('cdn_base_url');
+            $cdn = rtrim((string) $zoneCdn, '/');
+        }
         if ($cdn === '') {
             $cdn = rtrim((string) url('/'), '/');
         }
