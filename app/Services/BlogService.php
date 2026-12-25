@@ -288,6 +288,9 @@ class BlogService
         ];
 
         if ($id && $existing) {
+            if (! empty($existing->cover_image_url) && $existing->cover_image_url !== $payload['cover_image_url']) {
+                $this->deleteLocalBlogCoverIfUnused((string) $existing->cover_image_url, $id);
+            }
             DB::table('blog_articles')->where('id', $id)->update($payload);
             $articleId = $id;
         } else {
@@ -304,7 +307,33 @@ class BlogService
     public function deleteArticle(int $id): void
     {
         $this->ensureSchema();
+        $article = DB::table('blog_articles')->where('id', $id)->first(['id', 'cover_image_url']);
         DB::table('blog_articles')->where('id', $id)->delete();
+
+        if ($article && ! empty($article->cover_image_url)) {
+            $this->deleteLocalBlogCoverIfUnused((string) $article->cover_image_url, $id);
+        }
+    }
+
+    private function deleteLocalBlogCoverIfUnused(string $coverUrl, int $ignoreArticleId): void
+    {
+        if (! str_starts_with($coverUrl, '/assets/blog/')) {
+            return;
+        }
+
+        $stillUsed = DB::table('blog_articles')
+            ->where('id', '!=', $ignoreArticleId)
+            ->where('cover_image_url', $coverUrl)
+            ->exists();
+
+        if ($stillUsed) {
+            return;
+        }
+
+        $fullPath = public_path(ltrim($coverUrl, '/'));
+        if (is_file($fullPath)) {
+            @unlink($fullPath);
+        }
     }
 
     /**
@@ -381,13 +410,17 @@ class BlogService
         );
 
         if (! $coverImageUrl) {
-            $coverImageUrl = $this->generateBrandedPngThumbnail(
-                (string) $decoded['title'],
-                (string) ($categoryName ?: 'HRIS & Payroll'),
-                (string) ($decoded['focus_keyword'] ?? '')
-            );
-            if ($coverImageUrl) {
-                $imageError = null;
+            if (! function_exists('imagecreatetruecolor')) {
+                $imageError = 'Ekstensi PHP GD belum aktif di server (jalankan: apt install -y php8.4-gd && systemctl restart php8.4-fpm).';
+            } else {
+                $coverImageUrl = $this->generateBrandedPngThumbnail(
+                    (string) $decoded['title'],
+                    (string) ($categoryName ?: 'HRIS & Payroll'),
+                    (string) ($decoded['focus_keyword'] ?? '')
+                );
+                if ($coverImageUrl) {
+                    $imageError = null;
+                }
             }
         }
 
