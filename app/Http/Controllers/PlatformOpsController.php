@@ -1,0 +1,340 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Middleware\EnsurePlatformAdmin;
+use App\Services\StorageZoneService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class PlatformOpsController extends Controller
+{
+    public function __construct(private readonly StorageZoneService $storageZoneService)
+    {
+    }
+
+    public function showLogin(Request $request): Response|RedirectResponse
+    {
+        if (! EnsurePlatformAdmin::passesCloudflareZeroTrust($request)) {
+            abort(403, 'Akses ditolak: Wajib melalui Cloudflare Zero Trust Access.');
+        }
+
+        $this->storageZoneService->ensureSchema();
+
+        $basePath = EnsurePlatformAdmin::opsBasePath($request);
+
+        if ($request->user() && EnsurePlatformAdmin::allows($request->user())) {
+            return redirect($basePath !== '' ? $basePath : '/');
+        }
+
+        return Inertia::render('Ops/Login', [
+            'cfZeroTrust' => [
+                'required' => filter_var(env('OPS_REQUIRE_CF_ACCESS', false), FILTER_VALIDATE_BOOLEAN),
+                'cfEmail' => (string) $request->header('Cf-Access-Authenticated-User-Email', ''),
+            ],
+            'opsDomain' => (string) env('OPS_DOMAIN', 'ops.tepathr.id'),
+            'opsBasePath' => $basePath,
+            'currentNonOpsEmail' => $request->user() ? (string) $request->user()->email : null,
+        ]);
+    }
+
+    public function login(Request $request): RedirectResponse
+    {
+        if (! EnsurePlatformAdmin::passesCloudflareZeroTrust($request)) {
+            abort(403, 'Akses ditolak: Wajib melalui Cloudflare Zero Trust Access.');
+        }
+
+        $this->storageZoneService->ensureSchema();
+
+        $credentials = $request->validate([
+            'email' => 'required|email',
+            'password' => 'required|string',
+        ]);
+
+        $throttleKey = 'ops-login|' . Str::lower($credentials['email']) . '|' . $request->ip();
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            return back()->withErrors([
+                'email' => "Terlalu banyak percobaan login operator. Coba lagi dalam {$seconds} detik.",
+            ]);
+        }
+
+        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+            RateLimiter::hit($throttleKey, 60);
+            return back()->withErrors(['email' => 'Email atau kata sandi operator salah.']);
+        }
+
+        $user = $request->user();
+        if (! EnsurePlatformAdmin::allows($user)) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            RateLimiter::hit($throttleKey, 60);
+
+            return back()->withErrors([
+                'email' => 'Akun ini tidak terdaftar sebagai Operator Platform TepatHR.ID.',
+            ]);
+        }
+
+        RateLimiter::clear($throttleKey);
+        $request->session()->regenerate();
+        $request->session()->forget('url.intended');
+
+        $basePath = EnsurePlatformAdmin::opsBasePath($request);
+
+        return redirect($basePath !== '' ? $basePath : '/');
+    }
+
+    public function logout(Request $request): RedirectResponse
+    {
+        $basePath = EnsurePlatformAdmin::opsBasePath($request);
+
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect($basePath . '/login');
+    }
+
+    public function dashboard(Request $request): Response
+    {
+        $data = $this->storageZoneService->getOpsDashboardData();
+
+        return Inertia::render('Ops/Dashboard', [
+            'opsBasePath' => EnsurePlatformAdmin::opsBasePath($request),
+            'operator' => [
+                'name' => $request->user()->name,
+                'email' => $request->user()->email,
+                'uuid' => $request->user()->uuid ?? null,
+            ],
+            'stats' => $data['stats'],
+            'localDisk' => $data['localDisk'],
+            'zones' => $data['zones'],
+            'tenants' => $data['tenants'],
+            'backupLogs' => $data['backupLogs'],
+            's3DriverInstalled' => $data['s3DriverInstalled'],
+            'security' => [
+                'opsDomain' => (string) env('OPS_DOMAIN', 'ops.tepathr.id'),
+                'cdnBaseUrl' => (string) env('CDN_BASE_URL', 'https://cdn.tepathr.id'),
+                'cfZeroTrustRequired' => filter_var(env('OPS_REQUIRE_CF_ACCESS', false), FILTER_VALIDATE_BOOLEAN),
+                'cfHeaderPresent' => trim((string) $request->header('Cf-Access-Authenticated-User-Email', '')) !== '',
+                'cfEmail' => (string) $request->header('Cf-Access-Authenticated-User-Email', ''),
+                'appEnv' => app()->environment(),
+            ],
+        ]);
+    }
+
+    public function storeZone(Request $request): RedirectResponse
+    {
+        $this->storageZoneService->ensureSchema();
+
+        $data = $request->validate([
+            'code' => 'required|string|max:60|alpha_dash',
+            'name' => 'required|string|max:150',
+            'driver' => 'required|in:local_private,s3',
+            'role' => 'required|in:primary,failover,backup',
+            'priority' => 'nullable|integer|min:1|max:999',
+            'auto_offload_threshold_percent' => 'nullable|integer|min:20|max:98',
+            'max_quota_gb' => 'nullable|integer|min:1|max:1000000',
+            'endpoint' => 'nullable|url|max:255',
+            'region' => 'nullable|string|max:80',
+            'bucket' => 'nullable|string|max:150',
+            'cdn_base_url' => 'nullable|url|max:255',
+            'access_key' => 'nullable|string|max:255',
+            'secret_key' => 'nullable|string|max:255',
+            'notes' => 'nullable|string|max:1000',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        if (DB::table('storage_zones')->where('code', strtolower($data['code']))->exists()) {
+            return back()->withErrors(['code' => 'Kode zona sudah digunakan.']);
+        }
+
+        if ($data['driver'] === 's3' && (empty($data['bucket']) || empty($data['access_key']) || empty($data['secret_key']))) {
+            return back()->withErrors(['bucket' => 'Untuk Object Storage (S3/R2/MinIO), Bucket, Access Key, dan Secret Key wajib diisi.']);
+        }
+
+        DB::table('storage_zones')->insert([
+            'code' => strtolower($data['code']),
+            'name' => $data['name'],
+            'driver' => $data['driver'],
+            'role' => $data['role'],
+            'is_active' => $request->boolean('is_active', true),
+            'priority' => (int) ($data['priority'] ?? 20),
+            'auto_offload_threshold_percent' => (int) ($data['auto_offload_threshold_percent'] ?? 80),
+            'max_quota_gb' => $data['max_quota_gb'] ?? null,
+            'used_bytes' => 0,
+            'endpoint' => $data['endpoint'] ?? null,
+            'region' => $data['region'] ?? 'auto',
+            'bucket' => $data['bucket'] ?? null,
+            'cdn_base_url' => isset($data['cdn_base_url']) ? rtrim($data['cdn_base_url'], '/') : null,
+            'access_key_encrypted' => ! empty($data['access_key']) ? Crypt::encryptString($data['access_key']) : null,
+            'secret_key_encrypted' => ! empty($data['secret_key']) ? Crypt::encryptString($data['secret_key']) : null,
+            'health_status' => $data['driver'] === 'local_private' ? 'healthy' : 'degraded',
+            'notes' => $data['notes'] ?? null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('success', "Storage zone \"{$data['name']}\" berhasil ditambahkan. Klik Tes Koneksi untuk memverifikasi.");
+    }
+
+    public function updateZone(Request $request, int $id): RedirectResponse
+    {
+        $this->storageZoneService->ensureSchema();
+
+        $zone = DB::table('storage_zones')->where('id', $id)->first();
+        if (! $zone) {
+            return back()->withErrors(['zone' => 'Storage zone tidak ditemukan.']);
+        }
+
+        $data = $request->validate([
+            'name' => 'required|string|max:150',
+            'role' => 'required|in:primary,failover,backup',
+            'priority' => 'nullable|integer|min:1|max:999',
+            'auto_offload_threshold_percent' => 'nullable|integer|min:20|max:98',
+            'max_quota_gb' => 'nullable|integer|min:1|max:1000000',
+            'endpoint' => 'nullable|url|max:255',
+            'region' => 'nullable|string|max:80',
+            'bucket' => 'nullable|string|max:150',
+            'cdn_base_url' => 'nullable|url|max:255',
+            'access_key' => 'nullable|string|max:255',
+            'secret_key' => 'nullable|string|max:255',
+            'notes' => 'nullable|string|max:1000',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        $payload = [
+            'name' => $data['name'],
+            'role' => $data['role'],
+            'is_active' => $request->boolean('is_active', true),
+            'priority' => (int) ($data['priority'] ?? $zone->priority),
+            'auto_offload_threshold_percent' => (int) ($data['auto_offload_threshold_percent'] ?? $zone->auto_offload_threshold_percent),
+            'max_quota_gb' => $data['max_quota_gb'] ?? null,
+            'endpoint' => $data['endpoint'] ?? $zone->endpoint,
+            'region' => $data['region'] ?? $zone->region,
+            'bucket' => $data['bucket'] ?? $zone->bucket,
+            'cdn_base_url' => isset($data['cdn_base_url']) && $data['cdn_base_url'] !== '' ? rtrim($data['cdn_base_url'], '/') : null,
+            'notes' => $data['notes'] ?? null,
+            'updated_at' => now(),
+        ];
+
+        if (! empty($data['access_key'])) {
+            $payload['access_key_encrypted'] = Crypt::encryptString($data['access_key']);
+        }
+        if (! empty($data['secret_key'])) {
+            $payload['secret_key_encrypted'] = Crypt::encryptString($data['secret_key']);
+        }
+
+        DB::table('storage_zones')->where('id', $id)->update($payload);
+
+        return back()->with('success', "Konfigurasi zona \"{$data['name']}\" berhasil diperbarui.");
+    }
+
+    public function testZone(int $id): RedirectResponse
+    {
+        $result = $this->storageZoneService->testZoneConnection($id);
+
+        if (! $result['ok']) {
+            return back()->withErrors(['zone' => $result['message']]);
+        }
+
+        return back()->with('success', $result['message']);
+    }
+
+    public function setPrimaryZone(int $id): RedirectResponse
+    {
+        $this->storageZoneService->ensureSchema();
+
+        $zone = DB::table('storage_zones')->where('id', $id)->first();
+        if (! $zone) {
+            return back()->withErrors(['zone' => 'Storage zone tidak ditemukan.']);
+        }
+
+        // Turunkan priority zona primary lain agar zona terpilih menjadi prioritas #1
+        DB::table('storage_zones')
+            ->where('id', '!=', $id)
+            ->where('role', 'primary')
+            ->where('priority', '<=', 10)
+            ->increment('priority', 10);
+
+        DB::table('storage_zones')->where('id', $id)->update([
+            'role' => 'primary',
+            'is_active' => true,
+            'priority' => 1,
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('success', "Zona \"{$zone->name}\" ditetapkan sebagai Primary utama untuk semua upload baru.");
+    }
+
+    public function migrateZone(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'source_zone_id' => 'required|integer',
+            'target_zone_id' => 'required|integer|different:source_zone_id',
+            'limit' => 'nullable|integer|min:1|max:500',
+        ]);
+
+        $result = $this->storageZoneService->migrateZoneFiles(
+            (int) $data['source_zone_id'],
+            (int) $data['target_zone_id'],
+            $request->user()?->id,
+            (int) ($data['limit'] ?? 100)
+        );
+
+        if (! $result['ok']) {
+            return back()->withErrors(['migration' => $result['message']]);
+        }
+
+        return back()->with('success', $result['message']);
+    }
+
+    public function runBackup(Request $request): RedirectResponse
+    {
+        $result = $this->storageZoneService->syncPendingBackups($request->user()?->id, 100);
+
+        if (! $result['ok']) {
+            return back()->withErrors(['backup' => $result['message']]);
+        }
+
+        return back()->with('success', $result['message']);
+    }
+
+    public function pinTenantZone(Request $request, int $companyId): RedirectResponse
+    {
+        $this->storageZoneService->ensureSchema();
+
+        $data = $request->validate([
+            'pinned_storage_zone_id' => 'nullable|integer',
+        ]);
+
+        $zoneId = ! empty($data['pinned_storage_zone_id']) ? (int) $data['pinned_storage_zone_id'] : null;
+
+        DB::table('companies')->where('id', $companyId)->update([
+            'pinned_storage_zone_id' => $zoneId,
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('success', $zoneId
+            ? 'Zona penyimpanan khusus untuk perusahaan ini berhasil diperbarui.'
+            : 'Perusahaan dikembalikan ke routing zona otomatis.');
+    }
+
+    public function streamPrivateMedia(Request $request, string $uuid): StreamedResponse
+    {
+        if (! $request->hasValidSignature()) {
+            abort(403, 'Tautan berkas privat tidak valid atau sudah kedaluwarsa.');
+        }
+
+        return $this->storageZoneService->streamPrivateFile($uuid);
+    }
+}

@@ -4,9 +4,11 @@ use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\Portal\FinancePortalController;
 use App\Http\Controllers\Portal\HrPortalController;
 use App\Http\Controllers\Portal\ManagerPortalController;
+use App\Http\Controllers\PlatformOpsController;
 use App\Http\Controllers\RegistrationOrderController;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsurePortalRole;
+use App\Http\Middleware\ForceNoIndexHeader;
 use App\Http\Middleware\ResolveWorkspaceContext;
 use App\Models\CompanyUser;
 use App\Services\PricingService;
@@ -19,9 +21,56 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
+// Subdomain Central Operator Portal (mis. https://ops.tepathr.id) dalam 1 sistem Laravel yang sama.
+// Harus didaftarkan SEBELUM Route::get('/') agar host ops.tepathr.id langsung membuka Operator Panel.
+$opsDomain = trim((string) env('OPS_DOMAIN', 'ops.tepathr.id'));
+if ($opsDomain !== '') {
+    Route::domain($opsDomain)->middleware(ForceNoIndexHeader::class)->group(function () {
+        Route::get('/login', [PlatformOpsController::class, 'showLogin']);
+        Route::post('/login', [PlatformOpsController::class, 'login']);
+        Route::post('/logout', [PlatformOpsController::class, 'logout']);
+
+        Route::middleware(EnsurePlatformAdmin::class)->group(function () {
+            Route::get('/', [PlatformOpsController::class, 'dashboard']);
+            Route::post('/zones', [PlatformOpsController::class, 'storeZone']);
+            Route::put('/zones/{id}', [PlatformOpsController::class, 'updateZone'])->whereNumber('id');
+            Route::post('/zones/{id}/test', [PlatformOpsController::class, 'testZone'])->whereNumber('id');
+            Route::post('/zones/{id}/set-primary', [PlatformOpsController::class, 'setPrimaryZone'])->whereNumber('id');
+            Route::post('/zones/migrate', [PlatformOpsController::class, 'migrateZone']);
+            Route::post('/backups/run', [PlatformOpsController::class, 'runBackup']);
+            Route::put('/tenants/{id}/zone', [PlatformOpsController::class, 'pinTenantZone'])->whereNumber('id');
+            Route::get('/registration-orders', [RegistrationOrderController::class, 'index']);
+            Route::post('/registration-orders/{order}/approve', [RegistrationOrderController::class, 'approve']);
+            Route::post('/registration-orders/{order}/reject', [RegistrationOrderController::class, 'reject']);
+        });
+    });
+}
+
 Route::get('/', function (PricingService $pricingService) {
     return Inertia::render('Landing', [
         'plans' => $pricingService->getPlans(),
+    ]);
+});
+
+Route::get('/sitemap.xml', function () {
+    $baseUrl = rtrim((string) config('app.url', url('/')), '/');
+    $lastmod = now()->toAtomString();
+
+    $xml = <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+    <url>
+        <loc>{$baseUrl}/</loc>
+        <lastmod>{$lastmod}</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>1.0</priority>
+    </url>
+</urlset>
+XML;
+
+    return response($xml, 200, [
+        'Content-Type' => 'application/xml; charset=UTF-8',
+        'Cache-Control' => 'public, max-age=3600',
     ]);
 });
 
@@ -105,14 +154,40 @@ Route::post('/logout', function (Request $request) {
 Route::get('/register', [RegisteredUserController::class, 'create'])->name('register');
 Route::post('/register', [RegisteredUserController::class, 'store']);
 
+// Fallback path /platform-ops untuk testing lokal (http://127.0.0.1:8000/platform-ops).
+// Di produksi, set OPS_SUBDOMAIN_ONLY=true di .env agar hanya bisa diakses via https://ops.tepathr.id.
+if (! filter_var(env('OPS_SUBDOMAIN_ONLY', false), FILTER_VALIDATE_BOOLEAN)) {
+    Route::prefix('platform-ops')->middleware(ForceNoIndexHeader::class)->group(function () {
+        Route::get('/login', [PlatformOpsController::class, 'showLogin'])->name('ops.login');
+        Route::post('/login', [PlatformOpsController::class, 'login']);
+        Route::post('/logout', [PlatformOpsController::class, 'logout']);
+
+        Route::middleware(EnsurePlatformAdmin::class)->group(function () {
+            Route::get('/', [PlatformOpsController::class, 'dashboard'])->name('ops.dashboard');
+            Route::post('/zones', [PlatformOpsController::class, 'storeZone']);
+            Route::put('/zones/{id}', [PlatformOpsController::class, 'updateZone'])->whereNumber('id');
+            Route::post('/zones/{id}/test', [PlatformOpsController::class, 'testZone'])->whereNumber('id');
+            Route::post('/zones/{id}/set-primary', [PlatformOpsController::class, 'setPrimaryZone'])->whereNumber('id');
+            Route::post('/zones/migrate', [PlatformOpsController::class, 'migrateZone']);
+            Route::post('/backups/run', [PlatformOpsController::class, 'runBackup']);
+            Route::put('/tenants/{id}/zone', [PlatformOpsController::class, 'pinTenantZone'])->whereNumber('id');
+        });
+    });
+}
+
+// Signed Private Media Gateway (siap diproksi via https://cdn.tepathr.id/media/private/{uuid})
+Route::get('/media/private/{uuid}', [PlatformOpsController::class, 'streamPrivateMedia'])
+    ->middleware(ForceNoIndexHeader::class)
+    ->name('media.private.show');
+
 // Halaman operator platform: terbuka di APP_ENV=local, wajib login + PLATFORM_ADMIN_EMAILS di production.
-Route::middleware(EnsurePlatformAdmin::class)->group(function () {
+Route::middleware([ForceNoIndexHeader::class, EnsurePlatformAdmin::class])->group(function () {
     Route::get('/registration-orders', [RegistrationOrderController::class, 'index']);
     Route::post('/registration-orders/{order}/approve', [RegistrationOrderController::class, 'approve']);
     Route::post('/registration-orders/{order}/reject', [RegistrationOrderController::class, 'reject']);
 });
 
-Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class])->group(function () {
+Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, ForceNoIndexHeader::class])->group(function () {
     // Shared Workspace & Branch Switcher (accessible by HR, Manager, and Finance portals)
     Route::post('switch-workspace', [HrPortalController::class, 'switchWorkspace']);
 

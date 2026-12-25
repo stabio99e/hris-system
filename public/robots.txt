@@ -1,2 +1,14 @@
 User-agent: *
-Disallow:
+Allow: /
+Disallow: /portal/
+Disallow: /platform-ops
+Disallow: /registration-orders
+Disallow: /media/private
+Disallow: /api/
+Disallow: /login
+Disallow: /register
+Disallow: /css
+Disallow: /js
+Disallow: /fonts
+
+Sitemap: /sitemap.xml
