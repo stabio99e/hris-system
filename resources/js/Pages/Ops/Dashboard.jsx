@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import OpsBlogManager from '../../Components/OpsBlogManager';
+
+const OpsBlogManager = lazy(() => import('../../Components/OpsBlogManager'));
 
 const NAV_ITEMS = [
     {
@@ -1053,13 +1054,15 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id`}
                     )}
 
                     {activeTab === 'blog' && (
-                        <OpsBlogManager
-                            opsBasePath={opsBasePath}
-                            articles={blog.articles || []}
-                            categories={blog.categories || []}
-                            tags={blog.tags || []}
-                            geminiConfigured={!!blog.geminiConfigured}
-                        />
+                        <Suspense fallback={<div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">Memuat editor blog...</div>}>
+                            <OpsBlogManager
+                                opsBasePath={opsBasePath}
+                                articles={blog.articles || []}
+                                categories={blog.categories || []}
+                                tags={blog.tags || []}
+                                geminiConfigured={!!blog.geminiConfigured}
+                            />
+                        </Suspense>
                     )}
                 </main>
             </div>
