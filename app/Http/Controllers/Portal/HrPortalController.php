@@ -279,7 +279,12 @@ class HrPortalController extends Controller
         $companyId = app('currentCompanyId');
         $data = $request->validate($this->employeeService->rules($companyId));
 
-        $this->employeeService->create($companyId, $data);
+        $employee = $this->employeeService->create($companyId, $data);
+
+        app(\App\Services\AuditLogService::class)->record('employee.created', 'Employee', $employee->id, null, [
+            'employee_code' => $employee->employee_code,
+            'full_name' => $employee->full_name,
+        ], (int) $companyId, $employee->branch_id);
 
         return back()->with('success', 'Karyawan berhasil ditambahkan.');
     }
@@ -292,6 +297,11 @@ class HrPortalController extends Controller
         $data = $request->validate($this->employeeService->rules(app('currentCompanyId'), $employee->id));
 
         $this->employeeService->update($employee, $data);
+
+        app(\App\Services\AuditLogService::class)->record('employee.updated', 'Employee', $employee->id, null, [
+            'employee_code' => $employee->employee_code,
+            'full_name' => $employee->full_name,
+        ], $employee->company_id, $employee->branch_id);
 
         return back()->with('success', 'Data karyawan berhasil diperbarui.');
     }
@@ -664,6 +674,12 @@ class HrPortalController extends Controller
 
         $company->update($updatePayload);
 
+        app(\App\Services\AuditLogService::class)->record('career_portal.updated', 'Company', $companyId, null, [
+            'slug' => $updatePayload['slug'] ?? $company->slug,
+            'enabled' => $settings['career_enabled'],
+            'template' => $settings['career_template'],
+        ], $companyId);
+
         return back()->with('success', $slugLocked
             ? 'Pengaturan tampilan Portal Karir berhasil disimpan.'
             : 'Subdomain Portal Karir berhasil disimpan & dikunci permanen.');
@@ -693,12 +709,17 @@ class HrPortalController extends Controller
 
         $data['slug'] = $this->generateUniqueJobSlug($companyId, $data['title']);
 
-        DB::table('job_postings')->insert(array_merge($data, [
+        $jobId = DB::table('job_postings')->insertGetId(array_merge($data, [
             'company_id' => $companyId,
             'published_at' => $data['status'] === 'open' ? now() : null,
             'created_at' => now(),
             'updated_at' => now(),
         ]));
+
+        app(\App\Services\AuditLogService::class)->record('job_posting.created', 'JobPosting', $jobId, null, [
+            'title' => $data['title'],
+            'status' => $data['status'],
+        ], $companyId);
 
         return redirect('/portal/hr/recruitment')->with('success', 'Lowongan berhasil dibuat.');
     }
@@ -739,6 +760,11 @@ class HrPortalController extends Controller
             ->where('id', $id)
             ->where('company_id', $companyId)
             ->update(array_merge($data, ['updated_at' => now()]));
+
+        app(\App\Services\AuditLogService::class)->record('job_posting.updated', 'JobPosting', $id, null, [
+            'title' => $data['title'],
+            'status' => $data['status'],
+        ], $companyId);
 
         return redirect('/portal/hr/recruitment')->with('success', 'Lowongan berhasil diperbarui.');
     }
@@ -804,6 +830,11 @@ class HrPortalController extends Controller
             ->where('id', $id)
             ->where('company_id', $companyId)
             ->update($update);
+
+        app(\App\Services\AuditLogService::class)->record('application.stage_changed', 'JobApplication', $id, null, [
+            'stage' => $data['stage'],
+            'applicant' => $appRow->full_name,
+        ], $companyId);
 
         return back()->with('success', $data['stage'] === 'hired'
             ? 'Kandidat berstatus Hired. Link onboarding siap dibagikan.'
@@ -890,6 +921,12 @@ class HrPortalController extends Controller
                 'updated_at' => now(),
             ]);
 
+        app(\App\Services\AuditLogService::class)->record('application.migrated_to_employee', 'Employee', $employee->id, null, [
+            'application_id' => $id,
+            'employee_code' => $employee->employee_code,
+            'full_name' => $employee->full_name,
+        ], $companyId, $employee->branch_id);
+
         return back()->with('success', "Data {$employee->full_name} berhasil dimigrasikan ke Data Karyawan ({$employee->employee_code}).");
     }
 
@@ -921,6 +958,10 @@ class HrPortalController extends Controller
                 'onboarding_revision_requested_at' => now(),
                 'updated_at' => now(),
             ]);
+
+        app(\App\Services\AuditLogService::class)->record('application.onboarding_revision_requested', 'JobApplication', $id, null, [
+            'revision_note' => trim($data['revision_note']),
+        ], $companyId);
 
         return back()->with('success', 'Permintaan revisi dikirim. Link onboarding aktif kembali untuk kandidat.');
     }

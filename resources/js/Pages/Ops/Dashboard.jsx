@@ -25,6 +25,11 @@ const NAV_ITEMS = [
         icon: 'M6.75 7.5l3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0021 18V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v12a2.25 2.25 0 002.25 2.25z',
     },
     {
+        id: 'audit',
+        label: 'Audit Logs',
+        icon: 'M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z',
+    },
+    {
         id: 'security',
         label: 'Keamanan & CDN',
         icon: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z',
@@ -59,6 +64,7 @@ export default function OpsDashboard({
     zones = [],
     tenants = [],
     backupLogs = [],
+    auditLogs = [],
     s3DriverInstalled = false,
     blog = { articles: [], categories: [], tags: [], geminiConfigured: false },
     security = {},
@@ -70,7 +76,7 @@ export default function OpsDashboard({
     const [activeTab, setActiveTab] = useState(() => {
         if (typeof window !== 'undefined') {
             const tabParam = new URLSearchParams(window.location.search).get('tab');
-            if (['overview', 'zones', 'backups', 'logs', 'security'].includes(tabParam)) {
+            if (['overview', 'zones', 'backups', 'logs', 'audit', 'security', 'blog'].includes(tabParam)) {
                 return tabParam;
             }
         }
@@ -78,6 +84,7 @@ export default function OpsDashboard({
     });
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [tenantSearch, setTenantSearch] = useState('');
+    const [auditSearch, setAuditSearch] = useState('');
     const [logLevelFilter, setLogLevelFilter] = useState('ALL');
     const [logSearch, setLogSearch] = useState('');
     const [expandedLogId, setExpandedLogId] = useState(null);
@@ -250,6 +257,19 @@ export default function OpsDashboard({
         (acc, d) => acc + Number(d[chartMetric] || 0),
         0
     );
+
+    const filteredAuditLogs = (auditLogs || []).filter((log) => {
+        const q = auditSearch.trim().toLowerCase();
+        if (!q) return true;
+        return (
+            (log.action || '').toLowerCase().includes(q) ||
+            (log.auditable_type || '').toLowerCase().includes(q) ||
+            (log.company_name || '').toLowerCase().includes(q) ||
+            (log.user_name || '').toLowerCase().includes(q) ||
+            (log.user_email || '').toLowerCase().includes(q) ||
+            (log.ip_address || '').toLowerCase().includes(q)
+        );
+    });
 
     const filteredTenants = tenants.filter((t) => {
         const q = tenantSearch.trim().toLowerCase();
@@ -1004,6 +1024,97 @@ export default function OpsDashboard({
                                             );
                                         })
                                     )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB 4B: AUDIT LOGS (DATABASE) */}
+                    {activeTab === 'audit' && (
+                        <div className="space-y-4">
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                <div className="text-xs text-slate-600">
+                                    <div className="font-bold text-[#0A1E46]">Audit Logs Aktivitas Tenant &amp; Sistem (Tabel audit_logs)</div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">
+                                        Menampilkan maks. 150 aktivitas terbaru lintas perusahaan ({auditLogs.length} tercatat)
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        type="text"
+                                        value={auditSearch}
+                                        onChange={(e) => setAuditSearch(e.target.value)}
+                                        placeholder="Cari aksi, perusahaan, user, IP..."
+                                        className="w-full md:w-72 px-3 py-1.5 rounded-lg border border-[#D4E0F2] text-xs focus:outline-none focus:border-[#0E3A8F]"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleRefreshMetrics}
+                                        disabled={refreshing}
+                                        className="px-3.5 py-2 rounded-xl border border-[#D4E0F2] bg-white hover:bg-[#F4F7FC] text-xs font-semibold text-[#0E3A8F] disabled:opacity-50 shrink-0"
+                                    >
+                                        {refreshing ? 'Memuat...' : 'Refresh'}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] overflow-hidden">
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left border-collapse text-xs">
+                                        <thead className="bg-[#F8FAFD] text-slate-500 uppercase text-[10px] border-b border-[#E8EFFA]">
+                                            <tr>
+                                                <th className="px-4 py-3">Waktu</th>
+                                                <th className="px-4 py-3">Perusahaan</th>
+                                                <th className="px-4 py-3">Aktor &amp; IP</th>
+                                                <th className="px-4 py-3">Aksi</th>
+                                                <th className="px-4 py-3">Entitas</th>
+                                                <th className="px-4 py-3">Detail Perubahan</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#EEF3FA]">
+                                            {filteredAuditLogs.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan="6" className="px-4 py-10 text-center text-slate-400">
+                                                        Belum ada aktivitas tercatat di tabel audit_logs.
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                filteredAuditLogs.map((log) => (
+                                                    <tr key={log.id} className="hover:bg-[#F8FAFD]">
+                                                        <td className="px-4 py-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                                                            {String(log.created_at || '').slice(0, 19)}
+                                                        </td>
+                                                        <td className="px-4 py-3 font-semibold text-[#0A1E46]">
+                                                            {log.company_name || `Company #${log.company_id}`}
+                                                        </td>
+                                                        <td className="px-4 py-3">
+                                                            <div className="font-medium text-slate-800">{log.user_name || 'Publik / Tamu'}</div>
+                                                            <div className="text-[10px] text-slate-400 font-mono">
+                                                                {log.user_email || '-'} &bull; {log.ip_address || '-'}
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-4 py-3">
+                                                            <span className="px-2 py-0.5 rounded-md bg-[#EEF3FC] text-[#0E3A8F] font-mono text-[11px] font-bold">
+                                                                {log.action}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-4 py-3 font-mono text-[11px] text-slate-600">
+                                                            {log.auditable_type} #{log.auditable_id}
+                                                        </td>
+                                                        <td className="px-4 py-3 max-w-xs">
+                                                            {log.new_values ? (
+                                                                <code className="text-[10px] text-slate-600 bg-slate-50 px-2 py-1 rounded block truncate" title={JSON.stringify(log.new_values)}>
+                                                                    {JSON.stringify(log.new_values)}
+                                                                </code>
+                                                            ) : (
+                                                                <span className="text-slate-400">-</span>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                ))
+                                            )}
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         </div>
