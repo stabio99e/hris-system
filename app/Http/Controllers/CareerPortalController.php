@@ -458,7 +458,7 @@ class CareerPortalController extends Controller
             return back()->withErrors(['email' => 'Email Anda sudah terdaftar melamar pada posisi ini.']);
         }
 
-        DB::table('job_applications')->insert([
+        $applicationId = DB::table('job_applications')->insertGetId([
             'company_id' => $company->id,
             'job_posting_id' => $job->id,
             'applicant_id' => $applicantId,
@@ -468,6 +468,12 @@ class CareerPortalController extends Controller
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        app(\App\Services\AuditLogService::class)->record('application.submitted', 'JobApplication', $applicationId, null, [
+            'job_title' => $job->title,
+            'applicant' => $data['full_name'],
+            'email' => $data['email'],
+        ], $company->id);
 
         return back()->with('success', "Lamaran Anda untuk posisi {$job->title} berhasil dikirim ke {$company->name}.");
     }
@@ -615,6 +621,11 @@ class CareerPortalController extends Controller
                 'onboarding_revision_note' => null,
                 'updated_at' => now(),
             ]);
+
+        app(\App\Services\AuditLogService::class)->record('application.onboarding_submitted', 'JobApplication', $row->id, null, [
+            'full_name' => $data['full_name'],
+            'email' => $data['email'],
+        ], $company->id);
 
         return back()->with('success', 'Data karyawan Anda berhasil dikirim! Tim HR akan memverifikasi dan memigrasikan data Anda.');
     }

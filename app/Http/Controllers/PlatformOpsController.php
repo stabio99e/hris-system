@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsurePlatformAdmin;
+use App\Services\AuditLogService;
 use App\Services\BlogService;
 use App\Services\StorageZoneService;
 use Illuminate\Http\RedirectResponse;
@@ -21,6 +22,7 @@ class PlatformOpsController extends Controller
     public function __construct(
         private readonly StorageZoneService $storageZoneService,
         private readonly BlogService $blogService,
+        private readonly AuditLogService $auditLogService,
     ) {}
 
     public function showLogin(Request $request): Response|RedirectResponse
@@ -125,6 +127,7 @@ class PlatformOpsController extends Controller
             'zones' => $data['zones'],
             'tenants' => $data['tenants'],
             'backupLogs' => $data['backupLogs'],
+            'auditLogs' => $this->auditLogService->recentForOps(150),
             's3DriverInstalled' => $data['s3DriverInstalled'],
             'blog' => [
                 'articles' => $this->blogService->listAdminArticles(),
@@ -335,6 +338,10 @@ class PlatformOpsController extends Controller
             'updated_at' => now(),
         ]);
 
+        $this->auditLogService->record('tenant.zone_pinned', 'Company', $companyId, null, [
+            'pinned_storage_zone_id' => $zoneId,
+        ], $companyId);
+
         return back()->with('success', $zoneId
             ? 'Zona penyimpanan khusus untuk perusahaan ini berhasil diperbarui.'
             : 'Perusahaan dikembalikan ke routing zona otomatis.');
@@ -352,6 +359,11 @@ class PlatformOpsController extends Controller
             'max_employees' => $data['max_employees'] ?: null,
             'updated_at' => now(),
         ]);
+
+        $this->auditLogService->record('tenant.plan_updated', 'Company', $companyId, null, [
+            'subscription_plan' => $data['subscription_plan'],
+            'max_employees' => $data['max_employees'] ?: null,
+        ], $companyId);
 
         $label = app(\App\Services\PricingService::class)->planDisplayName($data['subscription_plan']);
 
