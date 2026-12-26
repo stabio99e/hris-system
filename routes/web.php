@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\BlogController;
+use App\Http\Controllers\CareerPortalController;
 use App\Http\Controllers\Portal\FinancePortalController;
 use App\Http\Controllers\Portal\HrPortalController;
 use App\Http\Controllers\Portal\ManagerPortalController;
@@ -60,6 +61,21 @@ if ($opsDomain !== '') {
         });
     });
 }
+
+// Wildcard Subdomain Career Portal per Perusahaan (mis. https://perusahaan-a.tepathr.id)
+$appHost = parse_url((string) config('app.url', 'https://tepathr.id'), PHP_URL_HOST) ?: 'tepathr.id';
+$rootDomain = preg_replace('/^www\./', '', $appHost);
+if ($rootDomain !== '' && ! in_array($rootDomain, ['localhost', '127.0.0.1'], true)) {
+    Route::domain('{careerSlug}.' . $rootDomain)
+        ->where(['careerSlug' => '^(?!www$|ops$|cdn$|api$|account$|mail$)[a-z0-9-]+$'])
+        ->group(function () {
+            Route::get('/', [CareerPortalController::class, 'index']);
+            Route::post('/apply/{jobId}', [CareerPortalController::class, 'apply'])->whereNumber('jobId');
+        });
+}
+
+Route::get('/karir/{careerSlug}', [CareerPortalController::class, 'index'])->where('careerSlug', '[a-z0-9-]+');
+Route::post('/karir/{careerSlug}/apply/{jobId}', [CareerPortalController::class, 'apply'])->where(['careerSlug' => '[a-z0-9-]+', 'jobId' => '[0-9]+']);
 
 Route::get('/', function (PricingService $pricingService) {
     return Inertia::render('Landing', [
@@ -340,9 +356,12 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
 
         Route::middleware(EnsurePlanFeature::class . ':recruitment')->group(function () {
             Route::get('recruitment', [HrPortalController::class, 'recruitment']);
+            Route::post('recruitment/career-config', [HrPortalController::class, 'saveCareerConfig']);
             Route::post('recruitment', [HrPortalController::class, 'storeRecruitment']);
             Route::put('recruitment/{id}', [HrPortalController::class, 'updateRecruitment'])->whereNumber('id');
             Route::delete('recruitment/{id}', [HrPortalController::class, 'destroyRecruitment'])->whereNumber('id');
+            Route::post('recruitment/applications/{id}/stage', [HrPortalController::class, 'updateApplicationStage'])->whereNumber('id');
+            Route::get('recruitment/applications/{id}/resume', [HrPortalController::class, 'downloadApplicantResume'])->whereNumber('id');
         });
 
         Route::get('organization', [HrPortalController::class, 'organization']);
@@ -424,6 +443,7 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
         Route::delete('documents/categories/{id}', [HrPortalController::class, 'destroyDocumentCategory'])->whereNumber('id');
         Route::post('documents/requests/{id}/process', [HrPortalController::class, 'processDocumentRequest'])->whereNumber('id');
         Route::get('reports', [HrPortalController::class, 'reports']);
+        Route::get('reports/attendance-csv', [HrPortalController::class, 'exportAttendanceReport']);
         Route::get('roles', [HrPortalController::class, 'roles']);
         Route::post('roles', [HrPortalController::class, 'storeRole']);
         Route::post('roles/{id}/permissions', [HrPortalController::class, 'updateRolePermissions'])->whereNumber('id');

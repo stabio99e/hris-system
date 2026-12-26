@@ -101,12 +101,53 @@ class HrPortalController extends Controller
                 return $row;
             });
 
+        $latestPayroll = PayrollRun::latest()->first(['period_month', 'period_year', 'status', 'total_net']);
+
+        $lateToday = DB::table('attendances')
+            ->where('company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+            ->whereDate('date', now('Asia/Jakarta')->toDateString())
+            ->where('status', 'late')
+            ->count();
+
+        $pendingLeaves = DB::table('leave_requests')
+            ->join('employees', 'employees.id', '=', 'leave_requests.employee_id')
+            ->where('leave_requests.company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('employees.branch_id', $branchId))
+            ->where('leave_requests.status', 'pending')
+            ->count();
+
+        $pendingDocuments = \Illuminate\Support\Facades\Schema::hasTable('document_requests')
+            ? DB::table('document_requests')
+                ->join('employees', 'employees.id', '=', 'document_requests.employee_id')
+                ->where('document_requests.company_id', $companyId)
+                ->when($branchId, fn ($q) => $q->where('employees.branch_id', $branchId))
+                ->where('document_requests.status', 'pending')
+                ->count()
+            : 0;
+
+        $pendingTrainingClaims = \Illuminate\Support\Facades\Schema::hasTable('training_late_claims')
+            ? DB::table('training_late_claims')
+                ->join('employees', 'employees.id', '=', 'training_late_claims.employee_id')
+                ->where('training_late_claims.company_id', $companyId)
+                ->when($branchId, fn ($q) => $q->where('employees.branch_id', $branchId))
+                ->where('training_late_claims.status', 'pending')
+                ->count()
+            : 0;
+
         return Inertia::render('Hr/HrDashboard', [
             'stats' => [
                 'total_employees' => $totalEmployees,
                 'present_today' => $presentToday,
+                'late_today' => $lateToday,
                 'open_jobs' => DB::table('job_postings')->where('company_id', $companyId)->where('status', 'open')->count(),
-                'payroll_status' => PayrollRun::latest()->value('status') ?? 'Draft',
+                'payroll_status' => $latestPayroll?->status ?? 'Draft',
+                'payroll_period' => $latestPayroll ? ($latestPayroll->period_month . '/' . $latestPayroll->period_year) : '-',
+                'payroll_net' => (float) ($latestPayroll?->total_net ?? 0),
+                'pending_leaves' => $pendingLeaves,
+                'pending_documents' => $pendingDocuments,
+                'pending_training_claims' => $pendingTrainingClaims,
+                'today_label' => now('Asia/Jakarta')->locale('id')->translatedFormat('l, d M Y'),
             ],
             'attendanceTrend' => $trend,
             'statusDistribution' => [
@@ -381,31 +422,130 @@ class HrPortalController extends Controller
 
     public function recruitment(): Response
     {
-        $jobs = DB::table('job_postings')->where('company_id', app('currentCompanyId'))->whereNull('deleted_at')->latest()->get();
-        return Inertia::render('Hr/Recruitment', ['jobs' => $jobs]);
+        $companyId = (int) app('currentCompanyId');
+        $company = Company::withoutGlobalScopes()->find($companyId);
+        $settings = is_array($company?->settings) ? $company->settings : [];
+        $careerEnabled = array_key_exists('career_enabled', $settings) ? (bool) $settings['career_enabled'] : true;
+        $careerSlug = (string) ($company?->slug ?: \Illuminate\Support\Str::slug((string) ($company?->name ?? 'perusahaan')));
+
+        $appHost = parse_url((string) config('app.url', 'https://tepathr.id'), PHP_URL_HOST) ?: 'tepathr.id';
+        $rootHost = preg_replace('/^www\./', '', $appHost);
+        $scheme = app()->environment('production') ? 'https' : (request()->getScheme() ?: 'http');
+
+        $jobs = DB::table('job_postings')
+            ->leftJoin('branches', 'branches.id', '=', 'job_postings.branch_id')
+            ->leftJoin('departments', 'departments.id', '=', 'job_postings.department_id')
+            ->where('job_postings.company_id', $companyId)
+            ->whereNull('job_postings.deleted_at')
+            ->orderByDesc('job_postings.id')
+            ->get([
+                'job_postings.*',
+                'branches.name as branch_name',
+                'departments.name as department_name',
+            ]);
+
+        $applications = DB::table('job_applications')
+            ->join('applicants', 'applicants.id', '=', 'job_applications.applicant_id')
+            ->join('job_postings', 'job_postings.id', '=', 'job_applications.job_posting_id')
+            ->where('job_applications.company_id', $companyId)
+            ->orderByDesc('job_applications.id')
+            ->get([
+                'job_applications.id',
+                'job_applications.job_posting_id',
+                'job_applications.stage',
+                'job_applications.notes',
+                'job_applications.applied_at',
+                'job_postings.title as job_title',
+                'applicants.full_name',
+                'applicants.email',
+                'applicants.phone',
+                'applicants.linkedin_url',
+                'applicants.resume_url',
+            ]);
+
+        $branches = Branch::where('company_id', $companyId)->orderBy('name')->get(['id', 'name']);
+        $departments = DB::table('departments')->where('company_id', $companyId)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']);
+
+        return Inertia::render('Hr/Recruitment', [
+            'jobs' => $jobs,
+            'applications' => $applications,
+            'branches' => $branches,
+            'departments' => $departments,
+            'careerConfig' => [
+                'enabled' => $careerEnabled,
+                'slug' => $careerSlug,
+                'root_host' => $rootHost,
+                'subdomain_url' => "{$scheme}://{$careerSlug}.{$rootHost}",
+                'preview_url' => url("/karir/{$careerSlug}"),
+            ],
+        ]);
+    }
+
+    public function saveCareerConfig(Request $request): RedirectResponse
+    {
+        $companyId = (int) app('currentCompanyId');
+        $company = Company::withoutGlobalScopes()->findOrFail($companyId);
+
+        $data = $request->validate([
+            'slug' => [
+                'required',
+                'string',
+                'min:3',
+                'max:60',
+                'regex:/^[a-z0-9-]+$/',
+                Rule::notIn(['www', 'ops', 'cdn', 'api', 'account', 'mail', 'admin']),
+                Rule::unique('companies', 'slug')->ignore($company->id),
+            ],
+            'enabled' => 'required|boolean',
+        ], [
+            'slug.regex' => 'Subdomain hanya boleh huruf kecil, angka, dan tanda hubung (-).',
+            'slug.not_in' => 'Nama subdomain tersebut dicadangkan oleh sistem.',
+            'slug.unique' => 'Subdomain tersebut sudah digunakan perusahaan lain.',
+        ]);
+
+        $settings = is_array($company->settings) ? $company->settings : [];
+        $settings['career_enabled'] = (bool) $data['enabled'];
+
+        $company->update([
+            'slug' => strtolower($data['slug']),
+            'settings' => $settings,
+        ]);
+
+        return back()->with('success', 'Pengaturan subdomain Portal Karir berhasil disimpan.');
     }
 
     public function storeRecruitment(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'title' => 'required|string|max:255',
+            'branch_id' => 'nullable|integer',
+            'department_id' => 'nullable|integer',
+            'description' => 'nullable|string|max:5000',
+            'salary_min' => 'nullable|numeric|min:0',
+            'salary_max' => 'nullable|numeric|min:0',
             'employment_type' => 'required|in:full_time,part_time,contract,internship,freelance',
             'status' => 'required|in:draft,open,closed',
         ]);
 
         DB::table('job_postings')->insert(array_merge($data, [
             'company_id' => app('currentCompanyId'),
+            'published_at' => $data['status'] === 'open' ? now() : null,
             'created_at' => now(),
             'updated_at' => now(),
         ]));
 
-        return back();
+        return back()->with('success', 'Lowongan berhasil dibuat.');
     }
 
     public function updateRecruitment(Request $request, int $id): RedirectResponse
     {
         $data = $request->validate([
             'title' => 'required|string|max:255',
+            'branch_id' => 'nullable|integer',
+            'department_id' => 'nullable|integer',
+            'description' => 'nullable|string|max:5000',
+            'salary_min' => 'nullable|numeric|min:0',
+            'salary_max' => 'nullable|numeric|min:0',
             'employment_type' => 'required|in:full_time,part_time,contract,internship,freelance',
             'status' => 'required|in:draft,open,closed',
         ]);
@@ -415,7 +555,40 @@ class HrPortalController extends Controller
             ->where('company_id', app('currentCompanyId'))
             ->update(array_merge($data, ['updated_at' => now()]));
 
-        return back();
+        return back()->with('success', 'Lowongan berhasil diperbarui.');
+    }
+
+    public function updateApplicationStage(Request $request, int $id): RedirectResponse
+    {
+        $data = $request->validate([
+            'stage' => 'required|in:applied,screening,interview,offering,hired,rejected',
+        ]);
+
+        DB::table('job_applications')
+            ->where('id', $id)
+            ->where('company_id', app('currentCompanyId'))
+            ->update([
+                'stage' => $data['stage'],
+                'updated_at' => now(),
+            ]);
+
+        return back()->with('success', 'Tahap pelamar berhasil diperbarui.');
+    }
+
+    public function downloadApplicantResume(int $id): HttpResponse
+    {
+        $companyId = (int) app('currentCompanyId');
+        $row = DB::table('job_applications')
+            ->join('applicants', 'applicants.id', '=', 'job_applications.applicant_id')
+            ->where('job_applications.id', $id)
+            ->where('job_applications.company_id', $companyId)
+            ->first(['applicants.resume_url', 'applicants.full_name']);
+
+        abort_unless($row && ! empty($row->resume_url), 404, 'File CV tidak ditemukan.');
+        $fullPath = storage_path('app/private/' . ltrim((string) $row->resume_url, '/'));
+        abort_unless(is_file($fullPath), 404, 'File CV tidak ditemukan di penyimpanan.');
+
+        return response()->download($fullPath, 'CV-' . \Illuminate\Support\Str::slug($row->full_name) . '.' . pathinfo($fullPath, PATHINFO_EXTENSION));
     }
 
     public function destroyRecruitment(int $id): RedirectResponse
@@ -2276,13 +2449,145 @@ class HrPortalController extends Controller
         return back()->with('success', "Surat untuk pengajuan {$docReq->request_number} berhasil diterbitkan dan tersedia di aplikasi karyawan.");
     }
 
-    public function reports(): Response
+    public function reports(Request $request): Response
     {
-        return Inertia::render('Hr/ModuleOverview', [
-            'title' => 'Reports & Analytics',
-            'description' => 'Laporan kehadiran, turnover, dan rekap payroll.',
-            'items' => [],
-            'columns' => ['title' => 'Laporan', 'status' => 'Status'],
+        $companyId = (int) app('currentCompanyId');
+        $branchId = app()->bound('currentBranchId') && app('currentBranchId') ? (int) app('currentBranchId') : null;
+        $month = (int) ($request->query('month') ?: now('Asia/Jakarta')->month);
+        $year = (int) ($request->query('year') ?: now('Asia/Jakarta')->year);
+
+        $empBase = Employee::where('company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId));
+
+        $activeCount = (clone $empBase)->where('employment_status', '!=', 'resigned')->count();
+        $resignedMonthCount = (clone $empBase)
+            ->where('employment_status', 'resigned')
+            ->whereMonth('resign_date', $month)
+            ->whereYear('resign_date', $year)
+            ->count();
+
+        $attendanceSummary = DB::table('attendances')
+            ->join('employees', 'employees.id', '=', 'attendances.employee_id')
+            ->leftJoin('branches', 'branches.id', '=', 'employees.branch_id')
+            ->where('attendances.company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('employees.branch_id', $branchId))
+            ->whereMonth('attendances.date', $month)
+            ->whereYear('attendances.date', $year)
+            ->groupBy('employees.id', 'employees.employee_code', 'employees.full_name', 'branches.name')
+            ->orderBy('employees.full_name')
+            ->selectRaw("
+                employees.id as employee_id,
+                employees.employee_code,
+                employees.full_name,
+                COALESCE(branches.name, '-') as branch_name,
+                SUM(CASE WHEN attendances.status = 'present' THEN 1 ELSE 0 END) as present_days,
+                SUM(CASE WHEN attendances.status = 'late' THEN 1 ELSE 0 END) as late_days,
+                SUM(CASE WHEN attendances.status = 'wfh' THEN 1 ELSE 0 END) as wfh_days,
+                COUNT(*) as total_days
+            ")
+            ->get();
+
+        $overtimeByEmployee = DB::table('overtime_requests')
+            ->where('company_id', $companyId)
+            ->where('status', 'approved')
+            ->whereMonth('date', $month)
+            ->whereYear('date', $year)
+            ->groupBy('employee_id')
+            ->selectRaw('employee_id, SUM(duration_minutes) as total_minutes')
+            ->pluck('total_minutes', 'employee_id');
+
+        $attendanceRows = $attendanceSummary->map(function ($row) use ($overtimeByEmployee) {
+            $mins = (int) ($overtimeByEmployee[$row->employee_id] ?? 0);
+            return [
+                'employee_id' => (int) $row->employee_id,
+                'employee_code' => $row->employee_code,
+                'full_name' => $row->full_name,
+                'branch_name' => $row->branch_name,
+                'present_days' => (int) $row->present_days,
+                'late_days' => (int) $row->late_days,
+                'wfh_days' => (int) $row->wfh_days,
+                'total_days' => (int) $row->total_days,
+                'overtime_hours' => round($mins / 60, 1),
+            ];
+        })->values();
+
+        $payrollRuns = PayrollRun::where('company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where(function ($sub) use ($branchId) {
+                $sub->where('branch_id', $branchId)->orWhereNull('branch_id');
+            }))
+            ->where('period_year', $year)
+            ->orderByDesc('period_month')
+            ->get(['id', 'period_month', 'period_year', 'total_gross', 'total_deductions', 'total_net', 'status']);
+
+        $branchDistribution = DB::table('employees')
+            ->leftJoin('branches', 'branches.id', '=', 'employees.branch_id')
+            ->where('employees.company_id', $companyId)
+            ->where('employees.employment_status', '!=', 'resigned')
+            ->when($branchId, fn ($q) => $q->where('employees.branch_id', $branchId))
+            ->groupBy('branches.name')
+            ->selectRaw("COALESCE(branches.name, 'Tanpa Cabang') as branch_name, COUNT(*) as total")
+            ->orderByDesc('total')
+            ->get();
+
+        $totalPresentAll = (int) $attendanceRows->sum('total_days');
+        $totalLateAll = (int) $attendanceRows->sum('late_days');
+        $totalOvertimeHours = round($attendanceRows->sum('overtime_hours'), 1);
+
+        return Inertia::render('Hr/ReportsAnalytics', [
+            'filters' => ['month' => $month, 'year' => $year],
+            'summary' => [
+                'active_employees' => $activeCount,
+                'resigned_month' => $resignedMonthCount,
+                'total_checkins' => $totalPresentAll,
+                'total_late' => $totalLateAll,
+                'total_overtime_hours' => $totalOvertimeHours,
+                'year_net_payroll' => (float) $payrollRuns->sum('total_net'),
+            ],
+            'attendanceRows' => $attendanceRows,
+            'payrollRuns' => $payrollRuns,
+            'branchDistribution' => $branchDistribution,
+        ]);
+    }
+
+    public function exportAttendanceReport(Request $request): HttpResponse
+    {
+        $companyId = (int) app('currentCompanyId');
+        $branchId = app()->bound('currentBranchId') && app('currentBranchId') ? (int) app('currentBranchId') : null;
+        $month = (int) ($request->query('month') ?: now('Asia/Jakarta')->month);
+        $year = (int) ($request->query('year') ?: now('Asia/Jakarta')->year);
+
+        $rows = DB::table('attendances')
+            ->join('employees', 'employees.id', '=', 'attendances.employee_id')
+            ->leftJoin('branches', 'branches.id', '=', 'employees.branch_id')
+            ->where('attendances.company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('employees.branch_id', $branchId))
+            ->whereMonth('attendances.date', $month)
+            ->whereYear('attendances.date', $year)
+            ->groupBy('employees.employee_code', 'employees.full_name', 'branches.name')
+            ->orderBy('employees.full_name')
+            ->selectRaw("
+                employees.employee_code,
+                employees.full_name,
+                COALESCE(branches.name, '-') as branch_name,
+                SUM(CASE WHEN attendances.status = 'present' THEN 1 ELSE 0 END) as present_days,
+                SUM(CASE WHEN attendances.status = 'late' THEN 1 ELSE 0 END) as late_days,
+                SUM(CASE WHEN attendances.status = 'wfh' THEN 1 ELSE 0 END) as wfh_days,
+                COUNT(*) as total_days
+            ")
+            ->get();
+
+        $handle = fopen('php://temp', 'r+');
+        fputcsv($handle, ['NIK / Kode', 'Nama Karyawan', 'Cabang', 'Tepat Waktu', 'Terlambat', 'WFH', 'Total Hadir']);
+        foreach ($rows as $r) {
+            fputcsv($handle, [$r->employee_code, $r->full_name, $r->branch_name, $r->present_days, $r->late_days, $r->wfh_days, $r->total_days]);
+        }
+        rewind($handle);
+        $csv = "\xEF\xBB\xBF" . (stream_get_contents($handle) ?: '');
+        fclose($handle);
+
+        return response($csv, 200, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => sprintf('attachment; filename="rekap-absensi-%04d-%02d.csv"', $year, $month),
         ]);
     }
 

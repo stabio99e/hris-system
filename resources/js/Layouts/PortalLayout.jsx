@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 
 const ICON_PATHS = {
     dashboard: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z',
@@ -50,43 +50,43 @@ const PORTAL_MENUS = {
     ],
     hr: [
         {
-            group: 'Overview',
+            group: 'Utama',
             items: [
-                { label: 'Ringkasan & Analitik', href: '/portal/hr/dashboard', icon: 'dashboard' },
-                { label: 'Reports & Analytics', href: '/portal/hr/reports', icon: 'chart', perm: 'hr.reports.view' },
+                { label: 'Dashboard HR', href: '/portal/hr/dashboard', icon: 'dashboard' },
+                { label: 'Laporan & Analitik', href: '/portal/hr/reports', icon: 'chart', perm: 'hr.reports.view' },
             ],
         },
         {
-            group: 'People',
+            group: 'Karyawan & Organisasi',
             items: [
-                { label: 'Employee Database', href: '/portal/hr/employees', icon: 'users', perm: 'hr.employees.manage' },
-                { label: 'Organization Structure', href: '/portal/hr/organization', icon: 'network', perm: 'hr.organization.manage' },
-                { label: 'Recruitment', href: '/portal/hr/recruitment', icon: 'briefcase', perm: 'hr.recruitment.manage', feature: 'recruitment', minPlan: 'Absensi' },
+                { label: 'Data Karyawan', href: '/portal/hr/employees', icon: 'users', perm: 'hr.employees.manage' },
+                { label: 'Struktur & Jabatan', href: '/portal/hr/organization', icon: 'network', perm: 'hr.organization.manage' },
+                { label: 'Rekrutmen', href: '/portal/hr/recruitment', icon: 'briefcase', perm: 'hr.recruitment.manage', feature: 'recruitment', minPlan: 'Absensi' },
             ],
         },
         {
-            group: 'Time & Payroll',
+            group: 'Kehadiran & Payroll',
             items: [
-                { label: 'Monitoring Absensi', href: '/portal/hr/attendances', icon: 'clock', perm: 'hr.attendances.view', feature: 'attendance', minPlan: 'Absensi' },
-                { label: 'Attendance Config', href: '/portal/hr/attendance-config', icon: 'settings', perm: 'hr.attendance_config.manage', feature: 'attendance', minPlan: 'Absensi' },
-                { label: 'Shift & Work Schedule', href: '/portal/hr/shifts', icon: 'calendar', perm: 'hr.shifts.manage', feature: 'shift', minPlan: 'Absensi' },
-                { label: 'Leave Policy', href: '/portal/hr/leave-policies', icon: 'shield', perm: 'hr.leave_policies.manage', feature: 'leave', minPlan: 'Absensi' },
-                { label: 'Payroll Processing', href: '/portal/hr/payroll', icon: 'wallet', perm: 'hr.payroll.run', feature: 'payroll', minPlan: 'Payroll' },
+                { label: 'Rekap Absensi', href: '/portal/hr/attendances', icon: 'clock', perm: 'hr.attendances.view', feature: 'attendance', minPlan: 'Absensi' },
+                { label: 'Lokasi & Aturan Absen', href: '/portal/hr/attendance-config', icon: 'settings', perm: 'hr.attendance_config.manage', feature: 'attendance', minPlan: 'Absensi' },
+                { label: 'Jadwal Shift', href: '/portal/hr/shifts', icon: 'calendar', perm: 'hr.shifts.manage', feature: 'shift', minPlan: 'Absensi' },
+                { label: 'Cuti & Izin', href: '/portal/hr/leave-policies', icon: 'shield', perm: 'hr.leave_policies.manage', feature: 'leave', minPlan: 'Absensi' },
+                { label: 'Payroll & 1721-A1', href: '/portal/hr/payroll', icon: 'wallet', perm: 'hr.payroll.run', feature: 'payroll', minPlan: 'Payroll' },
             ],
         },
         {
-            group: 'Growth & Docs',
+            group: 'Performa & Dokumen',
             items: [
-                { label: 'Performance Management', href: '/portal/hr/performance', icon: 'award', perm: 'hr.performance.manage', feature: 'performance', minPlan: 'Absensi' },
-                { label: 'Training Management', href: '/portal/hr/trainings', icon: 'award', perm: 'hr.trainings.manage', feature: 'training', minPlan: 'Absensi' },
-                { label: 'Document Management', href: '/portal/hr/documents', icon: 'document', perm: 'hr.documents.manage' },
+                { label: 'KPI & Performa', href: '/portal/hr/performance', icon: 'award', perm: 'hr.performance.manage', feature: 'performance', minPlan: 'Absensi' },
+                { label: 'Pelatihan & Sertifikasi', href: '/portal/hr/trainings', icon: 'award', perm: 'hr.trainings.manage', feature: 'training', minPlan: 'Absensi' },
+                { label: 'Dokumen & Surat', href: '/portal/hr/documents', icon: 'document', perm: 'hr.documents.manage' },
             ],
         },
         {
-            group: 'System',
+            group: 'Pengaturan Sistem',
             items: [
-                { label: 'User Roles & Permissions', href: '/portal/hr/roles', icon: 'shield', perm: 'hr.roles.manage' },
-                { label: 'Company Settings', href: '/portal/hr/settings', icon: 'settings', perm: 'hr.settings.manage' },
+                { label: 'Hak Akses (RBAC)', href: '/portal/hr/roles', icon: 'shield', perm: 'hr.roles.manage' },
+                { label: 'Pengaturan Perusahaan', href: '/portal/hr/settings', icon: 'settings', perm: 'hr.settings.manage' },
                 { label: 'Sampah (Trash)', href: '/portal/hr/trash', icon: 'trash', perm: 'hr.trash.manage' },
             ],
         },
@@ -138,6 +138,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [portalWidgetOpen, setPortalWidgetOpen] = useState(false);
     const [wsModalOpen, setWsModalOpen] = useState(false);
     const [wsTab, setWsTab] = useState('company');
     const [wsName, setWsName] = useState('');
@@ -156,13 +157,11 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
         }))
         .filter((g) => g.items.length > 0);
 
-    // Auto-open the group containing the active URL + Overview
+    // Buka semua grup menu secara default agar seluruh fitur langsung terlihat jelas
     const [openGroups, setOpenGroups] = useState(() => {
         const initial = {};
         groups.forEach((g) => {
-            if (g.group === 'Overview' || g.items.some((i) => url.startsWith(i.href))) {
-                initial[g.group] = true;
-            }
+            initial[g.group] = true;
         });
         return initial;
     });
@@ -186,6 +185,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
 
     return (
         <div className="h-screen overflow-hidden flex bg-[#F4F7FC] text-slate-900 font-sans antialiased">
+            <Head title={`TepatHR.ID - ${title}`} />
             {sidebarOpen && (
                 <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 z-30 bg-[#0A1E46]/45 lg:hidden" />
             )}
@@ -202,74 +202,49 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                                 className="h-8 w-auto object-contain"
                             />
                         </Link>
-                        <div className="flex items-center gap-1.5">
-                            {currentPlan?.label && (
-                                <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] whitespace-nowrap">
-                                    {currentPlan.label}
-                                </span>
-                            )}
-                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#EEF3FC] border border-[#D4E2FA] text-[#0E3A8F]">
-                                {portal}
-                            </span>
-                        </div>
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-[#EEF3FC] border border-[#D4E2FA] text-[#0E3A8F]">
+                            {portal}
+                        </span>
                     </div>
 
-                    {/* Workspace Switcher */}
-                    <div className="px-4 py-3.5 border-b border-[#E8EFFA] space-y-2.5 shrink-0">
-                        {accessiblePortals.length > 1 && (
-                            <div className={`grid gap-1 p-1 rounded-xl bg-[#F1F5FD] border border-[#DCE5F5] ${accessiblePortals.length >= 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                                {accessiblePortals.map((p) => {
-                                    const active = portal === p;
-                                    const label = p === 'hr' ? 'HR' : p === 'manager' ? 'Manager' : 'Finance';
-                                    return (
-                                        <Link
-                                            key={p}
-                                            href={`/portal/${p}/dashboard`}
-                                            className={`text-center py-1.5 rounded-lg text-[11px] font-bold transition ${
-                                                active
-                                                    ? 'bg-[#0E3A8F] text-white shadow-xs'
-                                                    : 'text-slate-600 hover:text-[#0E3A8F]'
-                                            }`}
-                                        >
-                                            {label}
-                                        </Link>
-                                    );
-                                })}
-                            </div>
-                        )}
-                        <div className="px-2.5 py-2 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5] flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-lg bg-[#0E3A8F] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
-                                {currentCompany?.name?.slice(0, 2).toUpperCase()}
-                            </span>
-                            {workspaces.length <= 1 && portal !== 'hr' ? (
-                                <span className="w-full text-xs font-bold text-[#0A1E46] truncate">
-                                    {currentCompany?.name}
+                    {/* Compact Company Switcher */}
+                    <div className="px-4 py-3 border-b border-[#E8EFFA] shrink-0">
+                        <div className="flex items-center gap-1.5">
+                            <div className="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5] flex items-center gap-2">
+                                <span className="w-6 h-6 rounded-lg bg-[#0E3A8F] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                                    {currentCompany?.name?.slice(0, 2).toUpperCase()}
                                 </span>
-                            ) : (
-                                <select
-                                    value={selectedCompany}
-                                    onChange={(e) => {
-                                        const cid = Number(e.target.value);
-                                        setSelectedCompany(cid);
-                                        router.post('/portal/switch-workspace', { company_id: cid });
-                                    }}
-                                    className="w-full bg-transparent text-xs font-bold text-[#0A1E46] focus:outline-none"
+                                {workspaces.length <= 1 && portal !== 'hr' ? (
+                                    <span className="w-full text-xs font-bold text-[#0A1E46] truncate">
+                                        {currentCompany?.name}
+                                    </span>
+                                ) : (
+                                    <select
+                                        value={selectedCompany}
+                                        onChange={(e) => {
+                                            const cid = Number(e.target.value);
+                                            setSelectedCompany(cid);
+                                            router.post('/portal/switch-workspace', { company_id: cid });
+                                        }}
+                                        className="w-full bg-transparent text-xs font-bold text-[#0A1E46] focus:outline-none truncate"
+                                    >
+                                        {workspaces.map((w) => (
+                                            <option key={w.id} value={w.id}>{w.name}</option>
+                                        ))}
+                                    </select>
+                                )}
+                            </div>
+                            {portal === 'hr' && hasPerm('hr.settings.manage') && (
+                                <button
+                                    type="button"
+                                    onClick={() => setWsModalOpen(true)}
+                                    title="Tambah Workspace / Cabang"
+                                    className="w-9 h-9 rounded-xl bg-[#EEF3FC] hover:bg-[#0E3A8F] text-[#0E3A8F] hover:text-white border border-[#DCE5F5] flex items-center justify-center font-bold text-base shrink-0 transition"
                                 >
-                                    {workspaces.map((w) => (
-                                        <option key={w.id} value={w.id}>{w.name}</option>
-                                    ))}
-                                </select>
+                                    +
+                                </button>
                             )}
                         </div>
-                        {portal === 'hr' && hasPerm('hr.settings.manage') && (
-                            <button
-                                type="button"
-                                onClick={() => setWsModalOpen(true)}
-                                className="block w-full text-center py-2 rounded-xl text-[11px] font-bold bg-[#0E3A8F] text-white hover:bg-[#0A2D73] transition shadow-xs"
-                            >
-                                + Workspace / Cabang
-                            </button>
-                        )}
                     </div>
 
                     {/* Collapsible Grouped Navigation */}
@@ -376,14 +351,14 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 shrink-0">
                         <button
                             type="button"
                             onClick={() => { setSearchQuery(''); setSearchOpen(true); }}
-                            className="hidden md:flex items-center justify-between gap-3 bg-[#F4F7FC] border border-[#DCE5F5] rounded-xl px-3.5 py-1.5 text-xs text-slate-500 w-56 hover:border-[#0E3A8F]/40 transition text-left"
+                            className="hidden md:flex items-center justify-between gap-3 bg-[#F4F7FC] border border-[#DCE5F5] rounded-xl px-3.5 py-1.5 text-xs text-slate-500 w-56 hover:border-[#0E3A8F]/40 transition text-left whitespace-nowrap"
                         >
                             <span>{portal === 'hr' ? 'Cari menu atau karyawan...' : 'Cari menu portal...'}</span>
-                            <kbd className="px-1.5 py-0.5 text-[10px] bg-white border border-[#DCE5F5] rounded text-[#0E3A8F] font-semibold">⌘K</kbd>
+                            <kbd className="px-1.5 py-0.5 text-[10px] bg-white border border-[#DCE5F5] rounded text-[#0E3A8F] font-semibold shrink-0">⌘K</kbd>
                         </button>
                         {!canAllBranches && allowedBranches.length <= 1 ? (
                             <div className="bg-[#F4F7FC] border border-[#DCE5F5] rounded-xl px-3 py-1.5 text-xs font-semibold text-[#0A1E46] flex items-center gap-1.5">
@@ -415,6 +390,63 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                 </header>
 
                 <main className="flex-1 p-6 overflow-y-auto">{children}</main>
+
+                {/* Floating Portal Switcher Widget (Bottom Right) */}
+                {accessiblePortals.length > 1 && (
+                    <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end">
+                        {portalWidgetOpen && (
+                            <div className="mb-2.5 w-60 bg-white rounded-2xl border border-[#DCE5F5] shadow-xl p-2 space-y-1">
+                                <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                                    Ganti Mode Portal
+                                </div>
+                                {accessiblePortals.map((p) => {
+                                    const active = portal === p;
+                                    const meta = p === 'hr'
+                                        ? { title: 'HR Portal', desc: 'Karyawan, absensi, shift & payroll' }
+                                        : p === 'manager'
+                                        ? { title: 'Manager Portal', desc: 'Tim cabang, cuti, lembur & KPI' }
+                                        : { title: 'Finance Portal', desc: 'Verifikasi payroll, expense & CSV' };
+                                    return (
+                                        <Link
+                                            key={p}
+                                            href={`/portal/${p}/dashboard`}
+                                            onClick={() => setPortalWidgetOpen(false)}
+                                            className={`flex items-center justify-between px-3 py-2.5 rounded-xl transition ${
+                                                active
+                                                    ? 'bg-[#0E3A8F] text-white'
+                                                    : 'hover:bg-[#F4F7FC] text-[#0A1E46]'
+                                            }`}
+                                        >
+                                            <div>
+                                                <div className="text-xs font-bold">{meta.title}</div>
+                                                <div className={`text-[10px] mt-0.5 ${active ? 'text-blue-100' : 'text-slate-500'}`}>
+                                                    {meta.desc}
+                                                </div>
+                                            </div>
+                                            {active && (
+                                                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                                            )}
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        <button
+                            type="button"
+                            onClick={() => setPortalWidgetOpen((v) => !v)}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#0A1E46] hover:bg-[#0E3A8F] text-white text-xs font-bold shadow-lg border border-white/15 transition"
+                        >
+                            <svg className="w-4 h-4 text-blue-200" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+                            </svg>
+                            <span>Mode: {portal === 'hr' ? 'HR' : portal === 'manager' ? 'Manager' : 'Finance'}</span>
+                            <svg className={`w-3.5 h-3.5 transition-transform ${portalWidgetOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5" />
+                            </svg>
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Global Modal Buat Workspace / Cabang */}

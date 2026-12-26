@@ -24,7 +24,7 @@ class EmployeeService
     public const STATUS_OPTIONS = ['probation', 'permanent', 'contract', 'internship', 'freelance', 'resigned'];
 
     public const TEMPLATE_COLUMNS = [
-        'employee_code', 'full_name', 'department_code', 'branch_code', 'email', 'phone',
+        'employee_code', 'full_name', 'department_code', 'position_code', 'manager_employee_code', 'branch_code', 'email', 'phone',
         'nik_ktp', 'npwp', 'ptkp_status', 'gender', 'birth_date', 'marital_status', 'address',
         'bpjs_kes_number', 'bpjs_tk_number', 'employment_status', 'join_date',
         'bank_name', 'bank_account_number', 'bank_account_holder', 'basic_salary',
@@ -335,7 +335,7 @@ class EmployeeService
     public function templateCsv(): string
     {
         $example = [
-            'IT-001', 'Budi Santoso', 'IT', 'HQ', 'budi@perusahaan.co.id', '081234567890',
+            'IT-001', 'Budi Santoso', 'IT', 'Software Engineer', 'MGR-001', 'HQ', 'budi@perusahaan.co.id', '081234567890',
             '3201010101900001', '12.345.678.9-012.000', 'K/1', 'male', '1990-01-01', 'married', 'Jl. Merdeka No. 1 Jakarta',
             '0001234567890', '12345678901', 'permanent', '2024-01-15',
             'BCA', '1234567890', 'Budi Santoso', '8000000',
@@ -378,13 +378,17 @@ class EmployeeService
         $branches = Branch::where('company_id', $companyId)->get();
         $defaultBranch = $branches->firstWhere('is_headquarters', true) ?? $branches->first();
         $departments = Department::where('company_id', $companyId)->get();
+        $positions = DB::table('positions')
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->get();
 
         $created = 0;
         $updated = 0;
         $errors = [];
         $line = 1;
 
-        DB::transaction(function () use ($handle, $delimiter, $header, $companyId, $branches, $defaultBranch, $departments, &$created, &$updated, &$errors, &$line) {
+        DB::transaction(function () use ($handle, $delimiter, $header, $companyId, $branches, $defaultBranch, $departments, $positions, &$created, &$updated, &$errors, &$line) {
             while (($row = fgetcsv($handle, 0, $delimiter)) !== false) {
                 $line++;
                 if (count(array_filter($row, fn ($v) => trim((string) $v) !== '')) === 0) {
@@ -404,6 +408,11 @@ class EmployeeService
                     ? $departments->first(fn ($d) => strcasecmp((string) $d->code, $deptKey) === 0 || strcasecmp($d->name, $deptKey) === 0)
                     : null;
 
+                $posKey = $raw['position_code'] ?? ($raw['position'] ?? null);
+                $position = $posKey
+                    ? $positions->first(fn ($p) => strcasecmp((string) $p->code, $posKey) === 0 || strcasecmp((string) $p->title, $posKey) === 0)
+                    : null;
+
                 if (! $branch) {
                     $errors[] = "Baris {$line}: cabang '{$branchKey}' tidak ditemukan.";
                     continue;
@@ -413,9 +422,22 @@ class EmployeeService
                     ->where('employee_code', $raw['employee_code'])
                     ->first();
 
+                $mgrKey = $raw['manager_employee_code'] ?? ($raw['manager_code'] ?? null);
+                $manager = null;
+                if ($mgrKey) {
+                    $manager = Employee::where('company_id', $companyId)
+                        ->where(function ($q) use ($mgrKey) {
+                            $q->where('employee_code', $mgrKey)->orWhere('full_name', $mgrKey);
+                        })
+                        ->when($existing, fn ($q) => $q->where('id', '!=', $existing->id))
+                        ->first();
+                }
+
                 $payload = [
                     'branch_id' => $branch->id,
                     'department_id' => $department?->id,
+                    'position_id' => $position?->id,
+                    'manager_id' => $manager?->id,
                     'employee_code' => $raw['employee_code'] ?? null,
                     'full_name' => $raw['full_name'] ?? null,
                     'email' => $raw['email'] ?: null,
