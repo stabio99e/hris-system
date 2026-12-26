@@ -14,7 +14,7 @@
         }
         $canonicalUrl = $isLanding ? $appUrl . '/' : ($appUrl . '/' . ltrim(request()->path(), '/'));
         $logoUrl = $appUrl . '/assets/logo/logo.png';
-        $ogImageUrl = $appUrl . '/assets/og/og-tepathr.jpg';
+        $ogImageUrl = $appUrl . '/assets/images/ilustrasi.jpg';
         $ogImageType = 'image/jpeg';
         $ogImageAlt = 'TepatHR.ID - Software HRIS & Payroll Modern untuk Bisnis Indonesia';
         $ogType = 'website';
