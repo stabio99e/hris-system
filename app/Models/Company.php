@@ -25,6 +25,11 @@ class Company extends Model
         'tax_id' => 'encrypted',
     ];
 
+    public function getLogoUrlAttribute(?string $value): ?string
+    {
+        return app(\App\Services\StorageZoneService::class)->resolveMediaUrl($value, 180);
+    }
+
     public function branches(): HasMany
     {
         return $this->hasMany(Branch::class)->withoutGlobalScope('company');

@@ -2,7 +2,27 @@ import React, { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
 
-export default function CompanySettings({ company, branches = [], limits = {}, activeEmployees = 0, nextRenewalAmount = 0, canRenew = true }) {
+const TEMPLATE_OPTIONS = [
+    {
+        id: 'classic',
+        name: 'Classic Corporate',
+        desc: 'Hero split dengan kartu ringkasan perusahaan & grid lowongan 2 kolom.',
+    },
+    {
+        id: 'modern',
+        name: 'Modern Job Board',
+        desc: 'Hero lembut dengan profil perusahaan, search bar kapsul, kategori pill & kartu modern.',
+    },
+    {
+        id: 'minimal',
+        name: 'Minimalist Editorial',
+        desc: 'Layout tipografis bersih dengan daftar lowongan memanjang yang mudah dipindai.',
+    },
+];
+
+const COLOR_PRESETS = ['#0E3A8F', '#0F766E', '#4338CA', '#B91C1C', '#0369A1', '#1E293B'];
+
+export default function CompanySettings({ company, branches = [], limits = {}, activeEmployees = 0, nextRenewalAmount = 0, canRenew = true, careerConfig = {} }) {
     const { flash = {}, workspaces = [], errors: pageErrors = {} } = usePage().props;
     const [showCompanyModal, setShowCompanyModal] = useState(false);
     const [showBranchModal, setShowBranchModal] = useState(false);
@@ -10,6 +30,26 @@ export default function CompanySettings({ company, branches = [], limits = {}, a
 
     const companyForm = useForm({ name: '', industry: '' });
     const importForm = useForm({ file: null });
+    const careerForm = useForm({
+        slug: careerConfig.slug || '',
+        enabled: careerConfig.enabled ?? true,
+        template: careerConfig.template || 'classic',
+        primary_color: careerConfig.primary_color || '#0E3A8F',
+        accent_color: careerConfig.accent_color || '#10B981',
+        hero_title: careerConfig.hero_title || '',
+        hero_subtitle: careerConfig.hero_subtitle || '',
+        about_company: careerConfig.about_company || '',
+        logo: null,
+    });
+
+    const submitCareerConfig = (e) => {
+        e.preventDefault();
+        careerForm.post('/portal/hr/recruitment/career-config', {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => careerForm.setData('logo', null),
+        });
+    };
     const branchForm = useForm({
         name: '',
         code: '',
@@ -160,6 +200,229 @@ export default function CompanySettings({ company, branches = [], limits = {}, a
                     </tbody>
                 </table>
             </div>
+
+            {/* Pengaturan Portal Karir Perusahaan */}
+            <form id="portal-karir" onSubmit={submitCareerConfig} className="bg-white rounded-xl border border-slate-200/80 p-5 mt-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 className="text-sm font-bold text-[#0A1E46]">Pengaturan Portal Karir Perusahaan</h2>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                            Atur subdomain, template tampilan, warna brand, dan teks sambutan portal karir di <span className="font-mono text-[#0E3A8F]">{careerForm.data.slug || 'perusahaan'}.{careerConfig.root_host || 'tepathr.id'}</span>.
+                        </p>
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0A1E46] cursor-pointer">
+                        <input
+                            type="checkbox"
+                            checked={!!careerForm.data.enabled}
+                            onChange={(e) => careerForm.setData('enabled', e.target.checked)}
+                            className="h-4 w-4 rounded border-slate-300 accent-[#0E3A8F]"
+                        />
+                        Aktifkan Portal Karir Publik
+                    </label>
+                </div>
+
+                <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <div className={`flex-1 min-w-[260px] flex items-center border rounded-xl overflow-hidden ${careerConfig.slug_locked ? 'border-slate-200 bg-slate-50' : 'border-slate-300 bg-white'}`}>
+                            <input
+                                type="text"
+                                required
+                                readOnly={!!careerConfig.slug_locked}
+                                disabled={!!careerConfig.slug_locked}
+                                value={careerForm.data.slug}
+                                onChange={(e) => careerForm.setData('slug', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                                placeholder="nama-perusahaan"
+                                className={`flex-1 px-3 py-2 text-xs font-mono focus:outline-none ${careerConfig.slug_locked ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
+                            />
+                            {careerConfig.slug_locked && (
+                                <span className="px-2.5 py-1 mr-1.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-700 shrink-0">
+                                    Terkunci Permanen
+                                </span>
+                            )}
+                            <span className="px-3 py-2 bg-slate-100 border-l border-slate-200 text-xs font-mono text-slate-500">
+                                .{careerConfig.root_host || 'tepathr.id'}
+                            </span>
+                        </div>
+                        <button
+                            type="submit"
+                            disabled={careerForm.processing}
+                            className="px-4 py-2 rounded-xl bg-[#0E3A8F] hover:bg-[#0A2D73] text-white text-xs font-bold transition"
+                        >
+                            {careerForm.processing ? 'Menyimpan...' : 'Simpan Pengaturan'}
+                        </button>
+                        {careerForm.data.enabled && (
+                            <>
+                                <a
+                                    href={careerConfig.preview_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                                >
+                                    Preview Portal Karir &rarr;
+                                </a>
+                                <a
+                                    href={careerConfig.subdomain_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="px-3.5 py-2 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5] text-xs font-semibold text-[#0E3A8F] hover:bg-[#EEF3FC]"
+                                >
+                                    Buka Subdomain
+                                </a>
+                            </>
+                        )}
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                        {careerConfig.slug_locked
+                            ? 'Subdomain sudah dikunci permanen setelah disimpan 1x agar URL yang terindeks mesin pencari (Google) tidak menjadi 404. Anda tetap dapat mengaktifkan/menonaktifkan portal atau mengubah tampilan.'
+                            : 'Perhatian: Subdomain hanya dapat diubah 1 kali saat penyimpanan pertama, setelah itu akan dikunci permanen untuk menjaga SEO & mencegah error 404.'}
+                    </p>
+                </div>
+
+                <div className="pt-4 border-t border-slate-100 space-y-4">
+                    <div>
+                        <div className="text-xs font-bold text-[#0A1E46] mb-2">Pilih Template Portal Karir</div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                            {TEMPLATE_OPTIONS.map((tpl) => {
+                                const selected = careerForm.data.template === tpl.id;
+                                return (
+                                    <button
+                                        key={tpl.id}
+                                        type="button"
+                                        onClick={() => careerForm.setData('template', tpl.id)}
+                                        className={`text-left p-3.5 rounded-xl border transition ${
+                                            selected
+                                                ? 'border-[#0E3A8F] bg-[#EEF3FC]/60 ring-1 ring-[#0E3A8F]'
+                                                : 'border-slate-200 bg-white hover:border-slate-300'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2 mb-1">
+                                            <span className="text-xs font-extrabold text-[#0A1E46]">{tpl.name}</span>
+                                            {selected && (
+                                                <span className="px-2 py-0.5 rounded-full bg-[#0E3A8F] text-white text-[10px] font-bold">
+                                                    Aktif
+                                                </span>
+                                            )}
+                                        </div>
+                                        <p className="text-[11px] text-slate-500 leading-relaxed">{tpl.desc}</p>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Warna Utama (Primary)</label>
+                            <div className="flex items-center gap-2">
+                                <input
+                                    type="color"
+                                    value={careerForm.data.primary_color}
+                                    onChange={(e) => careerForm.setData('primary_color', e.target.value)}
+                                    className="h-9 w-11 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
+                                />
+                                <input
+                                    type="text"
+                                    value={careerForm.data.primary_color}
+                                    onChange={(e) => careerForm.setData('primary_color', e.target.value)}
+                                    placeholder="#0E3A8F"
+                                    className="flex-1 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-mono uppercase"
+                                />
+                            </div>
+                            <div className="flex items-center gap-1.5 mt-1.5">
+                                {COLOR_PRESETS.map((c) => (
+                                    <button
+                                        key={c}
+                                        type="button"
+                                        onClick={() => careerForm.setData('primary_color', c)}
+                                        title={c}
+                                        className={`w-4 h-4 rounded-full border ${
+                                            careerForm.data.primary_color?.toUpperCase() === c ? 'ring-2 ring-offset-1 ring-slate-700 border-white' : 'border-slate-300'
+                                        }`}
+                                        style={{ backgroundColor: c }}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Warna Aksen (Accent)</label>
+                            <div className="flex items-center gap-2">
+                                <input
+                                    type="color"
+                                    value={careerForm.data.accent_color}
+                                    onChange={(e) => careerForm.setData('accent_color', e.target.value)}
+                                    className="h-9 w-11 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
+                                />
+                                <input
+                                    type="text"
+                                    value={careerForm.data.accent_color}
+                                    onChange={(e) => careerForm.setData('accent_color', e.target.value)}
+                                    placeholder="#10B981"
+                                    className="flex-1 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-mono uppercase"
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Judul Hero (Opsional)</label>
+                            <input
+                                type="text"
+                                value={careerForm.data.hero_title}
+                                onChange={(e) => careerForm.setData('hero_title', e.target.value)}
+                                placeholder="Default: Berkarya & Bertumbuh..."
+                                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">Subjudul Hero (Opsional)</label>
+                            <input
+                                type="text"
+                                value={careerForm.data.hero_subtitle}
+                                onChange={(e) => careerForm.setData('hero_subtitle', e.target.value)}
+                                placeholder="Default: Temukan peluang karir..."
+                                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="pt-2 space-y-4">
+                        <div className="flex flex-wrap items-center gap-4">
+                            {careerConfig.logo_url && (
+                                <img
+                                    src={careerConfig.logo_url}
+                                    alt={company?.name || 'Logo Perusahaan'}
+                                    className="h-12 w-12 rounded-xl object-contain border border-slate-200 p-1 bg-white"
+                                />
+                            )}
+                            <div className="flex-1 min-w-[240px]">
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Logo Perusahaan (Opsional, Maks. 3MB — disimpan di CDN Private)
+                                </label>
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(e) => careerForm.setData('logo', e.target.files?.[0] || null)}
+                                    className="w-full border border-slate-300 rounded-xl px-3 py-1.5 text-xs bg-white"
+                                />
+                            </div>
+                        </div>
+
+                        <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Tentang Perusahaan (Opsional — tampil di Portal Karir &amp; Tab Tentang Perusahaan)
+                            </label>
+                            <textarea
+                                rows="4"
+                                value={careerForm.data.about_company}
+                                onChange={(e) => careerForm.setData('about_company', e.target.value)}
+                                placeholder="Ceritakan profil singkat perusahaan, visi misi, budaya kerja, atau benefit untuk kandidat..."
+                                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs leading-relaxed"
+                            />
+                        </div>
+                    </div>
+                </div>
+            </form>
 
             {/* Modal Buat Workspace Perusahaan */}
             {showCompanyModal && (

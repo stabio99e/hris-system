@@ -70,12 +70,27 @@ if ($rootDomain !== '' && ! in_array($rootDomain, ['localhost', '127.0.0.1'], tr
         ->where(['careerSlug' => '^(?!www$|ops$|cdn$|api$|account$|mail$)[a-z0-9-]+$'])
         ->group(function () {
             Route::get('/', [CareerPortalController::class, 'index']);
+            Route::get('/lowongan/{jobSlug}', [CareerPortalController::class, 'show'])->where('jobSlug', '[a-z0-9-]+');
             Route::post('/apply/{jobId}', [CareerPortalController::class, 'apply'])->whereNumber('jobId');
+            Route::get('/onboarding/{token}', [CareerPortalController::class, 'showOnboarding'])
+                ->middleware(ForceNoIndexHeader::class)
+                ->where('token', '[a-zA-Z0-9-]+');
+            Route::post('/onboarding/{token}', [CareerPortalController::class, 'submitOnboarding'])
+                ->middleware(ForceNoIndexHeader::class)
+                ->where('token', '[a-zA-Z0-9-]+');
+            Route::get('/sitemap.xml', [CareerPortalController::class, 'sitemap']);
         });
 }
 
 Route::get('/karir/{careerSlug}', [CareerPortalController::class, 'index'])->where('careerSlug', '[a-z0-9-]+');
+Route::get('/karir/{careerSlug}/lowongan/{jobSlug}', [CareerPortalController::class, 'show'])->where(['careerSlug' => '[a-z0-9-]+', 'jobSlug' => '[a-z0-9-]+']);
 Route::post('/karir/{careerSlug}/apply/{jobId}', [CareerPortalController::class, 'apply'])->where(['careerSlug' => '[a-z0-9-]+', 'jobId' => '[0-9]+']);
+Route::get('/karir/{careerSlug}/onboarding/{token}', [CareerPortalController::class, 'showOnboarding'])
+    ->middleware(ForceNoIndexHeader::class)
+    ->where(['careerSlug' => '[a-z0-9-]+', 'token' => '[a-zA-Z0-9-]+']);
+Route::post('/karir/{careerSlug}/onboarding/{token}', [CareerPortalController::class, 'submitOnboarding'])
+    ->middleware(ForceNoIndexHeader::class)
+    ->where(['careerSlug' => '[a-z0-9-]+', 'token' => '[a-zA-Z0-9-]+']);
 
 Route::get('/', function (PricingService $pricingService) {
     return Inertia::render('Landing', [
@@ -155,6 +170,36 @@ Route::get('/sitemap.xml', function () {
     $urls[] = ['loc' => "{$baseUrl}/artikel", 'priority' => '0.9'];
     foreach (app(\App\Services\BlogService::class)->publishedSlugs() as $slug) {
         $urls[] = ['loc' => "{$baseUrl}/artikel/{$slug}", 'priority' => '0.8'];
+    }
+
+    // Active Company Career Portals & Open Job Postings
+    $appHost = parse_url($baseUrl, PHP_URL_HOST) ?: 'tepathr.id';
+    $rootDomain = preg_replace('/^www\./', '', $appHost);
+    $companies = \App\Models\Company::withoutGlobalScopes()
+        ->whereNotNull('slug')
+        ->where('slug', '!=', '')
+        ->get(['id', 'slug', 'settings']);
+
+    foreach ($companies as $comp) {
+        $cSettings = is_array($comp->settings) ? $comp->settings : [];
+        $enabled = array_key_exists('career_enabled', $cSettings) ? (bool) $cSettings['career_enabled'] : true;
+        if (! $enabled) {
+            continue;
+        }
+        $careerBase = in_array($rootDomain, ['localhost', '127.0.0.1'], true)
+            ? "{$baseUrl}/karir/{$comp->slug}"
+            : "https://{$comp->slug}.{$rootDomain}";
+        $urls[] = ['loc' => $careerBase, 'priority' => '0.8'];
+
+        $openJobs = DB::table('job_postings')
+            ->where('company_id', $comp->id)
+            ->whereNull('deleted_at')
+            ->where('status', 'open')
+            ->get(['id', 'slug']);
+        foreach ($openJobs as $jRow) {
+            $jSeg = ! empty($jRow->slug) ? $jRow->slug : $jRow->id;
+            $urls[] = ['loc' => "{$careerBase}/lowongan/{$jSeg}", 'priority' => '0.7'];
+        }
     }
 
     $items = '';
@@ -356,11 +401,15 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
 
         Route::middleware(EnsurePlanFeature::class . ':recruitment')->group(function () {
             Route::get('recruitment', [HrPortalController::class, 'recruitment']);
+            Route::get('recruitment/create', [HrPortalController::class, 'createRecruitment']);
             Route::post('recruitment/career-config', [HrPortalController::class, 'saveCareerConfig']);
             Route::post('recruitment', [HrPortalController::class, 'storeRecruitment']);
+            Route::get('recruitment/{id}/edit', [HrPortalController::class, 'editRecruitment'])->whereNumber('id');
             Route::put('recruitment/{id}', [HrPortalController::class, 'updateRecruitment'])->whereNumber('id');
             Route::delete('recruitment/{id}', [HrPortalController::class, 'destroyRecruitment'])->whereNumber('id');
             Route::post('recruitment/applications/{id}/stage', [HrPortalController::class, 'updateApplicationStage'])->whereNumber('id');
+            Route::post('recruitment/applications/{id}/migrate', [HrPortalController::class, 'migrateApplicationToEmployee'])->whereNumber('id');
+            Route::post('recruitment/applications/{id}/onboarding-reject', [HrPortalController::class, 'rejectOnboarding'])->whereNumber('id');
             Route::get('recruitment/applications/{id}/resume', [HrPortalController::class, 'downloadApplicantResume'])->whereNumber('id');
         });
 
