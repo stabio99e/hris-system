@@ -190,8 +190,8 @@ export default function Register({
 
                 <div className="mt-8 rounded-t-2xl overflow-hidden border border-white/15 border-b-0 bg-white shadow-2xl">
                     <img
-                        src="/assets/images/hero-hris-3d.jpg"
-                        alt="Tampilan Dashboard HRIS & Payroll TepatHR.ID"
+                        src="/assets/images/ilustrasi.jpg"
+                        alt="Ilustrasi Platform HRIS & Payroll TepatHR.ID"
                         className="w-full h-auto object-cover"
                     />
                 </div>
