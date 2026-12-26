@@ -3,6 +3,8 @@ Allow: /
 Disallow: /portal/
 Disallow: /platform-ops
 Disallow: /registration-orders
+Disallow: /onboarding/
+Disallow: /karir/*/onboarding/
 Disallow: /media/private
 Disallow: /api/
 Disallow: /login

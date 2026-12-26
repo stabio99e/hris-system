@@ -420,10 +420,44 @@ class HrPortalController extends Controller
             ->with('import_errors', $result['errors']);
     }
 
-    public function recruitment(): Response
+    private function ensureJobPostingsSchema(): void
     {
-        $companyId = (int) app('currentCompanyId');
-        $company = Company::withoutGlobalScopes()->find($companyId);
+        if (\Illuminate\Support\Facades\Schema::hasTable('job_postings')) {
+            \Illuminate\Support\Facades\Schema::table('job_postings', function (\Illuminate\Database\Schema\Blueprint $table) {
+                if (! \Illuminate\Support\Facades\Schema::hasColumn('job_postings', 'thumbnail_url')) {
+                    $table->string('thumbnail_url', 500)->nullable()->after('title');
+                }
+                if (! \Illuminate\Support\Facades\Schema::hasColumn('job_postings', 'slug')) {
+                    $table->string('slug', 255)->nullable()->after('title');
+                }
+            });
+        }
+        if (\Illuminate\Support\Facades\Schema::hasTable('job_applications')) {
+            \Illuminate\Support\Facades\Schema::table('job_applications', function (\Illuminate\Database\Schema\Blueprint $table) {
+                if (! \Illuminate\Support\Facades\Schema::hasColumn('job_applications', 'onboarding_token')) {
+                    $table->string('onboarding_token', 80)->nullable()->unique()->after('stage');
+                }
+                if (! \Illuminate\Support\Facades\Schema::hasColumn('job_applications', 'onboarding_data')) {
+                    $table->json('onboarding_data')->nullable()->after('onboarding_token');
+                }
+                if (! \Illuminate\Support\Facades\Schema::hasColumn('job_applications', 'onboarding_submitted_at')) {
+                    $table->timestamp('onboarding_submitted_at')->nullable()->after('onboarding_data');
+                }
+                if (! \Illuminate\Support\Facades\Schema::hasColumn('job_applications', 'onboarding_revision_note')) {
+                    $table->text('onboarding_revision_note')->nullable()->after('onboarding_submitted_at');
+                }
+                if (! \Illuminate\Support\Facades\Schema::hasColumn('job_applications', 'onboarding_revision_requested_at')) {
+                    $table->timestamp('onboarding_revision_requested_at')->nullable()->after('onboarding_revision_note');
+                }
+                if (! \Illuminate\Support\Facades\Schema::hasColumn('job_applications', 'migrated_employee_id')) {
+                    $table->unsignedBigInteger('migrated_employee_id')->nullable()->after('onboarding_revision_requested_at');
+                }
+            });
+        }
+    }
+
+    private function buildCareerConfig(?Company $company): array
+    {
         $settings = is_array($company?->settings) ? $company->settings : [];
         $careerEnabled = array_key_exists('career_enabled', $settings) ? (bool) $settings['career_enabled'] : true;
         $careerSlug = (string) ($company?->slug ?: \Illuminate\Support\Str::slug((string) ($company?->name ?? 'perusahaan')));
@@ -431,6 +465,35 @@ class HrPortalController extends Controller
         $appHost = parse_url((string) config('app.url', 'https://tepathr.id'), PHP_URL_HOST) ?: 'tepathr.id';
         $rootHost = preg_replace('/^www\./', '', $appHost);
         $scheme = app()->environment('production') ? 'https' : (request()->getScheme() ?: 'http');
+
+        $template = (string) ($settings['career_template'] ?? 'classic');
+        $primaryColor = (string) ($settings['career_primary_color'] ?? '');
+        $accentColor = (string) ($settings['career_accent_color'] ?? '');
+
+        return [
+            'enabled' => $careerEnabled,
+            'slug' => $careerSlug,
+            'slug_locked' => (bool) ($settings['career_slug_locked'] ?? false),
+            'template' => in_array($template, ['classic', 'modern', 'minimal'], true) ? $template : 'classic',
+            'primary_color' => preg_match('/^#[0-9A-Fa-f]{6}$/', $primaryColor) ? $primaryColor : '#0E3A8F',
+            'accent_color' => preg_match('/^#[0-9A-Fa-f]{6}$/', $accentColor) ? $accentColor : '#10B981',
+            'hero_title' => (string) ($settings['career_hero_title'] ?? ''),
+            'hero_subtitle' => (string) ($settings['career_hero_subtitle'] ?? ''),
+            'about_company' => (string) ($settings['career_about'] ?? ''),
+            'logo_url' => app(\App\Services\StorageZoneService::class)->resolveMediaUrl($company?->logo_url, 180),
+            'root_host' => $rootHost,
+            'subdomain_url' => "{$scheme}://{$careerSlug}.{$rootHost}",
+            'preview_url' => url("/karir/{$careerSlug}"),
+        ];
+    }
+
+    public function recruitment(): Response
+    {
+        $this->ensureJobPostingsSchema();
+        $companyId = (int) app('currentCompanyId');
+        $company = Company::withoutGlobalScopes()->find($companyId);
+        $careerConfig = $this->buildCareerConfig($company);
+        $storageZone = app(\App\Services\StorageZoneService::class);
 
         $jobs = DB::table('job_postings')
             ->leftJoin('branches', 'branches.id', '=', 'job_postings.branch_id')
@@ -453,31 +516,89 @@ class HrPortalController extends Controller
                 'job_applications.id',
                 'job_applications.job_posting_id',
                 'job_applications.stage',
+                'job_applications.onboarding_token',
+                'job_applications.onboarding_data',
+                'job_applications.onboarding_submitted_at',
+                'job_applications.onboarding_revision_note',
+                'job_applications.onboarding_revision_requested_at',
+                'job_applications.migrated_employee_id',
                 'job_applications.notes',
                 'job_applications.applied_at',
                 'job_postings.title as job_title',
+                'job_postings.branch_id as job_branch_id',
+                'job_postings.department_id as job_department_id',
+                'job_postings.salary_min as job_salary_min',
                 'applicants.full_name',
                 'applicants.email',
                 'applicants.phone',
                 'applicants.linkedin_url',
                 'applicants.resume_url',
-            ]);
+            ])
+            ->map(function ($app) use ($careerConfig, $storageZone) {
+                $onboardingData = is_string($app->onboarding_data)
+                    ? (json_decode($app->onboarding_data, true) ?: null)
+                    : (is_array($app->onboarding_data) ? $app->onboarding_data : null);
+
+                if (is_array($onboardingData) && ! empty($onboardingData['photo_url'])) {
+                    $onboardingData['photo_preview_url'] = $storageZone->resolveMediaUrl((string) $onboardingData['photo_url'], 180);
+                }
+
+                $app->onboarding_data = $onboardingData;
+                $app->onboarding_url = $app->onboarding_token
+                    ? (app()->environment('production')
+                        ? "{$careerConfig['subdomain_url']}/onboarding/{$app->onboarding_token}"
+                        : "{$careerConfig['preview_url']}/onboarding/{$app->onboarding_token}")
+                    : null;
+
+                return $app;
+            });
 
         $branches = Branch::where('company_id', $companyId)->orderBy('name')->get(['id', 'name']);
         $departments = DB::table('departments')->where('company_id', $companyId)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']);
+        $positions = DB::table('positions')->where('company_id', $companyId)->whereNull('deleted_at')->orderBy('title')->get(['id', 'title']);
 
         return Inertia::render('Hr/Recruitment', [
             'jobs' => $jobs,
             'applications' => $applications,
             'branches' => $branches,
             'departments' => $departments,
-            'careerConfig' => [
-                'enabled' => $careerEnabled,
-                'slug' => $careerSlug,
-                'root_host' => $rootHost,
-                'subdomain_url' => "{$scheme}://{$careerSlug}.{$rootHost}",
-                'preview_url' => url("/karir/{$careerSlug}"),
-            ],
+            'positions' => $positions,
+            'careerConfig' => $careerConfig,
+        ]);
+    }
+
+    public function createRecruitment(): Response
+    {
+        $this->ensureJobPostingsSchema();
+        $companyId = (int) app('currentCompanyId');
+
+        return Inertia::render('Hr/RecruitmentForm', [
+            'job' => null,
+            'branches' => Branch::where('company_id', $companyId)->orderBy('name')->get(['id', 'name']),
+            'departments' => DB::table('departments')->where('company_id', $companyId)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function editRecruitment(int $id): Response
+    {
+        $this->ensureJobPostingsSchema();
+        $companyId = (int) app('currentCompanyId');
+        $job = DB::table('job_postings')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->whereNull('deleted_at')
+            ->first();
+
+        abort_if(! $job, 404);
+
+        if (! empty($job->thumbnail_url)) {
+            $job->thumbnail_url = app(\App\Services\StorageZoneService::class)->resolveMediaUrl((string) $job->thumbnail_url, 180);
+        }
+
+        return Inertia::render('Hr/RecruitmentForm', [
+            'job' => $job,
+            'branches' => Branch::where('company_id', $companyId)->orderBy('name')->get(['id', 'name']),
+            'departments' => DB::table('departments')->where('company_id', $companyId)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -485,9 +606,22 @@ class HrPortalController extends Controller
     {
         $companyId = (int) app('currentCompanyId');
         $company = Company::withoutGlobalScopes()->findOrFail($companyId);
+        $settings = is_array($company->settings) ? $company->settings : [];
+        $slugLocked = (bool) ($settings['career_slug_locked'] ?? false);
 
-        $data = $request->validate([
-            'slug' => [
+        $rules = [
+            'enabled' => 'required|boolean',
+            'template' => 'nullable|in:classic,modern,minimal',
+            'primary_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'accent_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'hero_title' => 'nullable|string|max:160',
+            'hero_subtitle' => 'nullable|string|max:320',
+            'about_company' => 'nullable|string|max:3000',
+            'logo' => 'nullable|image|max:3072',
+        ];
+
+        if (! $slugLocked) {
+            $rules['slug'] = [
                 'required',
                 'string',
                 'min:3',
@@ -495,87 +629,303 @@ class HrPortalController extends Controller
                 'regex:/^[a-z0-9-]+$/',
                 Rule::notIn(['www', 'ops', 'cdn', 'api', 'account', 'mail', 'admin']),
                 Rule::unique('companies', 'slug')->ignore($company->id),
-            ],
-            'enabled' => 'required|boolean',
-        ], [
+            ];
+        }
+
+        $data = $request->validate($rules, [
             'slug.regex' => 'Subdomain hanya boleh huruf kecil, angka, dan tanda hubung (-).',
             'slug.not_in' => 'Nama subdomain tersebut dicadangkan oleh sistem.',
             'slug.unique' => 'Subdomain tersebut sudah digunakan perusahaan lain.',
+            'primary_color.regex' => 'Format warna utama harus hex 6 digit (contoh: #0E3A8F).',
+            'accent_color.regex' => 'Format warna aksen harus hex 6 digit (contoh: #10B981).',
         ]);
 
-        $settings = is_array($company->settings) ? $company->settings : [];
         $settings['career_enabled'] = (bool) $data['enabled'];
+        $settings['career_slug_locked'] = true;
+        $settings['career_template'] = $data['template'] ?? ($settings['career_template'] ?? 'classic');
+        $settings['career_primary_color'] = $data['primary_color'] ?? ($settings['career_primary_color'] ?? '#0E3A8F');
+        $settings['career_accent_color'] = $data['accent_color'] ?? ($settings['career_accent_color'] ?? '#10B981');
+        $settings['career_hero_title'] = $data['hero_title'] ?: null;
+        $settings['career_hero_subtitle'] = $data['hero_subtitle'] ?: null;
+        $settings['career_about'] = $data['about_company'] ?: null;
 
-        $company->update([
-            'slug' => strtolower($data['slug']),
-            'settings' => $settings,
-        ]);
+        $updatePayload = ['settings' => $settings];
+        if (! $slugLocked && ! empty($data['slug'])) {
+            $updatePayload['slug'] = strtolower($data['slug']);
+        }
+        if ($request->hasFile('logo')) {
+            $storedLogo = app(\App\Services\StorageZoneService::class)->storePrivateFile($request->file('logo'), [
+                'company_id' => $companyId,
+                'uploaded_by' => $request->user()?->id,
+                'module' => 'company_logos',
+            ]);
+            $updatePayload['logo_url'] = 'private://' . $storedLogo['uuid'];
+        }
 
-        return back()->with('success', 'Pengaturan subdomain Portal Karir berhasil disimpan.');
+        $company->update($updatePayload);
+
+        return back()->with('success', $slugLocked
+            ? 'Pengaturan tampilan Portal Karir berhasil disimpan.'
+            : 'Subdomain Portal Karir berhasil disimpan & dikunci permanen.');
     }
 
     public function storeRecruitment(Request $request): RedirectResponse
     {
+        $this->ensureJobPostingsSchema();
+        $companyId = (int) app('currentCompanyId');
+
         $data = $request->validate([
             'title' => 'required|string|max:255',
             'branch_id' => 'nullable|integer',
             'department_id' => 'nullable|integer',
-            'description' => 'nullable|string|max:5000',
+            'description' => 'nullable|string|max:20000',
             'salary_min' => 'nullable|numeric|min:0',
             'salary_max' => 'nullable|numeric|min:0',
             'employment_type' => 'required|in:full_time,part_time,contract,internship,freelance',
             'status' => 'required|in:draft,open,closed',
+            'thumbnail' => 'nullable|image|max:3072',
         ]);
 
+        unset($data['thumbnail']);
+        if ($request->hasFile('thumbnail')) {
+            $data['thumbnail_url'] = $this->storeJobThumbnail($request->file('thumbnail'), $companyId);
+        }
+
+        $data['slug'] = $this->generateUniqueJobSlug($companyId, $data['title']);
+
         DB::table('job_postings')->insert(array_merge($data, [
-            'company_id' => app('currentCompanyId'),
+            'company_id' => $companyId,
             'published_at' => $data['status'] === 'open' ? now() : null,
             'created_at' => now(),
             'updated_at' => now(),
         ]));
 
-        return back()->with('success', 'Lowongan berhasil dibuat.');
+        return redirect('/portal/hr/recruitment')->with('success', 'Lowongan berhasil dibuat.');
     }
 
     public function updateRecruitment(Request $request, int $id): RedirectResponse
     {
+        $this->ensureJobPostingsSchema();
+        $companyId = (int) app('currentCompanyId');
+
         $data = $request->validate([
             'title' => 'required|string|max:255',
             'branch_id' => 'nullable|integer',
             'department_id' => 'nullable|integer',
-            'description' => 'nullable|string|max:5000',
+            'description' => 'nullable|string|max:20000',
             'salary_min' => 'nullable|numeric|min:0',
             'salary_max' => 'nullable|numeric|min:0',
             'employment_type' => 'required|in:full_time,part_time,contract,internship,freelance',
             'status' => 'required|in:draft,open,closed',
+            'thumbnail' => 'nullable|image|max:3072',
         ]);
+
+        unset($data['thumbnail']);
+        $existing = DB::table('job_postings')->where('id', $id)->where('company_id', $companyId)->first();
+
+        if ($request->hasFile('thumbnail')) {
+            if ($existing && ! empty($existing->thumbnail_url) && str_starts_with((string) $existing->thumbnail_url, '/assets/careers/')) {
+                $oldPath = public_path(ltrim((string) $existing->thumbnail_url, '/'));
+                if (is_file($oldPath)) {
+                    @unlink($oldPath);
+                }
+            }
+            $data['thumbnail_url'] = $this->storeJobThumbnail($request->file('thumbnail'), $companyId);
+        }
+
+        $data['slug'] = $this->generateUniqueJobSlug($companyId, $data['title'], $id);
 
         DB::table('job_postings')
             ->where('id', $id)
-            ->where('company_id', app('currentCompanyId'))
+            ->where('company_id', $companyId)
             ->update(array_merge($data, ['updated_at' => now()]));
 
-        return back()->with('success', 'Lowongan berhasil diperbarui.');
+        return redirect('/portal/hr/recruitment')->with('success', 'Lowongan berhasil diperbarui.');
+    }
+
+    private function generateUniqueJobSlug(int $companyId, string $title, ?int $ignoreId = null): string
+    {
+        $base = \Illuminate\Support\Str::slug($title) ?: 'lowongan';
+        $slug = $base;
+        $counter = 2;
+
+        while (
+            DB::table('job_postings')
+                ->where('company_id', $companyId)
+                ->where('slug', $slug)
+                ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
+                ->exists()
+        ) {
+            $slug = "{$base}-{$counter}";
+            $counter++;
+        }
+
+        return $slug;
+    }
+
+    private function storeJobThumbnail(\Illuminate\Http\UploadedFile $file, int $companyId): string
+    {
+        $stored = app(\App\Services\StorageZoneService::class)->storePrivateFile($file, [
+            'company_id' => $companyId,
+            'uploaded_by' => auth()->id(),
+            'module' => 'career_thumbnails',
+        ]);
+
+        return 'private://' . $stored['uuid'];
     }
 
     public function updateApplicationStage(Request $request, int $id): RedirectResponse
     {
+        $this->ensureJobPostingsSchema();
+        $companyId = (int) app('currentCompanyId');
         $data = $request->validate([
             'stage' => 'required|in:applied,screening,interview,offering,hired,rejected',
         ]);
 
+        $appRow = DB::table('job_applications')
+            ->join('applicants', 'applicants.id', '=', 'job_applications.applicant_id')
+            ->where('job_applications.id', $id)
+            ->where('job_applications.company_id', $companyId)
+            ->first(['job_applications.id', 'job_applications.onboarding_token', 'applicants.full_name']);
+
+        abort_unless($appRow !== null, 404);
+
+        $update = [
+            'stage' => $data['stage'],
+            'updated_at' => now(),
+        ];
+
+        if ($data['stage'] === 'hired' && empty($appRow->onboarding_token)) {
+            $base = \Illuminate\Support\Str::slug((string) ($appRow->full_name ?: 'kandidat'));
+            $update['onboarding_token'] = substr($base, 0, 32) . '-' . strtolower(\Illuminate\Support\Str::random(8));
+        }
+
         DB::table('job_applications')
             ->where('id', $id)
-            ->where('company_id', app('currentCompanyId'))
+            ->where('company_id', $companyId)
+            ->update($update);
+
+        return back()->with('success', $data['stage'] === 'hired'
+            ? 'Kandidat berstatus Hired. Link onboarding siap dibagikan.'
+            : 'Tahap pelamar berhasil diperbarui.');
+    }
+
+    public function migrateApplicationToEmployee(Request $request, int $id): RedirectResponse
+    {
+        $this->ensureJobPostingsSchema();
+        $companyId = (int) app('currentCompanyId');
+
+        $appRow = DB::table('job_applications')
+            ->join('applicants', 'applicants.id', '=', 'job_applications.applicant_id')
+            ->where('job_applications.id', $id)
+            ->where('job_applications.company_id', $companyId)
+            ->first([
+                'job_applications.*',
+                'applicants.full_name as applicant_name',
+                'applicants.email as applicant_email',
+                'applicants.phone as applicant_phone',
+            ]);
+
+        abort_unless($appRow !== null, 404);
+        if (! empty($appRow->migrated_employee_id)) {
+            return back()->withErrors(['migrate' => 'Kandidat ini sudah dimigrasikan ke Data Karyawan.']);
+        }
+
+        $onboarding = is_string($appRow->onboarding_data)
+            ? (json_decode($appRow->onboarding_data, true) ?: [])
+            : (is_array($appRow->onboarding_data) ? $appRow->onboarding_data : []);
+
+        $validated = $request->validate([
+            'employee_code' => [
+                'required', 'string', 'max:50',
+                Rule::unique('employees', 'employee_code')->where('company_id', $companyId)->whereNull('deleted_at'),
+            ],
+            'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('company_id', $companyId)],
+            'department_id' => ['nullable', 'integer'],
+            'position_id' => ['nullable', 'integer'],
+            'employment_status' => ['required', Rule::in(EmployeeService::STATUS_OPTIONS)],
+            'join_date' => ['nullable', 'date'],
+            'basic_salary' => ['required', 'numeric', 'min:0', 'max:9999999999'],
+            'ptkp_status' => ['required', Rule::in(EmployeeService::PTKP_OPTIONS)],
+        ]);
+
+        $payload = [
+            'employee_code' => trim($validated['employee_code']),
+            'branch_id' => (int) $validated['branch_id'],
+            'department_id' => ! empty($validated['department_id']) ? (int) $validated['department_id'] : null,
+            'position_id' => ! empty($validated['position_id']) ? (int) $validated['position_id'] : null,
+            'employment_status' => $validated['employment_status'],
+            'join_date' => $validated['join_date'] ?: now()->toDateString(),
+            'basic_salary' => (float) $validated['basic_salary'],
+            'full_name' => $onboarding['full_name'] ?? $appRow->applicant_name,
+            'email' => $onboarding['email'] ?? $appRow->applicant_email,
+            'phone' => $onboarding['phone'] ?? $appRow->applicant_phone,
+            'nik_ktp' => $onboarding['nik_ktp'] ?? null,
+            'gender' => $onboarding['gender'] ?? null,
+            'birth_date' => $onboarding['birth_date'] ?? null,
+            'marital_status' => $onboarding['marital_status'] ?? null,
+            'address' => $onboarding['address'] ?? null,
+            'npwp' => $onboarding['npwp'] ?? null,
+            'ptkp_status' => $validated['ptkp_status'],
+            'bpjs_kes_number' => $onboarding['bpjs_kes_number'] ?? null,
+            'bpjs_tk_number' => $onboarding['bpjs_tk_number'] ?? null,
+            'is_bpjs_kes_active' => ! empty($onboarding['bpjs_kes_number']),
+            'is_bpjs_tk_active' => ! empty($onboarding['bpjs_tk_number']),
+            'bank_name' => $onboarding['bank_name'] ?? null,
+            'bank_account_number' => $onboarding['bank_account_number'] ?? null,
+            'bank_account_holder' => $onboarding['bank_account_holder'] ?? null,
+        ];
+
+        $employee = $this->employeeService->create($companyId, $payload);
+
+        if (! empty($onboarding['photo_url'])) {
+            $employee->update(['photo_url' => $onboarding['photo_url']]);
+        }
+
+        DB::table('job_applications')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
             ->update([
-                'stage' => $data['stage'],
+                'migrated_employee_id' => $employee->id,
                 'updated_at' => now(),
             ]);
 
-        return back()->with('success', 'Tahap pelamar berhasil diperbarui.');
+        return back()->with('success', "Data {$employee->full_name} berhasil dimigrasikan ke Data Karyawan ({$employee->employee_code}).");
     }
 
-    public function downloadApplicantResume(int $id): HttpResponse
+    public function rejectOnboarding(Request $request, int $id): RedirectResponse
+    {
+        $this->ensureJobPostingsSchema();
+        $companyId = (int) app('currentCompanyId');
+
+        $data = $request->validate([
+            'revision_note' => 'required|string|max:500',
+        ]);
+
+        $appRow = DB::table('job_applications')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->where('stage', 'hired')
+            ->first();
+
+        abort_unless($appRow !== null, 404);
+        if (! empty($appRow->migrated_employee_id)) {
+            return back()->withErrors(['revision_note' => 'Kandidat sudah dimigrasikan ke Data Karyawan.']);
+        }
+
+        DB::table('job_applications')
+            ->where('id', $id)
+            ->where('company_id', $companyId)
+            ->update([
+                'onboarding_revision_note' => trim($data['revision_note']),
+                'onboarding_revision_requested_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+        return back()->with('success', 'Permintaan revisi dikirim. Link onboarding aktif kembali untuk kandidat.');
+    }
+
+    public function downloadApplicantResume(int $id): HttpResponse|RedirectResponse
     {
         $companyId = (int) app('currentCompanyId');
         $row = DB::table('job_applications')
@@ -585,6 +935,12 @@ class HrPortalController extends Controller
             ->first(['applicants.resume_url', 'applicants.full_name']);
 
         abort_unless($row && ! empty($row->resume_url), 404, 'File CV tidak ditemukan.');
+
+        $storageZone = app(\App\Services\StorageZoneService::class);
+        if ($storageZone->extractPrivateUuid((string) $row->resume_url) !== null) {
+            return redirect()->away((string) $storageZone->resolveMediaUrl((string) $row->resume_url, 60));
+        }
+
         $fullPath = storage_path('app/private/' . ltrim((string) $row->resume_url, '/'));
         abort_unless(is_file($fullPath), 404, 'File CV tidak ditemukan di penyimpanan.');
 
@@ -2890,6 +3246,7 @@ class HrPortalController extends Controller
             'activeEmployees' => $activeEmployees,
             'nextRenewalAmount' => $nextRenewalAmount,
             'canRenew' => EnsurePlatformAdmin::allows($request->user()),
+            'careerConfig' => $this->buildCareerConfig($company),
         ]);
     }
 
