@@ -110,7 +110,7 @@ export default function LeavePolicies({ leaveTypes = [], leaveBalances = { data:
                             </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">{editingId ? 'Update' : 'Simpan'}</button>
+                                <button type="submit" disabled={processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">{editingId ? 'Update' : 'Simpan'}</button>
                             </div>
                         </form>
                     </div>
@@ -133,7 +133,7 @@ export default function LeavePolicies({ leaveTypes = [], leaveBalances = { data:
                             <input type="file" accept=".csv,.txt" required onChange={(e) => importForm.setData('file', e.target.files[0])} className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-700 file:font-semibold" />
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowImportModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={importForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold">Import</button>
+                                <button type="submit" disabled={importForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold">Import</button>
                             </div>
                         </form>
                     </div>
@@ -144,10 +144,10 @@ export default function LeavePolicies({ leaveTypes = [], leaveBalances = { data:
                 <div className="p-4 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2">
                     <span className="text-sm font-semibold text-slate-800">Jenis Cuti ({leaveTypes.length})</span>
                     <div className="flex flex-wrap gap-2">
-                        <a href="/portal/hr/leave-policies/template" className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50">Download Template</a>
-                        <button onClick={() => setShowImportModal(true)} className="px-3 py-1.5 bg-slate-800 text-white text-xs font-medium rounded-lg hover:bg-slate-900">Import Excel/CSV</button>
-                        <button onClick={generateBalances} className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-medium rounded-lg hover:bg-indigo-700">Generate Saldo Cuti</button>
-                        <button onClick={() => { setEditingId(null); reset(); setShowModal(true); }} className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-medium rounded-lg hover:bg-emerald-700">+ Tambah Jenis Cuti</button>
+                        <a href="/portal/hr/leave-policies/template" className="px-3.5 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition">Download Template</a>
+                        <button onClick={() => setShowImportModal(true)} className="px-3.5 py-2 bg-[#0A1E46] text-white text-xs font-semibold rounded-xl hover:bg-[#0E3A8F] transition">Import Excel/CSV</button>
+                        <button onClick={generateBalances} className="px-3.5 py-2 bg-[#F4F7FC] border border-[#0E3A8F]/30 text-[#0E3A8F] text-xs font-bold rounded-xl hover:bg-[#EEF3FC] transition">Generate Saldo Cuti</button>
+                        <button onClick={() => { setEditingId(null); reset(); setShowModal(true); }} className="px-4 py-2 bg-[#0E3A8F] text-white text-xs font-bold rounded-xl hover:bg-[#0A2D73] transition">+ Tambah Jenis Cuti</button>
                     </div>
                 </div>
                 <table className="w-full text-sm text-left">
@@ -174,8 +174,8 @@ export default function LeavePolicies({ leaveTypes = [], leaveBalances = { data:
                                     {lt.requires_attachment ? <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Wajib Lampiran</span> : null}
                                 </td>
                                 <td className="px-4 py-3 text-right space-x-2">
-                                    <button onClick={() => startEdit(lt)} className="text-xs text-emerald-600 font-medium hover:underline">Edit</button>
-                                    <button onClick={() => setDeleteTarget(lt)} className="text-xs text-rose-600 font-medium hover:underline">Hapus</button>
+                                    <button onClick={() => startEdit(lt)} className="text-xs text-[#0E3A8F] font-semibold hover:underline">Edit</button>
+                                    <button onClick={() => setDeleteTarget(lt)} className="text-xs text-rose-600 font-semibold hover:underline">Hapus</button>
                                 </td>
                             </tr>
                         ))}
@@ -183,40 +183,97 @@ export default function LeavePolicies({ leaveTypes = [], leaveBalances = { data:
                 </table>
             </div>
 
-            {/* Tabel Saldo Cuti Karyawan */}
+            {/* Tabel Matriks Saldo Cuti Karyawan (Karyawan x Jenis Cuti) */}
             <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                 <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                    <span className="text-sm font-semibold text-slate-800">Saldo Cuti Karyawan ({leaveBalances.total ?? balanceRows.length})</span>
+                    <div>
+                        <span className="text-sm font-bold text-[#0A1E46]">Saldo Cuti Karyawan</span>
+                        <span className="ml-2 text-xs text-slate-400">Matriks Sisa / Jatah per Jenis Cuti</span>
+                    </div>
                 </div>
-                <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-500 uppercase border-b border-slate-200">
-                        <tr>
-                            <th className="px-4 py-3">Karyawan</th>
-                            <th className="px-4 py-3">Jenis Cuti</th>
-                            <th className="px-4 py-3">Tahun</th>
-                            <th className="px-4 py-3 text-right">Jatah</th>
-                            <th className="px-4 py-3 text-right">Terpakai</th>
-                            <th className="px-4 py-3 text-right">Sisa</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        {balanceRows.length === 0 && (
-                            <tr><td colSpan="6" className="px-4 py-6 text-center text-slate-400">Belum ada saldo cuti. Klik Generate Saldo Cuti di atas.</td></tr>
-                        )}
-                        {balanceRows.map((b) => (
-                            <tr key={b.id}>
-                                <td className="px-4 py-2.5 font-medium text-slate-900">
-                                    {b.full_name} <span className="text-slate-400 font-mono">({b.employee_code})</span>
-                                </td>
-                                <td className="px-4 py-2.5">{b.leave_type_name}</td>
-                                <td className="px-4 py-2.5 font-mono">{b.year}</td>
-                                <td className="px-4 py-2.5 text-right font-mono">{Number(b.entitled_days)}</td>
-                                <td className="px-4 py-2.5 text-right font-mono text-amber-600">{Number(b.used_days)}</td>
-                                <td className="px-4 py-2.5 text-right font-mono font-semibold text-emerald-700">{Number(b.remaining_days)}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                {(() => {
+                    const typeColumns = leaveTypes.length > 0
+                        ? leaveTypes.map((lt) => lt.name)
+                        : Array.from(new Set(balanceRows.map((b) => b.leave_type_name)));
+
+                    const empMap = new Map();
+                    balanceRows.forEach((b) => {
+                        const key = `${b.employee_code || b.full_name}_${b.year}`;
+                        if (!empMap.has(key)) {
+                            empMap.set(key, {
+                                key,
+                                full_name: b.full_name,
+                                employee_code: b.employee_code,
+                                year: b.year,
+                                byType: {},
+                            });
+                        }
+                        empMap.get(key).byType[b.leave_type_name] = b;
+                    });
+                    const empRows = Array.from(empMap.values());
+
+                    return (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-xs text-left border-collapse">
+                                <thead className="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
+                                    <tr>
+                                        <th className="px-4 py-3 font-bold sticky left-0 bg-slate-50 z-10 min-w-[200px] border-r border-slate-200">
+                                            Karyawan
+                                        </th>
+                                        <th className="px-3 py-3 text-center font-bold border-r border-slate-100">Tahun</th>
+                                        {typeColumns.map((typeName) => (
+                                            <th key={typeName} className="px-4 py-3 text-center font-bold min-w-[125px] border-r border-slate-100">
+                                                {typeName}
+                                            </th>
+                                        ))}
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {empRows.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={Math.max(3, typeColumns.length + 2)} className="px-4 py-8 text-center text-slate-400">
+                                                Belum ada saldo cuti. Klik Generate Saldo Cuti di atas.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        empRows.map((emp) => (
+                                            <tr key={emp.key} className="hover:bg-slate-50/70">
+                                                <td className="px-4 py-3 sticky left-0 bg-white z-10 border-r border-slate-200">
+                                                    <div className="font-bold text-[#0A1E46]">{emp.full_name}</div>
+                                                    <div className="text-[10.5px] font-mono text-slate-400">{emp.employee_code}</div>
+                                                </td>
+                                                <td className="px-3 py-3 text-center font-mono text-slate-600 border-r border-slate-100">{emp.year}</td>
+                                                {typeColumns.map((typeName) => {
+                                                    const cell = emp.byType[typeName];
+                                                    if (!cell) {
+                                                        return (
+                                                            <td key={typeName} className="px-4 py-3 text-center text-slate-300 border-r border-slate-100">
+                                                                -
+                                                            </td>
+                                                        );
+                                                    }
+                                                    const rem = Number(cell.remaining_days);
+                                                    const ent = Number(cell.entitled_days);
+                                                    const used = Number(cell.used_days);
+                                                    return (
+                                                        <td key={typeName} className="px-4 py-3 text-center border-r border-slate-100">
+                                                            <div className={`font-mono font-bold ${rem > 0 ? 'text-[#0E3A8F]' : 'text-rose-600'}`}>
+                                                                {rem} <span className="text-slate-400 font-normal">/ {ent}</span>
+                                                            </div>
+                                                            {used > 0 && (
+                                                                <div className="text-[10px] text-amber-600 font-medium">Terpakai: {used}</div>
+                                                            )}
+                                                        </td>
+                                                    );
+                                                })}
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    );
+                })()}
                 {balanceRows.length > 0 && (
                     <div className="px-4 py-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                         <span>Menampilkan {leaveBalances.from ?? 1}–{leaveBalances.to ?? balanceRows.length} dari {leaveBalances.total ?? balanceRows.length} saldo</span>
@@ -229,7 +286,7 @@ export default function LeavePolicies({ leaveTypes = [], leaveBalances = { data:
                                         preserveScroll
                                         className={`px-2.5 py-1 rounded-md border ${
                                             link.active
-                                                ? 'bg-emerald-600 text-white border-emerald-600 font-medium'
+                                                ? 'bg-[#0E3A8F] text-white border-[#0E3A8F] font-medium'
                                                 : link.url
                                                 ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                                 : 'bg-slate-50 text-slate-300 border-slate-200 pointer-events-none'

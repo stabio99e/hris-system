@@ -90,7 +90,7 @@ export default function CompanySettings({ company, branches = [], limits = {}, a
                         <button
                             type="button"
                             onClick={() => router.post('/portal/hr/subscription/renew', { months: 1 }, { preserveScroll: true })}
-                            className="mt-3 w-full py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-lg hover:bg-emerald-700"
+                            className="mt-3 w-full py-1.5 bg-[#0E3A8F] text-white text-xs font-semibold rounded-lg hover:bg-[#0A2D73]"
                         >
                             Perpanjang +1 Bulan
                         </button>
@@ -114,7 +114,7 @@ export default function CompanySettings({ company, branches = [], limits = {}, a
                             {branches.length} / {limits.max_branches ?? 'Unlimited'}
                         </div>
                     </div>
-                    <button onClick={() => setShowBranchModal(true)} className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-medium rounded-lg hover:bg-emerald-700">
+                    <button onClick={() => setShowBranchModal(true)} className="px-3 py-1.5 bg-[#0E3A8F] text-white text-xs font-medium rounded-lg hover:bg-[#0A2D73]">
                         + Cabang
                     </button>
                 </div>
@@ -194,7 +194,7 @@ export default function CompanySettings({ company, branches = [], limits = {}, a
                             </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowCompanyModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={companyForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">
+                                <button type="submit" disabled={companyForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">
                                     {companyForm.processing ? 'Membuat...' : 'Buat Workspace'}
                                 </button>
                             </div>
@@ -227,7 +227,7 @@ export default function CompanySettings({ company, branches = [], limits = {}, a
                             />
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowImportModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={importForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">
+                                <button type="submit" disabled={importForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">
                                     {importForm.processing ? 'Mengimpor...' : 'Import Sekarang'}
                                 </button>
                             </div>
@@ -293,7 +293,7 @@ export default function CompanySettings({ company, branches = [], limits = {}, a
                             </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowBranchModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={branchForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">
+                                <button type="submit" disabled={branchForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">
                                     {branchForm.processing ? 'Menyimpan...' : 'Simpan Cabang'}
                                 </button>
                             </div>

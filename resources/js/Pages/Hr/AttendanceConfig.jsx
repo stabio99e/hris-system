@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
+
+const InteractiveMapPicker = lazy(() => import('../../Components/InteractiveMapPicker'));
 
 const TIMEZONES = [
     { value: 'Asia/Jakarta', label: 'WIB (Asia/Jakarta)' },
@@ -526,18 +528,23 @@ export default function AttendanceConfig({
                                             </a>
                                         )}
                                     </div>
-                                    {osmEmbedUrl ? (
-                                        <iframe
-                                            title="Preview Lokasi Cabang"
-                                            src={osmEmbedUrl}
-                                            className="w-full h-56 border-0"
-                                            loading="lazy"
-                                        />
-                                    ) : (
-                                        <div className="h-44 flex items-center justify-center text-xs text-slate-400 px-6 text-center">
-                                            Masukkan Latitude &amp; Longitude (atau klik Ambil Lokasi Saya) untuk melihat preview titik peta cabang.
-                                        </div>
-                                    )}
+                                    <div className="p-3 bg-white">
+                                        <Suspense fallback={<div className="h-64 flex items-center justify-center text-xs text-slate-400">Memuat peta interaktif...</div>}>
+                                            <InteractiveMapPicker
+                                                latitude={hasValidCoords ? parsedLat : ''}
+                                                longitude={hasValidCoords ? parsedLng : ''}
+                                                radiusMeters={locForm.data.radius_meters}
+                                                onChange={(newLat, newLng) => {
+                                                    locForm.setData((prev) => ({
+                                                        ...prev,
+                                                        latitude: newLat,
+                                                        longitude: newLng,
+                                                    }));
+                                                    setGeoStatus('Titik koordinat diperbarui dari peta.');
+                                                }}
+                                            />
+                                        </Suspense>
+                                    </div>
                                 </div>
 
                                 <div className="flex justify-end">

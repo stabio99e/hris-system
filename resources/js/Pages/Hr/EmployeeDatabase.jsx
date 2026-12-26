@@ -44,7 +44,7 @@ const rupiah = (n) => `Rp ${Number(n || 0).toLocaleString('id-ID')}`;
 const toDateInput = (v) => (v ? String(v).slice(0, 10) : '');
 const mask = (v, visible = 4) => (v ? `${'•'.repeat(Math.max(0, String(v).length - visible))}${String(v).slice(-visible)}` : '-');
 
-const inputCls = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-600';
+const inputCls = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0E3A8F]/20 focus:border-[#0E3A8F]';
 
 function Field({ label, error, children, className = '' }) {
     return (
@@ -62,6 +62,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
     const [showModal, setShowModal] = useState(false);
     const [showImport, setShowImport] = useState(false);
     const [detailEmp, setDetailEmp] = useState(null);
+    const [openMenuId, setOpenMenuId] = useState(null);
     const [selectedMap, setSelectedMap] = useState({});
     const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
     const [assignTargets, setAssignTargets] = useState([]);
@@ -441,7 +442,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                     type="button"
                                     onClick={() => setActiveTab(t.id)}
                                     className={`relative px-3 py-2 text-xs font-medium border-b-2 -mb-px whitespace-nowrap ${
-                                        activeTab === t.id ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-700'
+                                        activeTab === t.id ? 'border-[#0E3A8F] text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-700'
                                     }`}
                                 >
                                     {t.label}
@@ -633,7 +634,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                 <span className="text-[11px] text-slate-400">* wajib diisi</span>
                                 <div className="flex gap-2">
                                     <button type="button" onClick={closeModal} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                    <button type="submit" disabled={processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50">
+                                    <button type="submit" disabled={processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73] disabled:opacity-50">
                                         {processing ? 'Menyimpan...' : editingId ? 'Update' : 'Simpan'}
                                     </button>
                                 </div>
@@ -671,7 +672,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                             </div>
                             <div className="flex justify-end gap-2">
                                 <button type="button" onClick={() => setShowImport(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={importForm.processing || !importForm.data.file} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50">
+                                <button type="submit" disabled={importForm.processing || !importForm.data.file} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73] disabled:opacity-50">
                                     {importForm.processing ? 'Mengimpor...' : 'Import Sekarang'}
                                 </button>
                             </div>
@@ -753,7 +754,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                             </div>
                         </div>
                         <div className="px-6 py-3 border-t border-slate-200 flex justify-end gap-2">
-                            <button type="button" onClick={() => { const e = detailEmp; setDetailEmp(null); startEdit(e); }} className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700">
+                            <button type="button" onClick={() => { const e = detailEmp; setDetailEmp(null); startEdit(e); }} className="px-4 py-1.5 bg-[#0E3A8F] text-white rounded-lg text-xs font-semibold hover:bg-[#0A2D73]">
                                 Edit Data
                             </button>
                             <button type="button" onClick={() => setDetailEmp(null)} className="px-4 py-1.5 border border-slate-300 rounded-lg text-xs">
@@ -983,7 +984,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                             </Field>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setAccountEmp(null)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={accountForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">
+                                <button type="submit" disabled={accountForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">
                                     {accountForm.processing ? 'Menyimpan...' : 'Simpan Akun'}
                                 </button>
                             </div>
@@ -1005,7 +1006,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                 applyFilters(e.target.value, deptFilter);
                             }}
                             placeholder="Cari nama / NIK..."
-                            className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs w-48 focus:outline-none focus:border-emerald-500"
+                            className="border border-slate-200 rounded-xl px-3 py-2 text-xs w-52 focus:outline-none focus:border-[#0E3A8F]"
                         />
                         <select
                             value={deptFilter}
@@ -1013,7 +1014,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                 setDeptFilter(e.target.value);
                                 applyFilters(search, e.target.value);
                             }}
-                            className="border border-slate-200 rounded-lg px-3 py-1.5 text-xs text-slate-700 bg-white focus:outline-none focus:border-emerald-500"
+                            className="border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 bg-white focus:outline-none focus:border-[#0E3A8F]"
                         >
                             <option value="">Semua Departemen</option>
                             {departments.map((d) => (
@@ -1022,13 +1023,13 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                         </select>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <a href="/portal/hr/employees/template" className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50">
+                        <a href="/portal/hr/employees/template" className="px-3.5 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl hover:bg-slate-50 transition">
                             Download Template
                         </a>
-                        <button onClick={() => setShowImport(true)} className="px-3 py-1.5 bg-slate-800 text-white text-xs font-medium rounded-lg hover:bg-slate-900">
+                        <button onClick={() => setShowImport(true)} className="px-3.5 py-2 bg-[#0A1E46] text-white text-xs font-semibold rounded-xl hover:bg-[#0E3A8F] transition">
                             Import Excel/CSV
                         </button>
-                        <button onClick={startCreate} className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-medium rounded-lg hover:bg-emerald-700">
+                        <button onClick={startCreate} className="px-4 py-2 bg-[#0E3A8F] text-white text-xs font-bold rounded-xl hover:bg-[#0A2D73] transition">
                             + Tambah Karyawan
                         </button>
                     </div>
@@ -1102,7 +1103,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                             {emp.photo_url ? (
                                                 <img src={emp.photo_url} alt={emp.full_name} className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0" />
                                             ) : (
-                                                <div className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold flex items-center justify-center shrink-0">
+                                                <div className="w-9 h-9 rounded-full bg-[#EEF3FC] border border-[#DCE5F5] text-[#0E3A8F] text-xs font-bold flex items-center justify-center shrink-0">
                                                     {emp.full_name?.slice(0, 2).toUpperCase()}
                                                 </div>
                                             )}
@@ -1131,23 +1132,58 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                             {emp.employment_status}
                                         </span>
                                     </td>
-                                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                                    <td className="px-4 py-3 text-right whitespace-nowrap relative">
                                         <div className="inline-flex items-center gap-1.5">
-                                            <button onClick={() => setDetailEmp(emp)} className="px-2.5 py-1 rounded-md border border-slate-200 text-slate-700 hover:bg-slate-100 font-medium">
+                                            <button
+                                                type="button"
+                                                onClick={() => setDetailEmp(emp)}
+                                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-semibold transition"
+                                            >
                                                 Detail
                                             </button>
-                                            <button onClick={() => openAssignModal([emp])} className="px-2.5 py-1 rounded-md border border-amber-200 text-amber-700 bg-amber-50/50 hover:bg-amber-50 font-medium">
-                                                Cabang
-                                            </button>
-                                            <button onClick={() => openAccountModal(emp)} className="px-2.5 py-1 rounded-md border border-indigo-200 text-indigo-700 bg-indigo-50/50 hover:bg-indigo-50 font-medium">
-                                                {emp.user_id ? `Akun (${emp.account_role || 'employee'})` : '+ Akun'}
-                                            </button>
-                                            <button onClick={() => startEdit(emp)} className="px-2.5 py-1 rounded-md border border-emerald-200 text-emerald-700 bg-emerald-50/50 hover:bg-emerald-50 font-medium">
+                                            <button
+                                                type="button"
+                                                onClick={() => startEdit(emp)}
+                                                className="px-2.5 py-1.5 rounded-lg border border-[#DCE5F5] bg-[#F4F7FC] text-[#0E3A8F] hover:bg-[#EEF3FC] font-semibold transition"
+                                            >
                                                 Edit
                                             </button>
-                                            <button onClick={() => destroy(emp)} className="px-2.5 py-1 rounded-md border border-rose-200 text-rose-700 bg-rose-50/50 hover:bg-rose-50 font-medium">
-                                                Hapus
-                                            </button>
+                                            <div className="relative">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setOpenMenuId(openMenuId === emp.id ? null : emp.id)}
+                                                    className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-bold transition"
+                                                    title="Aksi lainnya"
+                                                >
+                                                    &#8942;
+                                                </button>
+                                                {openMenuId === emp.id && (
+                                                    <div className="absolute right-0 mt-1.5 w-44 bg-white rounded-xl border border-slate-200 shadow-xl py-1 z-30 text-left">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { setOpenMenuId(null); openAssignModal([emp]); }}
+                                                            className="w-full px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-[#F4F7FC] hover:text-[#0E3A8F] block text-left"
+                                                        >
+                                                            Atur Cabang / PT
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { setOpenMenuId(null); openAccountModal(emp); }}
+                                                            className="w-full px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-[#F4F7FC] hover:text-[#0E3A8F] block text-left"
+                                                        >
+                                                            {emp.user_id ? `Akun (${emp.account_role || 'employee'})` : '+ Buat Akun Login'}
+                                                        </button>
+                                                        <div className="my-1 border-t border-slate-100" />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => { setOpenMenuId(null); destroy(emp); }}
+                                                            className="w-full px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 block text-left"
+                                                        >
+                                                            Hapus Karyawan
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
                                     </td>
                                 </tr>
@@ -1167,7 +1203,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                     preserveScroll
                                     className={`px-2.5 py-1 rounded-md border ${
                                         link.active
-                                            ? 'bg-emerald-600 text-white border-emerald-600 font-medium'
+                                            ? 'bg-[#0E3A8F] text-white border-[#0E3A8F] font-medium'
                                             : link.url
                                             ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                             : 'bg-slate-50 text-slate-300 border-slate-200 pointer-events-none'

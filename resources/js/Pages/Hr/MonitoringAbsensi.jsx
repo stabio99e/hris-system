@@ -174,7 +174,7 @@ export default function MonitoringAbsensi({ attendances = { data: [], links: [] 
                                         preserveScroll
                                         className={`px-2.5 py-1 rounded-md border ${
                                             link.active
-                                                ? 'bg-emerald-600 text-white border-emerald-600 font-medium'
+                                                ? 'bg-[#0E3A8F] text-white border-[#0E3A8F] font-medium'
                                                 : link.url
                                                 ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                                 : 'bg-slate-50 text-slate-300 border-slate-200 pointer-events-none'

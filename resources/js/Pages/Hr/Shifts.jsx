@@ -138,7 +138,7 @@ export default function Shifts({ shifts = [], currentBranchId = null, department
                             </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">{editingId ? 'Update' : 'Simpan'}</button>
+                                <button type="submit" disabled={processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">{editingId ? 'Update' : 'Simpan'}</button>
                             </div>
                         </form>
                     </div>
@@ -169,7 +169,7 @@ export default function Shifts({ shifts = [], currentBranchId = null, department
                             </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowImportModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={importForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold">Import</button>
+                                <button type="submit" disabled={importForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold">Import</button>
                             </div>
                         </form>
                     </div>
@@ -256,7 +256,7 @@ export default function Shifts({ shifts = [], currentBranchId = null, department
                                                 key={d.id}
                                                 type="button"
                                                 onClick={() => toggleDay(d.id)}
-                                                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${active ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-300'}`}
+                                                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition ${active ? 'bg-[#0E3A8F] text-white border-[#0E3A8F]' : 'bg-white text-slate-600 border-slate-300'}`}
                                             >
                                                 {d.label}
                                             </button>
@@ -291,7 +291,7 @@ export default function Shifts({ shifts = [], currentBranchId = null, department
                         <a href="/portal/hr/shifts/template" className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50">Download Template</a>
                         <button onClick={() => setShowImportModal(true)} className="px-3 py-1.5 bg-slate-800 text-white text-xs font-medium rounded-lg hover:bg-slate-900">Import Excel/CSV</button>
                         <button onClick={() => { scheduleForm.setData('shift_id', shifts[0]?.id || ''); setShowScheduleModal(true); }} className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-medium rounded-lg hover:bg-indigo-700">Auto-Generate Jadwal</button>
-                        <button onClick={() => { setEditingId(null); reset(); setData({ name: '', start_time: '08:00', end_time: '17:00', branch_id: currentBranchId ? String(currentBranchId) : '' }); setShowModal(true); }} className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-medium rounded-lg hover:bg-emerald-700">+ Tambah Shift</button>
+                        <button onClick={() => { setEditingId(null); reset(); setData({ name: '', start_time: '08:00', end_time: '17:00', branch_id: currentBranchId ? String(currentBranchId) : '' }); setShowModal(true); }} className="px-3 py-1.5 bg-[#0E3A8F] text-white text-xs font-medium rounded-lg hover:bg-[#0A2D73]">+ Tambah Shift</button>
                     </div>
                 </div>
                 <table className="w-full text-sm text-left">
@@ -322,15 +322,18 @@ export default function Shifts({ shifts = [], currentBranchId = null, department
                 </table>
             </div>
 
-            {/* Jadwal Karyawan Terdekat dengan Tab per Shift */}
+            {/* Jadwal Karyawan Terdekat dengan Tampilan Matriks (Karyawan x Tanggal/Hari) & Daftar */}
             <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
                 <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-sm font-semibold text-slate-800">Jadwal Karyawan Aktif</span>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div>
+                        <span className="text-sm font-bold text-[#0A1E46]">Jadwal Karyawan Aktif</span>
+                        <span className="ml-2 text-xs text-slate-400">Matriks per Tanggal &amp; Hari</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
                         <button
                             type="button"
                             onClick={() => changeTab('all')}
-                            className={`px-3 py-1 rounded-lg text-xs font-medium ${shiftTab === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                            className={`px-3 py-1 rounded-lg text-xs font-medium ${shiftTab === 'all' ? 'bg-[#0A1E46] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                         >
                             Semua ({scheduleCounts.all ?? 0})
                         </button>
@@ -339,7 +342,7 @@ export default function Shifts({ shifts = [], currentBranchId = null, department
                                 key={s.id}
                                 type="button"
                                 onClick={() => changeTab(String(s.id))}
-                                className={`px-3 py-1 rounded-lg text-xs font-medium ${shiftTab === String(s.id) ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+                                className={`px-3 py-1 rounded-lg text-xs font-medium ${shiftTab === String(s.id) ? 'bg-[#0E3A8F] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
                             >
                                 {s.name} ({scheduleCounts.by_shift?.[s.id] ?? 0})
                             </button>
@@ -353,29 +356,100 @@ export default function Shifts({ shifts = [], currentBranchId = null, department
                         </button>
                     </div>
                 </div>
-                <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 text-slate-500 uppercase border-b border-slate-200">
-                        <tr><th className="px-4 py-3">Tanggal</th><th className="px-4 py-3">Karyawan</th><th className="px-4 py-3">Shift</th></tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        {scheduleRows.length === 0 && (
-                            <tr><td colSpan="3" className="px-4 py-6 text-center text-slate-400">Belum ada jadwal pada tab ini.</td></tr>
-                        )}
-                        {scheduleRows.map((sc) => (
-                            <tr key={sc.id}>
-                                <td className="px-4 py-2.5 font-mono">{sc.date}</td>
-                                <td className="px-4 py-2.5 font-medium">{sc.full_name} <span className="text-slate-400 font-mono">({sc.employee_code})</span></td>
-                                <td className="px-4 py-2.5">
-                                    {sc.is_day_off ? (
-                                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Libur</span>
+
+                {(() => {
+                    const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+                    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+                    const formatDateHeader = (iso) => {
+                        const d = new Date(`${String(iso).slice(0, 10)}T00:00:00`);
+                        if (Number.isNaN(d.getTime())) return { day: '', label: iso };
+                        return {
+                            day: dayNames[d.getDay()],
+                            label: `${d.getDate()} ${monthNames[d.getMonth()]}`,
+                        };
+                    };
+
+                    const uniqueDates = Array.from(new Set(scheduleRows.map((r) => String(r.date).slice(0, 10)))).sort();
+                    const employeeMap = new Map();
+                    scheduleRows.forEach((r) => {
+                        const key = r.employee_code || r.full_name;
+                        if (!employeeMap.has(key)) {
+                            employeeMap.set(key, {
+                                key,
+                                full_name: r.full_name,
+                                employee_code: r.employee_code,
+                                byDate: {},
+                            });
+                        }
+                        employeeMap.get(key).byDate[String(r.date).slice(0, 10)] = r;
+                    });
+                    const employeeList = Array.from(employeeMap.values());
+
+                    return (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-xs text-left border-collapse">
+                                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                    <tr>
+                                        <th className="px-4 py-3 font-bold sticky left-0 bg-slate-50 z-10 min-w-[200px] border-r border-slate-200">
+                                            Karyawan
+                                        </th>
+                                        {uniqueDates.map((dt) => {
+                                            const h = formatDateHeader(dt);
+                                            const isWeekend = h.day === 'Min' || h.day === 'Sab';
+                                            return (
+                                                <th
+                                                    key={dt}
+                                                    className={`px-3 py-2.5 text-center min-w-[104px] border-r border-slate-100 ${
+                                                        isWeekend ? 'bg-amber-50/50 text-amber-800' : ''
+                                                    }`}
+                                                >
+                                                    <div className="text-[10px] font-bold uppercase tracking-wider">{h.day}</div>
+                                                    <div className="text-[11px] font-semibold text-[#0A1E46] mt-0.5">{h.label}</div>
+                                                </th>
+                                            );
+                                        })}
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {employeeList.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={Math.max(2, uniqueDates.length + 1)} className="px-4 py-8 text-center text-slate-400">
+                                                Belum ada jadwal pada tab ini.
+                                            </td>
+                                        </tr>
                                     ) : (
-                                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-medium">{sc.shift_name}</span>
+                                        employeeList.map((emp) => (
+                                            <tr key={emp.key} className="hover:bg-slate-50/60">
+                                                <td className="px-4 py-3 sticky left-0 bg-white z-10 border-r border-slate-200">
+                                                    <div className="font-bold text-[#0A1E46]">{emp.full_name}</div>
+                                                    <div className="text-[10.5px] font-mono text-slate-400">{emp.employee_code}</div>
+                                                </td>
+                                                {uniqueDates.map((dt) => {
+                                                    const cell = emp.byDate[dt];
+                                                    return (
+                                                        <td key={dt} className="px-2 py-2.5 text-center border-r border-slate-100">
+                                                            {!cell ? (
+                                                                <span className="text-slate-300">-</span>
+                                                            ) : cell.is_day_off ? (
+                                                                <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-medium">
+                                                                    Libur
+                                                                </span>
+                                                            ) : (
+                                                                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EEF3FC] text-[#0E3A8F] text-[11px] font-semibold">
+                                                                    {cell.shift_name}
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                    );
+                                                })}
+                                            </tr>
+                                        ))
                                     )}
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                                </tbody>
+                            </table>
+                        </div>
+                    );
+                })()}
                 {recentSchedules.links?.length > 3 && (
                     <div className="px-4 py-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                         <span>Menampilkan {recentSchedules.from}–{recentSchedules.to} dari {recentSchedules.total} jadwal</span>
@@ -387,7 +461,7 @@ export default function Shifts({ shifts = [], currentBranchId = null, department
                                     preserveScroll
                                     className={`px-2.5 py-1 rounded-md border ${
                                         link.active
-                                            ? 'bg-emerald-600 text-white border-emerald-600 font-medium'
+                                            ? 'bg-[#0E3A8F] text-white border-[#0E3A8F] font-medium'
                                             : link.url
                                             ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                             : 'bg-slate-50 text-slate-300 border-slate-200 pointer-events-none'

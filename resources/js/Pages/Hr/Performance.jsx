@@ -114,7 +114,7 @@ export default function Performance({ cycles = [], employees = [], kpis = { data
                             </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowCycleModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={cycleForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">{editingCycleId ? 'Update' : 'Simpan'}</button>
+                                <button type="submit" disabled={cycleForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">{editingCycleId ? 'Update' : 'Simpan'}</button>
                             </div>
                         </form>
                     </div>
@@ -164,7 +164,7 @@ export default function Performance({ cycles = [], employees = [], kpis = { data
                             </div>
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowKpiModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={kpiForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">Simpan KPI</button>
+                                <button type="submit" disabled={kpiForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold hover:bg-[#0A2D73]">Simpan KPI</button>
                             </div>
                         </form>
                     </div>
@@ -187,7 +187,7 @@ export default function Performance({ cycles = [], employees = [], kpis = { data
                             <input type="file" accept=".csv,.txt" required onChange={(e) => importForm.setData('file', e.target.files[0])} className="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:text-emerald-700 file:font-semibold" />
                             <div className="flex justify-end gap-2 pt-2">
                                 <button type="button" onClick={() => setShowImportModal(false)} className="px-4 py-2 border border-slate-300 rounded-lg text-sm">Batal</button>
-                                <button type="submit" disabled={importForm.processing} className="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm font-semibold">Import</button>
+                                <button type="submit" disabled={importForm.processing} className="px-4 py-2 bg-[#0E3A8F] text-white rounded-lg text-sm font-semibold">Import</button>
                             </div>
                         </form>
                     </div>
@@ -198,7 +198,7 @@ export default function Performance({ cycles = [], employees = [], kpis = { data
             <div className="bg-white rounded-xl border border-slate-200 overflow-hidden mb-6">
                 <div className="p-4 border-b border-slate-200 flex items-center justify-between">
                     <span className="text-sm font-semibold text-slate-800">Periode KPI ({cycles.length})</span>
-                    <button onClick={() => { setEditingCycleId(null); cycleForm.reset(); setShowCycleModal(true); }} className="px-3 py-1.5 bg-emerald-600 text-white text-xs font-medium rounded-lg hover:bg-emerald-700">
+                    <button onClick={() => { setEditingCycleId(null); cycleForm.reset(); setShowCycleModal(true); }} className="px-3 py-1.5 bg-[#0E3A8F] text-white text-xs font-medium rounded-lg hover:bg-[#0A2D73]">
                         + Tambah Periode
                     </button>
                 </div>
@@ -277,7 +277,7 @@ export default function Performance({ cycles = [], employees = [], kpis = { data
                                         preserveScroll
                                         className={`px-2.5 py-1 rounded-md border ${
                                             link.active
-                                                ? 'bg-emerald-600 text-white border-emerald-600 font-medium'
+                                                ? 'bg-[#0E3A8F] text-white border-[#0E3A8F] font-medium'
                                                 : link.url
                                                 ? 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                                                 : 'bg-slate-50 text-slate-300 border-slate-200 pointer-events-none'
