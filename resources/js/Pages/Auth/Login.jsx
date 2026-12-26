@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { trackEvent } from '../../lib/analytics';
 
 export default function Login() {
     const { props } = usePage();
@@ -13,6 +14,7 @@ export default function Login() {
 
     const submit = (e) => {
         e.preventDefault();
+        trackEvent('login_submit');
         post('/login');
     };
 

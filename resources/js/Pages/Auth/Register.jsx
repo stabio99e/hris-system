@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
+import { trackEvent } from '../../lib/analytics';
 
 export default function Register({
     prefillEmail = '',
@@ -18,6 +19,10 @@ export default function Register({
 
     const submit = (e) => {
         e.preventDefault();
+        trackEvent('submit_trial_register', {
+            plan: data.subscription_plan,
+            employee_count: Number(data.employee_count || 0),
+        });
         post('/register');
     };
 
