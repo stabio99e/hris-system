@@ -27,6 +27,7 @@ const PRODUCT_FLYOUT = {
 export default function PublicLayout({ children }) {
     const { url, props } = usePage();
     const auth = props?.auth;
+    const announcement = props?.announcement;
     const [mobileOpen, setMobileOpen] = useState(false);
     const [openDropdown, setOpenDropdown] = useState(null);
     const [scrolled, setScrolled] = useState(false);
@@ -70,6 +71,23 @@ export default function PublicLayout({ children }) {
                         : 'bg-white border-slate-100'
                 }`}
             >
+                {announcement?.slug && (
+                    <Link
+                        href={`/pengumuman/${announcement.slug}`}
+                        className="block w-full text-white text-xs py-2 px-4 hover:opacity-95 transition"
+                        style={{ backgroundColor: announcement.bg_color || '#0A1E46' }}
+                    >
+                        <div className="max-w-7xl mx-auto flex items-center justify-center gap-2.5 text-center truncate">
+                            <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/20 text-[10px] font-extrabold uppercase tracking-wider shrink-0">
+                                {announcement.badge || 'INFO'}
+                            </span>
+                            <span className="font-semibold truncate">{announcement.title}</span>
+                            <span className="font-bold underline underline-offset-2 shrink-0 hidden sm:inline">
+                                Lihat Detail &rarr;
+                            </span>
+                        </div>
+                    </Link>
+                )}
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-6">
                     {/* Left Cluster: Logo + Navigation Links */}
                     <div className="flex items-center gap-8">
@@ -417,7 +435,7 @@ export default function PublicLayout({ children }) {
             </header>
 
             {/* Page Body */}
-            <main className="flex-1 pt-18">{children}</main>
+            <main className={`flex-1 ${announcement?.slug ? 'pt-[104px]' : 'pt-18'}`}>{children}</main>
 
             {/* Corporate Navy Footer */}
             <footer className="bg-[#0A1E46] text-slate-300 ">
