@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsurePlatformAdmin;
+use App\Services\AnnouncementService;
 use App\Services\AuditLogService;
 use App\Services\BlogService;
 use App\Services\StorageZoneService;
@@ -23,6 +24,7 @@ class PlatformOpsController extends Controller
         private readonly StorageZoneService $storageZoneService,
         private readonly BlogService $blogService,
         private readonly AuditLogService $auditLogService,
+        private readonly AnnouncementService $announcementService,
     ) {}
 
     public function showLogin(Request $request): Response|RedirectResponse
@@ -128,6 +130,7 @@ class PlatformOpsController extends Controller
             'tenants' => $data['tenants'],
             'backupLogs' => $data['backupLogs'],
             'auditLogs' => $this->auditLogService->recentForOps(150),
+            'announcements' => $this->announcementService->listForOps(),
             's3DriverInstalled' => $data['s3DriverInstalled'],
             'blog' => [
                 'articles' => $this->blogService->listAdminArticles(),
@@ -384,5 +387,51 @@ class PlatformOpsController extends Controller
         }
 
         return $this->storageZoneService->streamPrivateFile($uuid);
+    }
+
+    public function storeAnnouncement(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:255',
+            'badge' => 'nullable|string|max:40',
+            'summary' => 'nullable|string|max:320',
+            'content' => 'required|string|max:50000',
+            'bg_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'is_active' => 'boolean',
+        ]);
+
+        $this->announcementService->store($data, $request->user()?->id);
+
+        return back()->with('success', 'Pengumuman berhasil ditambahkan.');
+    }
+
+    public function updateAnnouncement(Request $request, int $id): RedirectResponse
+    {
+        $data = $request->validate([
+            'title' => 'required|string|max:255',
+            'badge' => 'nullable|string|max:40',
+            'summary' => 'nullable|string|max:320',
+            'content' => 'required|string|max:50000',
+            'bg_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'is_active' => 'boolean',
+        ]);
+
+        $this->announcementService->update($id, $data);
+
+        return back()->with('success', 'Pengumuman berhasil diperbarui.');
+    }
+
+    public function toggleAnnouncement(int $id): RedirectResponse
+    {
+        $this->announcementService->toggleActive($id);
+
+        return back()->with('success', 'Status pengumuman berhasil diperbarui.');
+    }
+
+    public function deleteAnnouncement(int $id): RedirectResponse
+    {
+        $this->announcementService->delete($id);
+
+        return back()->with('success', 'Pengumuman berhasil dihapus.');
     }
 }

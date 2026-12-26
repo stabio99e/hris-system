@@ -190,7 +190,16 @@ class PayrollService
                 ? ($overrides['bonus_label'] !== null && trim((string) $overrides['bonus_label']) !== '' ? trim((string) $overrides['bonus_label']) : null)
                 : $payslip->bonus_label;
 
-            $computed = $this->computeStatutoryBreakdown($employee, $config, $basicSalary, $mealAllowance, $overtimeAmount, $bonusAmount);
+            $computed = $this->computeStatutoryBreakdown(
+                $employee,
+                $config,
+                $basicSalary,
+                $mealAllowance,
+                $overtimeAmount,
+                $bonusAmount,
+                (int) $run->period_month,
+                (int) $run->period_year
+            );
 
             $payslip->update(array_merge([
                 'attendance_days' => $attendanceDays,
@@ -322,7 +331,9 @@ class PayrollService
             $basicSalary,
             $mealAllowance,
             $overtime['amount'],
-            0.0
+            0.0,
+            (int) $run->period_month,
+            (int) $run->period_year
         );
 
         return Payslip::create(array_merge([
@@ -417,7 +428,9 @@ class PayrollService
                     $basicSalary,
                     (float) $payslip->meal_allowance_amount,
                     (float) ($payslip->overtime_amount ?? 0),
-                    $resolvedBonus
+                    $resolvedBonus,
+                    (int) $run->period_month,
+                    (int) $run->period_year
                 );
                 $payslip->update(array_merge([
                     'bonus_amount' => $resolvedBonus,
@@ -603,8 +616,16 @@ class PayrollService
         return round($tax, 2);
     }
 
-    private function computeStatutoryBreakdown(Employee $employee, ?PayrollConfig $config, float $basicSalary, float $mealAllowance, float $overtimeAmount = 0.0, float $bonusAmount = 0.0): array
-    {
+    private function computeStatutoryBreakdown(
+        Employee $employee,
+        ?PayrollConfig $config,
+        float $basicSalary,
+        float $mealAllowance,
+        float $overtimeAmount = 0.0,
+        float $bonusAmount = 0.0,
+        int $periodMonth = 1,
+        int $periodYear = 2026
+    ): array {
         // BPJS Kesehatan (4% company, 1% employee, capped)
         $kesBase = min($basicSalary, (float) ($config->bpjs_kes_max_wage ?? 12000000));
         $bpjsKesCompany = $employee->is_bpjs_kes_active ? round($kesBase * 0.04, 2) : 0;
@@ -621,14 +642,26 @@ class PayrollService
         $bpjsJpCompany = $employee->is_bpjs_tk_active ? round($jpBase * 0.02, 2) : 0;
         $bpjsJpEmployee = $employee->is_bpjs_tk_active ? round($jpBase * 0.01, 2) : 0;
 
-        // PPh 21 TER (PP 58/2023)
         $grossTaxable = $basicSalary + $mealAllowance + $overtimeAmount + $bonusAmount + $bpjsKesCompany + $bpjsJkkCompany + $bpjsJkmCompany;
         $terCategory = $this->resolveTerCategory($employee->ptkp_status ?? 'TK/0');
-        $terRate = $this->lookupTerRate($terCategory, $grossTaxable);
-        $pph21 = round($grossTaxable * $terRate, 2);
+
+        if ($periodMonth === 12) {
+            // PMK 168/2023: Bulan Desember wajib memakai rekonsiliasi tahunan Pasal 17 UU HPP (bukan tarif TER)
+            $pph21 = $this->computeDecemberPasal17Tax(
+                $employee,
+                $periodYear,
+                $grossTaxable,
+                $bpjsJhtEmployee + $bpjsJpEmployee
+            );
+            $terRate = $grossTaxable > 0 ? round(max(0.0, $pph21) / $grossTaxable, 4) : 0.0;
+        } else {
+            // Masa Jan - Nov: PPh 21 TER (PP 58/2023)
+            $terRate = $this->lookupTerRate($terCategory, $grossTaxable);
+            $pph21 = round($grossTaxable * $terRate, 2);
+        }
 
         $totalEarnings = $basicSalary + $mealAllowance + $overtimeAmount + $bonusAmount;
-        $totalDeductions = $bpjsKesEmployee + $bpjsJhtEmployee + $bpjsJpEmployee + $pph21;
+        $totalDeductions = max(0.0, $bpjsKesEmployee + $bpjsJhtEmployee + $bpjsJpEmployee + $pph21);
         $netSalary = max(0, $totalEarnings - $totalDeductions);
 
         return [
@@ -649,6 +682,81 @@ class PayrollService
             'bpjs_jp_employee' => $bpjsJpEmployee,
             'net_salary' => $netSalary,
         ];
+    }
+
+    /**
+     * Rekonsiliasi PPh 21 Masa Desember (PMK 168/2023 & Pasal 17 UU HPP):
+     * (PPh 21 Setahun Pasal 17) - (Total PPh 21 TER Masa Jan - Nov).
+     */
+    private function computeDecemberPasal17Tax(Employee $employee, int $periodYear, float $decGrossTaxable, float $decJhtJpEmployee): float
+    {
+        $history = DB::table('payslips')
+            ->join('payroll_runs', 'payroll_runs.id', '=', 'payslips.payroll_run_id')
+            ->where('payslips.company_id', $employee->company_id)
+            ->where('payslips.employee_id', $employee->id)
+            ->where('payroll_runs.period_year', $periodYear)
+            ->where('payroll_runs.period_month', '<', 12)
+            ->get([
+                'payroll_runs.period_month',
+                'payslips.gross_taxable_income',
+                'payslips.total_earnings',
+                'payslips.bpjs_jht_employee',
+                'payslips.bpjs_jp_employee',
+                'payslips.pph21_amount',
+            ]);
+
+        $janNovGross = 0.0;
+        $janNovJhtJp = 0.0;
+        $janNovPph21 = 0.0;
+        $monthsSet = [];
+
+        foreach ($history as $row) {
+            $gross = (float) $row->gross_taxable_income > 0
+                ? (float) $row->gross_taxable_income
+                : (float) $row->total_earnings;
+            $janNovGross += $gross;
+            $janNovJhtJp += (float) $row->bpjs_jht_employee + (float) $row->bpjs_jp_employee;
+            $janNovPph21 += (float) $row->pph21_amount;
+            $monthsSet[(int) $row->period_month] = true;
+        }
+
+        $monthsWorked = max(1, min(12, count($monthsSet) + 1));
+        $annualGross = $janNovGross + $decGrossTaxable;
+        $annualJhtJp = $janNovJhtJp + $decJhtJpEmployee;
+
+        $biayaJabatan = round(min($annualGross * 0.05, min(6000000.0, $monthsWorked * 500000.0)), 2);
+        $netAnnual = max(0.0, round($annualGross - $biayaJabatan - $annualJhtJp, 2));
+
+        $ptkpAmount = match (strtoupper(trim((string) ($employee->ptkp_status ?? 'TK/0')))) {
+            'TK/1', 'K/0' => 58500000.0,
+            'TK/2', 'K/1' => 63000000.0,
+            'TK/3', 'K/2' => 67500000.0,
+            'K/3' => 72000000.0,
+            default => 54000000.0,
+        };
+
+        $pkp = max(0.0, floor(max(0.0, $netAnnual - $ptkpAmount) / 1000.0) * 1000.0);
+
+        $annualTax = 0.0;
+        if ($pkp > 0) {
+            $brackets = [
+                [60000000.0, 0.05],
+                [250000000.0, 0.15],
+                [500000000.0, 0.25],
+                [5000000000.0, 0.30],
+                [INF, 0.35],
+            ];
+            $prev = 0.0;
+            foreach ($brackets as [$limit, $rate]) {
+                if ($pkp <= $prev) {
+                    break;
+                }
+                $annualTax += (min($pkp, $limit) - $prev) * $rate;
+                $prev = $limit;
+            }
+        }
+
+        return round(round($annualTax, 2) - $janNovPph21, 2);
     }
 
     public function resolveTerCategory(string $ptkpStatus): string

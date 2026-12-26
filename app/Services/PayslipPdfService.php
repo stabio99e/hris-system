@@ -186,7 +186,9 @@ class PayslipPdfService
         $dy -= $rowStep;
         $this->kvLine($dedX + 10, $dedX + $halfW - 10, $dy, 'BPJS TK - JP (1%)', $this->rp($bpjsJpEmp));
         $dy -= $rowStep;
-        $this->kvLine($dedX + 10, $dedX + $halfW - 10, $dy, "PPh 21 TER {$terCat} ({$terPctLabel})", $this->rp($pph21));
+        $isDec = (int) ($run->period_month ?? 0) === 12;
+        $pphLabel = $isDec ? 'PPh 21 Pasal 17 (Rekonsiliasi Des)' : "PPh 21 TER {$terCat} ({$terPctLabel})";
+        $this->kvLine($dedX + 10, $dedX + $halfW - 10, $dy, $pphLabel, $this->rp($pph21));
         $dy -= $rowStep;
 
         $blockBottom = min($ey, $dy) - 6;
@@ -221,8 +223,14 @@ class PayslipPdfService
         $taxH = 66.0;
         $this->fillRect($left, $y - $taxH, $contentWidth, $taxH, 0.985, 0.988, 0.995);
         $this->strokeRect($left, $y - $taxH, $contentWidth, $taxH, 0.886, 0.910, 0.941, 0.7);
-        $this->text($left + 14, $y - 18, 'RINCIAN PAJAK PPh 21 TER (PP 58/2023)', 9, true, 0.043, 0.169, 0.424);
-        $this->kvLine($left + 14, $right - 14, $y - 34, "Status PTKP / Kategori TER", "{$ptkp}  /  TER {$terCat} (Tarif {$terPctLabel})");
+        $this->text($left + 14, $y - 18, $isDec ? 'RINCIAN PAJAK PPh 21 PASAL 17 (PMK 168/2023)' : 'RINCIAN PAJAK PPh 21 TER (PP 58/2023)', 9, true, 0.043, 0.169, 0.424);
+        $this->kvLine(
+            $left + 14,
+            $right - 14,
+            $y - 34,
+            $isDec ? 'Status PTKP / Metode Masa Desember' : 'Status PTKP / Kategori TER',
+            $isDec ? "{$ptkp}  /  Pasal 17 Setahun - TER Jan-Nov" : "{$ptkp}  /  TER {$terCat} (Tarif {$terPctLabel})"
+        );
         $this->kvLine($left + 14, $right - 14, $y - 50, 'Dasar Penghasilan Bruto Pajak (Gaji + Tunjangan + BPJS Kes/JKK/JKM PT)', $this->rp($grossTaxable));
 
         $y -= ($taxH + 16);

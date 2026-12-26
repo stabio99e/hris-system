@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\Auth\RegisteredUserController;
 use App\Http\Controllers\BlogController;
 use App\Http\Controllers\CareerPortalController;
@@ -58,6 +59,11 @@ if ($opsDomain !== '') {
             Route::post('/blog/tags', [BlogController::class, 'storeTag']);
             Route::delete('/blog/tags/{id}', [BlogController::class, 'deleteTag'])->whereNumber('id');
             Route::post('/blog/ai-generate', [BlogController::class, 'generateAi']);
+
+            Route::post('/announcements', [PlatformOpsController::class, 'storeAnnouncement']);
+            Route::put('/announcements/{id}', [PlatformOpsController::class, 'updateAnnouncement'])->whereNumber('id');
+            Route::post('/announcements/{id}/toggle', [PlatformOpsController::class, 'toggleAnnouncement'])->whereNumber('id');
+            Route::delete('/announcements/{id}', [PlatformOpsController::class, 'deleteAnnouncement'])->whereNumber('id');
         });
     });
 }
@@ -225,6 +231,7 @@ Route::get('/sitemap.xml', function () {
 
 Route::get('/artikel', [BlogController::class, 'index']);
 Route::get('/artikel/{slug}', [BlogController::class, 'show']);
+Route::get('/pengumuman/{slug}', [AnnouncementController::class, 'show'])->where('slug', '[a-z0-9-]+');
 
 Route::get('/login', function () {
     return Inertia::render('Auth/Login');
@@ -337,6 +344,11 @@ if (! filter_var(env('OPS_SUBDOMAIN_ONLY', false), FILTER_VALIDATE_BOOLEAN)) {
             Route::post('/blog/tags', [BlogController::class, 'storeTag']);
             Route::delete('/blog/tags/{id}', [BlogController::class, 'deleteTag'])->whereNumber('id');
             Route::post('/blog/ai-generate', [BlogController::class, 'generateAi']);
+
+            Route::post('/announcements', [PlatformOpsController::class, 'storeAnnouncement']);
+            Route::put('/announcements/{id}', [PlatformOpsController::class, 'updateAnnouncement'])->whereNumber('id');
+            Route::post('/announcements/{id}/toggle', [PlatformOpsController::class, 'toggleAnnouncement'])->whereNumber('id');
+            Route::delete('/announcements/{id}', [PlatformOpsController::class, 'deleteAnnouncement'])->whereNumber('id');
         });
     });
 }

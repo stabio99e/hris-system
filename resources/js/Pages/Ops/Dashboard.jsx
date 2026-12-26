@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 
 const OpsBlogManager = lazy(() => import('../../Components/OpsBlogManager'));
+const RichTextEditor = lazy(() => import('../../Components/RichTextEditor'));
 
 const NAV_ITEMS = [
     {
@@ -39,6 +40,11 @@ const NAV_ITEMS = [
         label: 'Blog & Artikel SEO',
         icon: 'M12 7.5h1.5m-1.5 3h1.5m-7.5 3h7.5m-7.5 3h7.5m3-9h3.375c.621 0 1.125.504 1.125 1.125V18a2.25 2.25 0 01-2.25 2.25M16.5 7.5V18a2.25 2.25 0 002.25 2.25M16.5 7.5V4.875c0-.621-.504-1.125-1.125-1.125H4.125C3.504 3.75 3 4.254 3 4.875V18a2.25 2.25 0 002.25 2.25h13.5M6 7.5h3v3H6v-3z',
     },
+    {
+        id: 'announcements',
+        label: 'Pengumuman',
+        icon: 'M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 110-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 01-1.44-4.282m3.102.069a18.03 18.03 0 01-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 018.835 2.535M10.34 6.66a23.847 23.847 0 008.835-2.535m0 0A23.74 23.74 0 0018.795 3m.38 1.125a23.91 23.91 0 011.014 5.395m-1.014 8.855c-.118.38-.245.754-.38 1.125m.38-1.125a23.91 23.91 0 001.014-5.395m0-3.46c.495.413.811 1.035.811 1.73 0 .695-.316 1.317-.811 1.73m0-3.46a24.347 24.347 0 010 3.46',
+    },
 ];
 
 const ROLE_LABELS = {
@@ -65,6 +71,7 @@ export default function OpsDashboard({
     tenants = [],
     backupLogs = [],
     auditLogs = [],
+    announcements = [],
     s3DriverInstalled = false,
     blog = { articles: [], categories: [], tags: [], geminiConfigured: false },
     security = {},
@@ -76,7 +83,7 @@ export default function OpsDashboard({
     const [activeTab, setActiveTab] = useState(() => {
         if (typeof window !== 'undefined') {
             const tabParam = new URLSearchParams(window.location.search).get('tab');
-            if (['overview', 'zones', 'backups', 'logs', 'audit', 'security', 'blog'].includes(tabParam)) {
+            if (['overview', 'zones', 'backups', 'logs', 'audit', 'security', 'blog', 'announcements'].includes(tabParam)) {
                 return tabParam;
             }
         }
@@ -85,6 +92,46 @@ export default function OpsDashboard({
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [tenantSearch, setTenantSearch] = useState('');
     const [auditSearch, setAuditSearch] = useState('');
+    const [editingAnnouncementId, setEditingAnnouncementId] = useState(null);
+
+    const announcementForm = useForm({
+        title: '',
+        badge: 'INFO',
+        summary: '',
+        content: '',
+        bg_color: '#0A1E46',
+        is_active: true,
+    });
+
+    const submitAnnouncement = (e) => {
+        e.preventDefault();
+        if (editingAnnouncementId) {
+            announcementForm.put(`${opsBasePath}/announcements/${editingAnnouncementId}`, {
+                preserveScroll: true,
+                onSuccess: () => {
+                    announcementForm.reset();
+                    setEditingAnnouncementId(null);
+                },
+            });
+        } else {
+            announcementForm.post(`${opsBasePath}/announcements`, {
+                preserveScroll: true,
+                onSuccess: () => announcementForm.reset(),
+            });
+        }
+    };
+
+    const startEditAnnouncement = (item) => {
+        setEditingAnnouncementId(item.id);
+        announcementForm.setData({
+            title: item.title || '',
+            badge: item.badge || 'INFO',
+            summary: item.summary || '',
+            content: item.content || '',
+            bg_color: item.bg_color || '#0A1E46',
+            is_active: !!item.is_active,
+        });
+    };
     const [logLevelFilter, setLogLevelFilter] = useState('ALL');
     const [logSearch, setLogSearch] = useState('');
     const [expandedLogId, setExpandedLogId] = useState(null);
@@ -1174,6 +1221,194 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id`}
                                 geminiConfigured={!!blog.geminiConfigured}
                             />
                         </Suspense>
+                    )}
+
+                    {activeTab === 'announcements' && (
+                        <div className="space-y-6">
+                            <form onSubmit={submitAnnouncement} className="bg-white rounded-xl border border-[#DCE5F5] p-5 space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h2 className="text-sm font-bold text-[#0A1E46]">
+                                            {editingAnnouncementId ? 'Edit Pengumuman Navbar' : 'Buat Pengumuman Baru (Tampil di Atas Navbar)'}
+                                        </h2>
+                                        <p className="text-[11px] text-slate-500">
+                                            Pengumuman aktif terbaru akan tampil sebagai bar di atas navbar website publik dan dapat diklik ke halaman detail.
+                                        </p>
+                                    </div>
+                                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0A1E46] cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={!!announcementForm.data.is_active}
+                                            onChange={(e) => announcementForm.setData('is_active', e.target.checked)}
+                                            className="h-4 w-4 rounded border-slate-300 accent-[#0E3A8F]"
+                                        />
+                                        Aktifkan Pengumuman
+                                    </label>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5 text-xs">
+                                    <div className="md:col-span-2">
+                                        <label className="block font-semibold text-slate-600 mb-1">Judul Pengumuman (Tampil di Bar) *</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={announcementForm.data.title}
+                                            onChange={(e) => announcementForm.setData('title', e.target.value)}
+                                            placeholder="Contoh: Update Fitur Payroll Desember & Rekonsiliasi Pasal 17 PMK 168/2023"
+                                            className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-semibold text-slate-600 mb-1">Badge Label</label>
+                                        <select
+                                            value={announcementForm.data.badge}
+                                            onChange={(e) => announcementForm.setData('badge', e.target.value)}
+                                            className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white"
+                                        >
+                                            <option value="INFO">INFO</option>
+                                            <option value="UPDATE">UPDATE</option>
+                                            <option value="PROMO">PROMO</option>
+                                            <option value="PENTING">PENTING</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block font-semibold text-slate-600 mb-1">Warna Bar</label>
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="color"
+                                                value={announcementForm.data.bg_color}
+                                                onChange={(e) => announcementForm.setData('bg_color', e.target.value)}
+                                                className="h-9 w-11 rounded-lg border border-slate-300 cursor-pointer p-0.5 bg-white"
+                                            />
+                                            <input
+                                                type="text"
+                                                value={announcementForm.data.bg_color}
+                                                onChange={(e) => announcementForm.setData('bg_color', e.target.value)}
+                                                className="flex-1 border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-mono uppercase"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="text-xs">
+                                    <label className="block font-semibold text-slate-600 mb-1">Ringkasan Singkat (Opsional)</label>
+                                    <input
+                                        type="text"
+                                        value={announcementForm.data.summary}
+                                        onChange={(e) => announcementForm.setData('summary', e.target.value)}
+                                        placeholder="Ringkasan yang tampil di header halaman detail pengumuman..."
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                                    />
+                                </div>
+
+                                <div className="text-xs">
+                                    <label className="block font-semibold text-slate-600 mb-1">Detail Informasi Pengumuman *</label>
+                                    <Suspense fallback={<div className="p-4 border border-slate-200 rounded-xl text-xs text-slate-400">Memuat editor...</div>}>
+                                        <RichTextEditor
+                                            value={announcementForm.data.content}
+                                            onChange={(html) => announcementForm.setData('content', html)}
+                                            placeholder="Tuliskan detail lengkap pengumuman untuk pengunjung..."
+                                        />
+                                    </Suspense>
+                                </div>
+
+                                <div className="flex justify-end gap-2">
+                                    {editingAnnouncementId && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setEditingAnnouncementId(null);
+                                                announcementForm.reset();
+                                            }}
+                                            className="px-4 py-2 border border-slate-300 rounded-xl text-xs font-semibold"
+                                        >
+                                            Batal Edit
+                                        </button>
+                                    )}
+                                    <button
+                                        type="submit"
+                                        disabled={announcementForm.processing}
+                                        className="px-5 py-2 bg-[#0E3A8F] hover:bg-[#0A2D73] text-white rounded-xl text-xs font-bold"
+                                    >
+                                        {announcementForm.processing ? 'Menyimpan...' : editingAnnouncementId ? 'Update Pengumuman' : 'Simpan Pengumuman'}
+                                    </button>
+                                </div>
+                            </form>
+
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] overflow-hidden">
+                                <div className="px-5 py-3.5 border-b border-[#E8EFFA] flex items-center justify-between">
+                                    <span className="text-sm font-bold text-[#0A1E46]">Daftar Pengumuman ({announcements.length})</span>
+                                </div>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left border-collapse text-xs">
+                                        <thead className="bg-[#F8FAFD] text-slate-500 uppercase text-[10px] border-b border-[#E8EFFA]">
+                                            <tr>
+                                                <th className="px-4 py-3">Pengumuman</th>
+                                                <th className="px-4 py-3">Badge</th>
+                                                <th className="px-4 py-3">Status</th>
+                                                <th className="px-4 py-3 text-right">Aksi</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#EEF3FA]">
+                                            {announcements.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan="4" className="px-4 py-8 text-center text-slate-400">
+                                                        Belum ada pengumuman.
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                announcements.map((item) => (
+                                                    <tr key={item.id} className="hover:bg-[#F8FAFD]">
+                                                        <td className="px-4 py-3">
+                                                            <div className="font-bold text-[#0A1E46]">{item.title}</div>
+                                                            <div className="text-[11px] text-slate-400 font-mono">/pengumuman/{item.slug}</div>
+                                                        </td>
+                                                        <td className="px-4 py-3">
+                                                            <span
+                                                                className="px-2 py-0.5 rounded-full text-white text-[10px] font-bold uppercase"
+                                                                style={{ backgroundColor: item.bg_color || '#0A1E46' }}
+                                                            >
+                                                                {item.badge || 'INFO'}
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-4 py-3">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => router.post(`${opsBasePath}/announcements/${item.id}/toggle`, {}, { preserveScroll: true })}
+                                                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                                                    item.is_active
+                                                                        ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                                                                        : 'bg-slate-100 border-slate-200 text-slate-500'
+                                                                }`}
+                                                            >
+                                                                {item.is_active ? 'Aktif' : 'Nonaktif'}
+                                                            </button>
+                                                        </td>
+                                                        <td className="px-4 py-3 text-right space-x-2">
+                                                            {item.is_active && (
+                                                                <a href={`/pengumuman/${item.slug}`} target="_blank" rel="noreferrer" className="text-slate-600 hover:underline font-semibold">
+                                                                    Lihat
+                                                                </a>
+                                                            )}
+                                                            <button type="button" onClick={() => startEditAnnouncement(item)} className="text-[#0E3A8F] hover:underline font-semibold">
+                                                                Edit
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => router.delete(`${opsBasePath}/announcements/${item.id}`, { preserveScroll: true })}
+                                                                className="text-rose-600 hover:underline font-semibold"
+                                                            >
+                                                                Hapus
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                ))
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
                     )}
                 </main>
             </div>

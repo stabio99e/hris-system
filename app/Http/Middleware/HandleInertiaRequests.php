@@ -128,6 +128,7 @@ class HandleInertiaRequests extends Middleware
         return array_merge(parent::share($request), [
             'auth' => $authContext,
             'workspaces' => $workspaces,
+            'announcement' => fn () => app(\App\Services\AnnouncementService::class)->getActiveAnnouncement(),
             'currentCompanyId' => fn () => app()->bound('currentCompanyId') ? app('currentCompanyId') : null,
             'currentBranchId' => fn () => app()->bound('currentBranchId') ? app('currentBranchId') : null,
             'flash' => [
