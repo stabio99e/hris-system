@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
+    <meta name="google-site-verification" content="PriZrHszv3DWjPx0ySzPm_oX4_2CNS80XroH6GaQVf8" />
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-PSK92Z52"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+    </script>
     @php
         $isLanding = request()->is('/');
         $isPublicSeoPage = request()->is('/', 'produk', 'solusi', 'solusi/*', 'harga', 'konsultasi', 'fitur/*', 'artikel', 'artikel/*');

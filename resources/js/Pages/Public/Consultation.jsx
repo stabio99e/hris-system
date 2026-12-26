@@ -1,6 +1,7 @@
 import React from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import PublicLayout from '../../Components/PublicLayout';
+import { trackEvent } from '../../lib/analytics';
 
 export default function Consultation({ selectedPlan = 'full_service' }) {
     const { props } = usePage();
@@ -21,6 +22,10 @@ export default function Consultation({ selectedPlan = 'full_service' }) {
 
     const submit = (e) => {
         e.preventDefault();
+        trackEvent('submit_consultation', {
+            plan: data.subscription_plan,
+            employee_count: Number(data.employee_count || 0),
+        });
         post('/konsultasi', {
             preserveScroll: true,
             onSuccess: () => reset('company_name', 'name', 'email', 'phone'),
