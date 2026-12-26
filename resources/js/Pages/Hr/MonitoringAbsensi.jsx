@@ -1,13 +1,35 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, router } from '@inertiajs/react';
 import PortalLayout from '../../Layouts/PortalLayout';
+
+const parseUtcDate = (dt) => {
+    if (!dt) return null;
+    const d = new Date(String(dt).replace(' ', 'T') + (/[zZ]|[+-]\d{2}:\d{2}$/.test(String(dt)) ? '' : 'Z'));
+    return Number.isNaN(d.getTime()) ? null : d;
+};
 
 const fmtTime = (dt, local, tz = 'WIB') => {
     if (local) return `${local} ${tz}`;
     if (!dt) return '-';
-    const d = new Date(String(dt).replace(' ', 'T') + (/[zZ]|[+-]\d{2}:\d{2}$/.test(String(dt)) ? '' : 'Z'));
-    if (Number.isNaN(d.getTime())) return String(dt).slice(11, 16);
+    const d = parseUtcDate(dt);
+    if (!d) return String(dt).slice(11, 16);
     return `${d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).replace('.', ':')} ${tz}`;
+};
+
+const fmtDuration = (row, nowMs) => {
+    if (row.clock_out_at) {
+        const mins = Math.max(0, Number(row.work_duration_minutes || 0));
+        return { text: `${Math.floor(mins / 60)}j ${mins % 60}m`, live: false };
+    }
+    const start = parseUtcDate(row.clock_in_at);
+    if (!start) {
+        return { text: '0j 0m', live: false };
+    }
+    const sec = Math.max(0, Math.floor((nowMs - start.getTime()) / 1000));
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    return { text: `${h}j ${m}m ${String(s).padStart(2, '0')}d`, live: true };
 };
 
 const fmtLate = (mins, formatted) => {
@@ -24,6 +46,14 @@ export default function MonitoringAbsensi({ attendances = { data: [], links: [] 
     const [date, setDate] = useState(filters.date || new Date().toISOString().slice(0, 10));
     const [status, setStatus] = useState(filters.status || '');
     const [search, setSearch] = useState(filters.search || '');
+    const [nowMs, setNowMs] = useState(() => Date.now());
+
+    useEffect(() => {
+        const hasActiveShift = rows.some((r) => r.clock_in_at && !r.clock_out_at);
+        if (!hasActiveShift) return undefined;
+        const timer = setInterval(() => setNowMs(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, [rows]);
 
     const applyFilters = (nextDate, nextStatus, nextSearch) => {
         router.get('/portal/hr/attendances', { date: nextDate, status: nextStatus, search: nextSearch }, { preserveState: true, replace: true });
@@ -121,7 +151,9 @@ export default function MonitoringAbsensi({ attendances = { data: [], links: [] 
                             {rows.length === 0 && (
                                 <tr><td colSpan="7" className="px-4 py-10 text-center text-slate-400">Belum ada data absensi pada tanggal ini.</td></tr>
                             )}
-                            {rows.map((r) => (
+                            {rows.map((r) => {
+                                const dur = fmtDuration(r, nowMs);
+                                return (
                                 <tr key={r.id} className="hover:bg-slate-50/70">
                                     <td className="px-4 py-3 whitespace-nowrap">
                                         <div className="font-semibold text-slate-900">{r.full_name}</div>
@@ -133,7 +165,12 @@ export default function MonitoringAbsensi({ attendances = { data: [], links: [] 
                                         {r.late_minutes > 0 && <span className="ml-1 text-rose-600">({fmtLate(r.late_minutes, r.late_formatted)} telat)</span>}
                                     </td>
                                     <td className="px-4 py-3 font-mono whitespace-nowrap">{fmtTime(r.clock_out_at, r.clock_out_local, r.timezone_label || 'WIB')}</td>
-                                    <td className="px-4 py-3 font-mono whitespace-nowrap">{Math.floor((r.work_duration_minutes || 0) / 60)}j {(r.work_duration_minutes || 0) % 60}m</td>
+                                    <td className="px-4 py-3 font-mono whitespace-nowrap">
+                                        <span className="inline-flex items-center gap-1.5">
+                                            {dur.live && <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Sedang bekerja" />}
+                                            <span>{dur.text}</span>
+                                        </span>
+                                    </td>
                                     <td className="px-4 py-3 whitespace-nowrap space-x-2">
                                         {r.clock_in_lat && r.clock_in_lng ? (
                                             <a
@@ -157,7 +194,8 @@ export default function MonitoringAbsensi({ attendances = { data: [], links: [] 
                                         </span>
                                     </td>
                                 </tr>
-                            ))}
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
