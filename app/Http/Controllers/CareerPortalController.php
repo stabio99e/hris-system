@@ -79,11 +79,15 @@ class CareerPortalController extends Controller
         ];
     }
 
-    public function index(string $careerSlug): Response
+    public function index(string $careerSlug): Response|RedirectResponse
     {
         $this->ensureSchema();
         $company = $this->resolveCompanyBySlug($careerSlug);
         abort_unless($company !== null, 404, 'Portal karir perusahaan tidak ditemukan atau sedang nonaktif.');
+
+        if ($redirect = $this->redirectToSubdomainIfMainHost($company, '/')) {
+            return $redirect;
+        }
 
         $jobs = DB::table('job_postings')
             ->leftJoin('branches', 'branches.id', '=', 'job_postings.branch_id')
@@ -132,7 +136,13 @@ class CareerPortalController extends Controller
 
         $canonicalUrl = request()->getHost() === $this->subdomainHost($company->slug)
             ? url('/')
-            : "https://{$this->subdomainHost($company->slug)}";
+            : "https://{$this->subdomainHost($company->slug)}/";
+
+        $theme = $this->careerTheme($company);
+        $seoTitle = "Karir di {$company->name} — Portal Lowongan Resmi";
+        $heroSub = $theme['hero_subtitle'] ?: ($theme['about_company'] ?: 'Temukan peluang karir terbaik sesuai minat dan keahlian Anda. Kirimkan CV langsung ke tim HR kami tanpa perantara.');
+        $seoDesc = \Illuminate\Support\Str::limit(trim(preg_replace('/\s+/', ' ', strip_tags($heroSub))) . ' Tersedia ' . $jobs->count() . ' lowongan kerja terbaru di ' . $company->name . '.', 160);
+        $ogImage = $resolvedLogo ?: url('/assets/images/ilustrasi.jpg');
 
         return Inertia::render('Public/CareerPortal', [
             'company' => [
@@ -145,10 +155,27 @@ class CareerPortalController extends Controller
             'jobs' => $jobs,
             'branches' => $branches,
             'departments' => $departments,
-            'theme' => $this->careerTheme($company),
+            'theme' => $theme,
             'seo' => [
+                'title' => $seoTitle,
+                'description' => $seoDesc,
+                'keywords' => "karir {$company->name}, lowongan kerja {$company->name}, rekrutmen {$company->name}, portal karir",
+                'site_name' => $company->name,
+                'og_type' => 'website',
                 'canonical_url' => $canonicalUrl,
-                'og_image' => $resolvedLogo ?: url('/assets/images/ilustrasi.jpg'),
+                'og_image' => $ogImage,
+                'json_ld' => [
+                    '@context' => 'https://schema.org',
+                    '@type' => 'CollectionPage',
+                    'name' => $seoTitle,
+                    'description' => $seoDesc,
+                    'url' => $canonicalUrl,
+                    'publisher' => [
+                        '@type' => 'Organization',
+                        'name' => $company->name,
+                        'logo' => $resolvedLogo ?: $ogImage,
+                    ],
+                ],
             ],
             'applyBasePath' => request()->getHost() === $this->subdomainHost($company->slug)
                 ? ''
@@ -156,11 +183,15 @@ class CareerPortalController extends Controller
         ]);
     }
 
-    public function show(string $careerSlug, string $jobSlug): Response
+    public function show(string $careerSlug, string $jobSlug): Response|RedirectResponse
     {
         $this->ensureSchema();
         $company = $this->resolveCompanyBySlug($careerSlug);
         abort_unless($company !== null, 404);
+
+        if ($redirect = $this->redirectToSubdomainIfMainHost($company, "/lowongan/{$jobSlug}")) {
+            return $redirect;
+        }
 
         $selectCols = [
             'job_postings.id',
@@ -239,6 +270,51 @@ class CareerPortalController extends Controller
             ? url("/lowongan/{$jobPathSegment}")
             : "https://{$this->subdomainHost($company->slug)}/lowongan/{$jobPathSegment}";
 
+        $seoTitle = "{$job->title} — Karir {$company->name}";
+        $plainDesc = \Illuminate\Support\Str::limit(trim(preg_replace('/\s+/', ' ', strip_tags((string) ($job->description ?? '')))), 160)
+            ?: "Lamar posisi {$job->title} di {$company->name}.";
+        $ogImage = $job->thumbnail_url ?: ($resolvedLogo ?: url('/assets/images/ilustrasi.jpg'));
+        $employmentMap = [
+            'full_time' => 'FULL_TIME',
+            'part_time' => 'PART_TIME',
+            'contract' => 'CONTRACTOR',
+            'internship' => 'INTERN',
+            'freelance' => 'TEMPORARY',
+        ];
+        $jobSchema = [
+            '@context' => 'https://schema.org',
+            '@type' => 'JobPosting',
+            'title' => $job->title,
+            'description' => $job->description ?: $plainDesc,
+            'datePosted' => $job->created_at ? substr((string) $job->created_at, 0, 10) : now()->toDateString(),
+            'employmentType' => $employmentMap[$job->employment_type] ?? 'FULL_TIME',
+            'hiringOrganization' => [
+                '@type' => 'Organization',
+                'name' => $company->name,
+                'logo' => $resolvedLogo ?: $ogImage,
+            ],
+            'jobLocation' => [
+                '@type' => 'Place',
+                'address' => [
+                    '@type' => 'PostalAddress',
+                    'addressLocality' => $job->branch_city ?: ($job->branch_name ?: 'Indonesia'),
+                    'addressCountry' => 'ID',
+                ],
+            ],
+        ];
+        if ($job->salary_min || $job->salary_max) {
+            $jobSchema['baseSalary'] = [
+                '@type' => 'MonetaryAmount',
+                'currency' => 'IDR',
+                'value' => array_filter([
+                    '@type' => 'QuantitativeValue',
+                    'minValue' => $job->salary_min ? (float) $job->salary_min : null,
+                    'maxValue' => $job->salary_max ? (float) $job->salary_max : null,
+                    'unitText' => 'MONTH',
+                ], fn ($v) => $v !== null),
+            ];
+        }
+
         return Inertia::render('Public/CareerJobDetail', [
             'company' => [
                 'id' => $company->id,
@@ -251,8 +327,14 @@ class CareerPortalController extends Controller
             'relatedJobs' => $relatedJobs,
             'theme' => $this->careerTheme($company),
             'seo' => [
+                'title' => $seoTitle,
+                'description' => $plainDesc,
+                'keywords' => "lowongan {$job->title}, karir {$company->name}, " . ($job->department_name ?: 'loker'),
+                'site_name' => $company->name,
+                'og_type' => 'article',
                 'canonical_url' => $canonicalUrl,
-                'og_image' => $job->thumbnail_url ?: ($resolvedLogo ?: url('/assets/images/ilustrasi.jpg')),
+                'og_image' => $ogImage,
+                'json_ld' => $jobSchema,
             ],
             'basePath' => request()->getHost() === $this->subdomainHost($company->slug)
                 ? ''
@@ -390,11 +472,15 @@ class CareerPortalController extends Controller
         return back()->with('success', "Lamaran Anda untuk posisi {$job->title} berhasil dikirim ke {$company->name}.");
     }
 
-    public function showOnboarding(string $careerSlug, string $token): Response
+    public function showOnboarding(string $careerSlug, string $token): Response|RedirectResponse
     {
         $this->ensureSchema();
         $company = $this->resolveCompanyBySlug($careerSlug);
         abort_unless($company !== null, 404);
+
+        if ($redirect = $this->redirectToSubdomainIfMainHost($company, "/onboarding/{$token}")) {
+            return $redirect;
+        }
 
         $row = DB::table('job_applications')
             ->join('applicants', 'applicants.id', '=', 'job_applications.applicant_id')
@@ -554,6 +640,24 @@ class CareerPortalController extends Controller
         }
 
         return $company;
+    }
+
+    private function redirectToSubdomainIfMainHost(Company $company, string $subPath = '/'): ?RedirectResponse
+    {
+        $currentHost = strtolower((string) request()->getHost());
+        if (in_array($currentHost, ['localhost', '127.0.0.1'], true) || app()->environment('local')) {
+            return null;
+        }
+
+        $targetHost = strtolower($this->subdomainHost($company->slug));
+        if ($currentHost === $targetHost) {
+            return null;
+        }
+
+        $scheme = app()->environment('production') ? 'https' : (request()->getScheme() ?: 'https');
+        $path = '/' . ltrim($subPath, '/');
+
+        return redirect()->away("{$scheme}://{$targetHost}{$path}", 301);
     }
 
     private function subdomainHost(string $slug): string

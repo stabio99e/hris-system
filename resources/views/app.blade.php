@@ -9,8 +9,12 @@
         gtag('js', new Date());
     </script>
     @php
-        $isLanding = request()->is('/');
-        $isPublicSeoPage = request()->is('/', 'produk', 'solusi', 'solusi/*', 'harga', 'konsultasi', 'fitur/*', 'artikel', 'artikel/*');
+        $inertiaComponent = $page['component'] ?? '';
+        $isCareerSeoPage = in_array($inertiaComponent, ['Public/CareerPortal', 'Public/CareerJobDetail'], true);
+        $isLanding = request()->is('/') && ! $isCareerSeoPage;
+        $isPublicSeoPage = $isCareerSeoPage || request()->is('/', 'produk', 'solusi', 'solusi/*', 'harga', 'konsultasi', 'fitur/*', 'artikel', 'artikel/*');
+        $ogSiteName = 'TepatHR.ID';
+        $careerJsonLd = null;
         $configuredUrl = rtrim((string) config('app.url', ''), '/');
         $requestUrl = rtrim((string) request()->getSchemeAndHttpHost(), '/');
         $appUrl = ($configuredUrl !== '' && ! str_contains($configuredUrl, 'localhost') && ! str_contains($configuredUrl, '127.0.0.1'))
@@ -233,6 +237,22 @@
                 '@graph' => $graph,
             ];
         }
+
+        if ($isCareerSeoPage && ! empty($page['props']['seo']) && is_array($page['props']['seo'])) {
+            $cSeo = $page['props']['seo'];
+            $seoTitle = $cSeo['title'] ?? $seoTitle;
+            $seoDesc = $cSeo['description'] ?? $seoDesc;
+            $seoKeywords = $cSeo['keywords'] ?? $seoKeywords;
+            $canonicalUrl = $cSeo['canonical_url'] ?? $canonicalUrl;
+            $ogImageUrl = $cSeo['og_image'] ?? $ogImageUrl;
+            $ogImageAlt = $seoTitle;
+            $ogType = $cSeo['og_type'] ?? 'website';
+            $ogSiteName = $cSeo['site_name'] ?? $ogSiteName;
+            $ogImageType = str_ends_with(strtolower($ogImageUrl), '.png') ? 'image/png' : 'image/jpeg';
+            if (! empty($cSeo['json_ld'])) {
+                $jsonLd = $cSeo['json_ld'];
+            }
+        }
     @endphp
 
     <meta charset="utf-8">
@@ -256,7 +276,7 @@
         <!-- Open Graph / Facebook / WhatsApp / LinkedIn -->
         <meta property="og:type" content="{{ $ogType }}">
         <meta property="og:locale" content="id_ID">
-        <meta property="og:site_name" content="TepatHR.ID">
+        <meta property="og:site_name" content="{{ $ogSiteName }}">
         <meta property="og:url" content="{{ $canonicalUrl }}">
         <meta property="og:title" content="{{ $seoTitle }}">
         <meta property="og:description" content="{{ $seoDesc }}">
