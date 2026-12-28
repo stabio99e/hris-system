@@ -587,12 +587,16 @@ export default function CareerPortal({
                                                 <img
                                                     src={job.thumbnail_url}
                                                     alt={job.title}
+                                                    loading="lazy"
+                                                    decoding="async"
                                                     className="w-12 h-12 rounded-xl object-cover border border-slate-100 bg-slate-50 shrink-0"
                                                 />
                                             ) : company.logo_url ? (
                                                 <img
                                                     src={company.logo_url}
                                                     alt={company.name}
+                                                    loading="lazy"
+                                                    decoding="async"
                                                     className="w-12 h-12 rounded-xl object-contain border border-slate-100 p-1 bg-white shrink-0"
                                                 />
                                             ) : (

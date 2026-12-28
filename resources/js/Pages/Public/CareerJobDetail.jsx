@@ -371,6 +371,8 @@ export default function CareerJobDetail({
                                                 <img
                                                     src={job.thumbnail_url}
                                                     alt={job.title}
+                                                    loading="lazy"
+                                                    decoding="async"
                                                     className="w-full max-h-[340px] object-cover"
                                                 />
                                             </div>
@@ -462,7 +464,7 @@ export default function CareerJobDetail({
                             <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
                                 {job.thumbnail_url && (
                                     <div className="aspect-[16/8] bg-slate-100 border-b border-slate-200 overflow-hidden">
-                                        <img src={job.thumbnail_url} alt={job.title} className="w-full h-full object-cover" />
+                                        <img src={job.thumbnail_url} alt={job.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
                                     </div>
                                 )}
                                 <div className="p-6 sm:p-8 space-y-6">

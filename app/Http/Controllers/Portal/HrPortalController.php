@@ -3274,11 +3274,15 @@ class HrPortalController extends Controller
         $company = Company::findOrFail(app('currentCompanyId'));
         $activeEmployees = Employee::where('employment_status', '!=', 'resigned')->count();
         $billingType = $company->billing_type ?? 'per_employee';
-        $nextRenewalAmount = $this->pricingService->calculateOrderAmount(
-            $company->subscription_plan ?? 'business',
-            $billingType,
-            max(1, $activeEmployees)
-        );
+        $companySettings = is_array($company->settings) ? $company->settings : [];
+        $negotiatedAmount = (float) ($companySettings['billing_amount'] ?? 0);
+        $nextRenewalAmount = $negotiatedAmount > 0
+            ? $negotiatedAmount
+            : $this->pricingService->calculateOrderAmount(
+                $company->subscription_plan ?? 'business',
+                $billingType,
+                max(1, $activeEmployees)
+            );
 
         return Inertia::render('Hr/CompanySettings', [
             'company' => $company,

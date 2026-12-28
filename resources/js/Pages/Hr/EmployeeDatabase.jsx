@@ -1101,7 +1101,7 @@ export default function EmployeeDatabase({ employees = { data: [], links: [], to
                                     <td className="px-4 py-3 whitespace-nowrap">
                                         <div className="flex items-center gap-3">
                                             {emp.photo_url ? (
-                                                <img src={emp.photo_url} alt={emp.full_name} className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0" />
+                                                <img src={emp.photo_url} alt={emp.full_name} loading="lazy" decoding="async" className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0" />
                                             ) : (
                                                 <div className="w-9 h-9 rounded-full bg-[#EEF3FC] border border-[#DCE5F5] text-[#0E3A8F] text-xs font-bold flex items-center justify-center shrink-0">
                                                     {emp.full_name?.slice(0, 2).toUpperCase()}

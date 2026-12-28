@@ -11,6 +11,11 @@ const NAV_ITEMS = [
         icon: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z',
     },
     {
+        id: 'billing',
+        label: 'Billing & Tagihan',
+        icon: 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z',
+    },
+    {
         id: 'zones',
         label: 'Storage Zones',
         icon: 'M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125',
@@ -83,7 +88,7 @@ export default function OpsDashboard({
     const [activeTab, setActiveTab] = useState(() => {
         if (typeof window !== 'undefined') {
             const tabParam = new URLSearchParams(window.location.search).get('tab');
-            if (['overview', 'zones', 'backups', 'logs', 'audit', 'security', 'blog', 'announcements'].includes(tabParam)) {
+            if (['overview', 'billing', 'zones', 'backups', 'logs', 'audit', 'security', 'blog', 'announcements'].includes(tabParam)) {
                 return tabParam;
             }
         }
@@ -91,7 +96,40 @@ export default function OpsDashboard({
     });
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [tenantSearch, setTenantSearch] = useState('');
+    const [billingFilter, setBillingFilter] = useState('all');
+    const [billingSearch, setBillingSearch] = useState('');
+    const [editingBillingTenant, setEditingBillingTenant] = useState(null);
     const [auditSearch, setAuditSearch] = useState('');
+
+    const billingForm = useForm({
+        billing_amount: '0',
+        billing_cycle: 'monthly',
+        subscription_status: 'active',
+        subscription_ends_at: '',
+        extend_months: '0',
+        billing_notes: '',
+    });
+
+    const openBillingModal = (t) => {
+        setEditingBillingTenant(t);
+        billingForm.setData({
+            billing_amount: String(t.billing_amount || 0),
+            billing_cycle: t.billing_cycle || 'monthly',
+            subscription_status: t.subscription_status || 'active',
+            subscription_ends_at: t.effective_due_at || '',
+            extend_months: '0',
+            billing_notes: t.billing_notes || '',
+        });
+    };
+
+    const submitBilling = (e) => {
+        e.preventDefault();
+        if (!editingBillingTenant) return;
+        billingForm.post(`${opsBasePath}/tenants/${editingBillingTenant.id}/billing`, {
+            preserveScroll: true,
+            onSuccess: () => setEditingBillingTenant(null),
+        });
+    };
     const [editingAnnouncementId, setEditingAnnouncementId] = useState(null);
 
     const announcementForm = useForm({
@@ -304,6 +342,29 @@ export default function OpsDashboard({
         (acc, d) => acc + Number(d[chartMetric] || 0),
         0
     );
+
+    const billingTenants = [...tenants].sort((a, b) => {
+        const da = a.days_remaining ?? 9999;
+        const db = b.days_remaining ?? 9999;
+        return da - db;
+    });
+
+    const dueSoonCount = billingTenants.filter((t) => t.days_remaining !== null && t.days_remaining >= 0 && t.days_remaining <= 7).length;
+    const expiredCount = billingTenants.filter((t) => t.days_remaining !== null && t.days_remaining < 0).length;
+    const totalScheduledBilling = billingTenants.reduce((acc, t) => acc + Number(t.billing_amount || 0), 0);
+
+    const filteredBillingTenants = billingTenants.filter((t) => {
+        if (billingFilter === 'due_soon' && !(t.days_remaining !== null && t.days_remaining >= 0 && t.days_remaining <= 7)) return false;
+        if (billingFilter === 'expired' && !(t.days_remaining !== null && t.days_remaining < 0)) return false;
+        if (billingFilter === 'trial' && t.subscription_status !== 'trial') return false;
+        const q = billingSearch.trim().toLowerCase();
+        if (!q) return true;
+        return (
+            (t.name || '').toLowerCase().includes(q) ||
+            (t.owner_name || '').toLowerCase().includes(q) ||
+            (t.owner_email || '').toLowerCase().includes(q)
+        );
+    });
 
     const filteredAuditLogs = (auditLogs || []).filter((log) => {
         const q = auditSearch.trim().toLowerCase();
@@ -772,6 +833,156 @@ export default function OpsDashboard({
                                                         </td>
                                                     </tr>
                                                 ))
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TAB 1B: BILLING & TAGIHAN USER */}
+                    {activeTab === 'billing' && (
+                        <div className="space-y-6">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div className="bg-white rounded-xl border border-amber-200 p-4">
+                                    <div className="text-[11px] font-semibold text-amber-700 uppercase">Jatuh Tempo &le; 7 Hari</div>
+                                    <div className="text-2xl font-extrabold text-amber-700 mt-1 tabular-nums">{dueSoonCount}</div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">Perusahaan segera jatuh tempo</div>
+                                </div>
+                                <div className="bg-white rounded-xl border border-rose-200 p-4">
+                                    <div className="text-[11px] font-semibold text-rose-700 uppercase">Lewat Jatuh Tempo</div>
+                                    <div className="text-2xl font-extrabold text-rose-700 mt-1 tabular-nums">{expiredCount}</div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">Perlu follow-up owner / perpanjang</div>
+                                </div>
+                                <div className="bg-white rounded-xl border border-[#DCE5F5] p-4">
+                                    <div className="text-[11px] font-semibold text-slate-500 uppercase">Total Perusahaan</div>
+                                    <div className="text-2xl font-extrabold text-[#0A1E46] mt-1 tabular-nums">{tenants.length}</div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">Diurutkan dari jatuh tempo terdekat</div>
+                                </div>
+                                <div className="bg-white rounded-xl border border-[#DCE5F5] p-4">
+                                    <div className="text-[11px] font-semibold text-slate-500 uppercase">Total Tagihan Terjadwal</div>
+                                    <div className="text-xl font-extrabold text-emerald-700 mt-1 tabular-nums">
+                                        Rp {Number(totalScheduledBilling).toLocaleString('id-ID')}
+                                    </div>
+                                    <div className="text-[11px] text-slate-400 mt-0.5">Akumulasi nominal negosiasi</div>
+                                </div>
+                            </div>
+
+                            <div className="bg-white rounded-xl border border-[#DCE5F5] overflow-hidden">
+                                <div className="px-5 py-4 border-b border-[#E8EFFA] flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        {[
+                                            { id: 'all', label: `Semua (${billingTenants.length})` },
+                                            { id: 'due_soon', label: `Mendekati Jatuh Tempo (${dueSoonCount})` },
+                                            { id: 'expired', label: `Lewat Jatuh Tempo (${expiredCount})` },
+                                            { id: 'trial', label: 'Trial' },
+                                        ].map((f) => (
+                                            <button
+                                                key={f.id}
+                                                type="button"
+                                                onClick={() => setBillingFilter(f.id)}
+                                                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition ${
+                                                    billingFilter === f.id
+                                                        ? 'bg-[#0E3A8F] text-white'
+                                                        : 'bg-[#F4F7FC] text-slate-600 hover:text-[#0E3A8F]'
+                                                }`}
+                                            >
+                                                {f.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={billingSearch}
+                                        onChange={(e) => setBillingSearch(e.target.value)}
+                                        placeholder="Cari perusahaan, nama owner, email..."
+                                        className="w-full md:w-72 px-3 py-1.5 rounded-lg border border-[#D4E0F2] text-xs focus:outline-none focus:border-[#0E3A8F]"
+                                    />
+                                </div>
+
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left border-collapse text-xs">
+                                        <thead className="bg-[#F8FAFD] text-slate-500 uppercase text-[10px] border-b border-[#E8EFFA]">
+                                            <tr>
+                                                <th className="px-4 py-3">Perusahaan &amp; Karyawan</th>
+                                                <th className="px-4 py-3">Owner / PIC</th>
+                                                <th className="px-4 py-3">Status &amp; Jatuh Tempo</th>
+                                                <th className="px-4 py-3">Nominal Tagihan</th>
+                                                <th className="px-4 py-3 text-right">Aksi</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#EEF3FA]">
+                                            {filteredBillingTenants.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan="5" className="px-4 py-8 text-center text-slate-400">
+                                                        Tidak ada data tagihan perusahaan yang cocok.
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                filteredBillingTenants.map((t) => {
+                                                    const d = t.days_remaining;
+                                                    const dueBadge =
+                                                        d === null
+                                                            ? { text: 'Belum diset', cls: 'bg-slate-100 text-slate-600' }
+                                                            : d < 0
+                                                            ? { text: `Lewat ${Math.abs(d)} hari`, cls: 'bg-rose-50 text-rose-700 border border-rose-200' }
+                                                            : d === 0
+                                                            ? { text: 'Jatuh Tempo Hari Ini', cls: 'bg-rose-50 text-rose-700 border border-rose-200' }
+                                                            : d <= 7
+                                                            ? { text: `H-${d} hari`, cls: 'bg-amber-50 text-amber-800 border border-amber-200' }
+                                                            : { text: `${d} hari lagi`, cls: 'bg-emerald-50 text-emerald-700 border border-emerald-200' };
+
+                                                    return (
+                                                        <tr key={t.id} className="hover:bg-[#F8FAFD]">
+                                                            <td className="px-4 py-3">
+                                                                <div className="font-bold text-[#0A1E46]">{t.name}</div>
+                                                                <div className="text-[11px] text-slate-500">
+                                                                    {t.subscription_plan} &bull; {t.employees_count} karyawan aktif
+                                                                    {t.max_employees ? ` / maks ${t.max_employees}` : ''}
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-4 py-3">
+                                                                <div className="font-semibold text-slate-800">{t.owner_name || '-'}</div>
+                                                                <div className="text-[11px] text-slate-500 font-mono">{t.owner_email || '-'}</div>
+                                                            </td>
+                                                            <td className="px-4 py-3">
+                                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold uppercase">
+                                                                        {t.subscription_status || 'trial'}
+                                                                    </span>
+                                                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${dueBadge.cls}`}>
+                                                                        {dueBadge.text}
+                                                                    </span>
+                                                                </div>
+                                                                <div className="text-[11px] text-slate-400 font-mono mt-1">
+                                                                    s/d {t.effective_due_at || '-'}
+                                                                </div>
+                                                            </td>
+                                                            <td className="px-4 py-3">
+                                                                <div className="font-mono font-bold text-[#0A1E46]">
+                                                                    {Number(t.billing_amount || 0) > 0
+                                                                        ? `Rp ${Number(t.billing_amount).toLocaleString('id-ID')} / ${t.billing_cycle === 'yearly' ? 'thn' : 'bln'}`
+                                                                        : 'Belum diset'}
+                                                                </div>
+                                                                {t.billing_notes && (
+                                                                    <div className="text-[11px] text-slate-500 truncate max-w-[200px]" title={t.billing_notes}>
+                                                                        {t.billing_notes}
+                                                                    </div>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-4 py-3 text-right">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openBillingModal(t)}
+                                                                    className="px-3 py-1.5 rounded-lg bg-[#0E3A8F] hover:bg-[#0A2D73] text-white font-bold text-[11px]"
+                                                                >
+                                                                    Kelola Tagihan
+                                                                </button>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })
                                             )}
                                         </tbody>
                                     </table>
@@ -1412,6 +1623,113 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id`}
                     )}
                 </main>
             </div>
+
+            {/* MODAL: KELOLA BILLING & TAGIHAN TENANT */}
+            {editingBillingTenant && (
+                <div onClick={() => setEditingBillingTenant(null)} className="fixed inset-0 z-50 bg-[#0A1E46]/45 flex items-center justify-center p-4">
+                    <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-[#DCE5F5] shadow-2xl max-w-lg w-full">
+                        <div className="px-6 py-4 border-b border-[#E8EFFA] flex items-center justify-between">
+                            <div>
+                                <h3 className="text-sm font-bold text-[#0A1E46]">
+                                    Kelola Billing — {editingBillingTenant.name}
+                                </h3>
+                                <p className="text-[11px] text-slate-500">
+                                    Owner: {editingBillingTenant.owner_name || '-'} ({editingBillingTenant.owner_email || '-'})
+                                </p>
+                            </div>
+                            <button type="button" onClick={() => setEditingBillingTenant(null)} className="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+                        </div>
+                        <form onSubmit={submitBilling} className="p-6 space-y-4 text-xs">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">Nominal Tagihan (Rp) *</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        required
+                                        value={billingForm.data.billing_amount}
+                                        onChange={(e) => billingForm.setData('billing_amount', e.target.value)}
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">Siklus Tagihan</label>
+                                    <select
+                                        value={billingForm.data.billing_cycle}
+                                        onChange={(e) => billingForm.setData('billing_cycle', e.target.value)}
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white"
+                                    >
+                                        <option value="monthly">Bulanan</option>
+                                        <option value="yearly">Tahunan</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">Status Langganan</label>
+                                    <select
+                                        value={billingForm.data.subscription_status}
+                                        onChange={(e) => billingForm.setData('subscription_status', e.target.value)}
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white"
+                                    >
+                                        <option value="trial">Trial</option>
+                                        <option value="active">Active</option>
+                                        <option value="past_due">Past Due (Menunggak)</option>
+                                        <option value="suspended">Suspended</option>
+                                        <option value="cancelled">Cancelled</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">Tanggal Jatuh Tempo</label>
+                                    <input
+                                        type="date"
+                                        value={billingForm.data.subscription_ends_at}
+                                        onChange={(e) => billingForm.setData('subscription_ends_at', e.target.value)}
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block font-semibold text-slate-700 mb-1">Perpanjang Otomatis (Opsional)</label>
+                                <select
+                                    value={billingForm.data.extend_months}
+                                    onChange={(e) => billingForm.setData('extend_months', e.target.value)}
+                                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white"
+                                >
+                                    <option value="0">Jangan tambah durasi (pakai tanggal di atas)</option>
+                                    <option value="1">+1 Bulan (Aktifkan)</option>
+                                    <option value="3">+3 Bulan (Aktifkan)</option>
+                                    <option value="6">+6 Bulan (Aktifkan)</option>
+                                    <option value="12">+12 Bulan (Aktifkan)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block font-semibold text-slate-700 mb-1">Catatan Sales / Invoice (Opsional)</label>
+                                <input
+                                    type="text"
+                                    value={billingForm.data.billing_notes}
+                                    onChange={(e) => billingForm.setData('billing_notes', e.target.value)}
+                                    placeholder="Misal: Deal harga khusus 50 karyawan / sudah kirim invoice #INV-01"
+                                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                                />
+                            </div>
+
+                            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                                <button type="button" onClick={() => setEditingBillingTenant(null)} className="px-4 py-2 border border-slate-300 rounded-xl font-semibold">
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={billingForm.processing}
+                                    className="px-5 py-2 bg-[#0E3A8F] hover:bg-[#0A2D73] text-white rounded-xl font-bold"
+                                >
+                                    {billingForm.processing ? 'Menyimpan...' : 'Simpan Billing'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
 
             {/* MODAL: ADD / EDIT STORAGE ZONE */}
             {zoneModalOpen && (

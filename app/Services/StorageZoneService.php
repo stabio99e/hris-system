@@ -831,6 +831,13 @@ class StorageZoneService
                     $f = $fileAggByCompany->get($c->id);
                     $bytes = (int) ($f->total_bytes ?? 0);
                     $owner = $ownersByCompany->get($c->id);
+                    $cSettings = is_string($c->settings ?? null)
+                        ? (json_decode((string) $c->settings, true) ?: [])
+                        : (is_array($c->settings ?? null) ? $c->settings : []);
+                    $dueRaw = $c->subscription_ends_at ?: ($c->trial_ends_at ?? null);
+                    $daysRemaining = $dueRaw
+                        ? (int) now()->startOfDay()->diffInDays(\Illuminate\Support\Carbon::parse($dueRaw)->startOfDay(), false)
+                        : null;
 
                     return [
                         'id' => (int) $c->id,
@@ -841,6 +848,14 @@ class StorageZoneService
                         'owner_email' => $owner->email ?? null,
                         'subscription_plan' => app(PricingService::class)->normalizePlan($c->subscription_plan ?? 'full_service'),
                         'subscription_status' => $c->subscription_status ?? null,
+                        'subscription_starts_at' => $c->subscription_starts_at ?? null,
+                        'subscription_ends_at' => $c->subscription_ends_at ?? null,
+                        'trial_ends_at' => $c->trial_ends_at ?? null,
+                        'effective_due_at' => $dueRaw ? substr((string) $dueRaw, 0, 10) : null,
+                        'days_remaining' => $daysRemaining,
+                        'billing_amount' => (float) ($cSettings['billing_amount'] ?? 0),
+                        'billing_cycle' => (string) ($cSettings['billing_cycle'] ?? 'monthly'),
+                        'billing_notes' => (string) ($cSettings['billing_notes'] ?? ''),
                         'max_employees' => $c->max_employees ? (int) $c->max_employees : null,
                         'employees_count' => (int) ($empCounts[$c->id] ?? 0),
                         'branches_count' => (int) ($branchCounts[$c->id] ?? 0),

@@ -373,6 +373,53 @@ class PlatformOpsController extends Controller
         return back()->with('success', "Modul aktif perusahaan berhasil diubah ke {$label}.");
     }
 
+    public function updateTenantBilling(Request $request, int $companyId): RedirectResponse
+    {
+        $company = \App\Models\Company::withoutGlobalScopes()->findOrFail($companyId);
+
+        $data = $request->validate([
+            'billing_amount' => 'required|numeric|min:0|max:9999999999',
+            'billing_cycle' => 'required|in:monthly,yearly',
+            'subscription_status' => 'required|in:trial,active,past_due,suspended,cancelled',
+            'subscription_ends_at' => 'nullable|date',
+            'extend_months' => 'nullable|integer|min:0|max:36',
+            'billing_notes' => 'nullable|string|max:500',
+        ]);
+
+        $settings = is_array($company->settings) ? $company->settings : [];
+        $settings['billing_amount'] = (float) $data['billing_amount'];
+        $settings['billing_cycle'] = $data['billing_cycle'];
+        $settings['billing_notes'] = ! empty($data['billing_notes']) ? trim((string) $data['billing_notes']) : null;
+
+        $endsAt = ! empty($data['subscription_ends_at'])
+            ? \Illuminate\Support\Carbon::parse($data['subscription_ends_at'])
+            : $company->subscription_ends_at;
+
+        $extendMonths = (int) ($data['extend_months'] ?? 0);
+        if ($extendMonths > 0) {
+            $base = $endsAt && $endsAt->isFuture() ? $endsAt->copy() : now();
+            $endsAt = $base->addMonths($extendMonths);
+            $data['subscription_status'] = 'active';
+        }
+
+        $company->update([
+            'subscription_status' => $data['subscription_status'],
+            'subscription_starts_at' => $company->subscription_starts_at ?? now(),
+            'subscription_ends_at' => $endsAt,
+            'settings' => $settings,
+        ]);
+
+        $this->auditLogService->record('tenant.billing_updated', 'Company', $companyId, null, [
+            'billing_amount' => $settings['billing_amount'],
+            'billing_cycle' => $settings['billing_cycle'],
+            'subscription_status' => $data['subscription_status'],
+            'subscription_ends_at' => $endsAt ? $endsAt->toDateString() : null,
+            'extend_months' => $extendMonths,
+        ], $companyId);
+
+        return back()->with('success', "Billing & masa aktif {$company->name} berhasil diperbarui.");
+    }
+
     public function clearLaravelLog(): RedirectResponse
     {
         $this->storageZoneService->clearLaravelLog();
