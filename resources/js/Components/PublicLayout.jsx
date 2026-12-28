@@ -29,6 +29,7 @@ export default function PublicLayout({ children }) {
     const auth = props?.auth;
     const announcement = props?.announcement;
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [mobileSection, setMobileSection] = useState(null);
     const [openDropdown, setOpenDropdown] = useState(null);
     const [scrolled, setScrolled] = useState(false);
     const closeTimer = useRef(null);
@@ -128,7 +129,7 @@ export default function PublicLayout({ children }) {
                                     <div
                                         onMouseEnter={() => openMenu('produk')}
                                         onMouseLeave={scheduleCloseMenu}
-                                        className="fixed inset-x-0 top-18 bg-white border-b border-slate-200 shadow-xl z-50"
+                                        className="absolute inset-x-0 top-full bg-white border-b border-slate-200 shadow-xl z-50"
                                     >
                                         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 grid grid-cols-12 gap-6">
                                             <div className="col-span-3 space-y-2.5">
@@ -242,7 +243,7 @@ export default function PublicLayout({ children }) {
                                     <div
                                         onMouseEnter={() => openMenu('solusi')}
                                         onMouseLeave={scheduleCloseMenu}
-                                        className="fixed inset-x-0 top-18 bg-white border-b border-slate-200 shadow-xl z-50"
+                                        className="absolute inset-x-0 top-full bg-white border-b border-slate-200 shadow-xl z-50"
                                     >
                                         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 grid grid-cols-12 gap-6">
                                             <div className="col-span-4 space-y-2.5">
@@ -395,41 +396,136 @@ export default function PublicLayout({ children }) {
                     </div>
                 </div>
 
-                {/* Mobile Drawer */}
+                {/* Mobile Drawer (Clean Accordion + Sticky Bottom CTA) */}
                 {mobileOpen && (
-                    <div className="lg:hidden bg-white border-t border-slate-200 px-4 py-4 space-y-1 text-sm font-semibold text-slate-700 shadow-lg max-h-[80vh] overflow-y-auto">
-                        <Link href="/" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded-lg hover:bg-[#F4F7FC]">Beranda</Link>
-                        <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Modul Absensi &amp; HRIS</div>
-                        {PRODUCT_FLYOUT.absensi.map((sub) => (
-                            <Link key={sub.href} href={sub.href} onClick={() => setMobileOpen(false)} className="block px-5 py-1.5 text-xs font-medium text-slate-600 hover:text-[#0E3A8F]">
-                                {sub.label}
+                    <div className="lg:hidden bg-white border-t border-slate-200 shadow-xl flex flex-col max-h-[calc(100dvh-108px)]">
+                        <div className="flex-1 overflow-y-auto px-4 py-3 divide-y divide-slate-100 text-sm font-semibold text-[#0A1E46]">
+                            <Link
+                                href="/"
+                                onClick={() => setMobileOpen(false)}
+                                className="flex items-center justify-between py-3 px-2 rounded-lg hover:bg-[#F4F7FC]"
+                            >
+                                <span>Beranda</span>
                             </Link>
-                        ))}
-                        <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Payroll Service</div>
-                        {PRODUCT_FLYOUT.payroll.map((sub) => (
-                            <Link key={sub.href} href={sub.href} onClick={() => setMobileOpen(false)} className="block px-5 py-1.5 text-xs font-medium text-slate-600 hover:text-[#0E3A8F]">
-                                {sub.label}
-                            </Link>
-                        ))}
-                        <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">Aplikasi Karyawan (ESS)</div>
-                        {PRODUCT_FLYOUT.ess.map((sub) => (
-                            <Link key={sub.href} href={sub.href} onClick={() => setMobileOpen(false)} className="block px-5 py-1.5 text-xs font-medium text-slate-600 hover:text-[#0E3A8F]">
-                                {sub.label}
-                            </Link>
-                        ))}
-                        <Link href="/solusi" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded-lg hover:bg-[#F4F7FC] mt-1">Solusi</Link>
-                        <Link href="/harga" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded-lg hover:bg-[#F4F7FC]">Harga &amp; Layanan</Link>
-                        <Link href="/#faq" onClick={() => setMobileOpen(false)} className="block px-3 py-2 rounded-lg hover:bg-[#F4F7FC]">FAQ</Link>
-                        {!auth?.user && (
-                            <div className="pt-3 mt-2 border-t border-slate-100 grid grid-cols-2 gap-2">
-                                <Link href="/login" className="py-2.5 rounded-md bg-[#0E3A8F] text-white text-center text-xs font-bold">
-                                    Masuk
-                                </Link>
-                                <Link href="/register" className="py-2.5 rounded-md border border-[#0E3A8F] text-[#0E3A8F] text-center text-xs font-bold">
-                                    Jadwalkan Demo
-                                </Link>
+
+                            {/* Accordion: Produk */}
+                            <div className="py-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileSection(mobileSection === 'produk' ? null : 'produk')}
+                                    className="w-full flex items-center justify-between py-2.5 px-2 rounded-lg hover:bg-[#F4F7FC] text-left"
+                                >
+                                    <span>Produk</span>
+                                    <svg
+                                        className={`w-4 h-4 text-slate-400 transition-transform ${mobileSection === 'produk' ? 'rotate-180 text-[#0E3A8F]' : ''}`}
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                    >
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                                    </svg>
+                                </button>
+                                {mobileSection === 'produk' && (
+                                    <div className="mt-1 mb-2 space-y-3 rounded-xl bg-[#F8FAFC] border border-slate-100 p-3">
+                                        <div>
+                                            <div className="text-[10px] font-bold uppercase tracking-wider text-[#0E3A8F] mb-1">Modul Absensi &amp; HRIS</div>
+                                            {PRODUCT_FLYOUT.absensi.map((sub) => (
+                                                <Link key={sub.href} href={sub.href} onClick={() => setMobileOpen(false)} className="block py-1.5 text-xs font-medium text-slate-600 hover:text-[#0E3A8F]">
+                                                    {sub.label}
+                                                </Link>
+                                            ))}
+                                        </div>
+                                        <div>
+                                            <div className="text-[10px] font-bold uppercase tracking-wider text-[#0E3A8F] mb-1">Payroll Service</div>
+                                            {PRODUCT_FLYOUT.payroll.map((sub) => (
+                                                <Link key={sub.href} href={sub.href} onClick={() => setMobileOpen(false)} className="block py-1.5 text-xs font-medium text-slate-600 hover:text-[#0E3A8F]">
+                                                    {sub.label}
+                                                </Link>
+                                            ))}
+                                        </div>
+                                        <div>
+                                            <div className="text-[10px] font-bold uppercase tracking-wider text-[#0E3A8F] mb-1">Aplikasi Karyawan (ESS)</div>
+                                            {PRODUCT_FLYOUT.ess.map((sub) => (
+                                                <Link key={sub.href} href={sub.href} onClick={() => setMobileOpen(false)} className="block py-1.5 text-xs font-medium text-slate-600 hover:text-[#0E3A8F]">
+                                                    {sub.label}
+                                                </Link>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
-                        )}
+
+                            {/* Accordion: Solusi */}
+                            <div className="py-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileSection(mobileSection === 'solusi' ? null : 'solusi')}
+                                    className="w-full flex items-center justify-between py-2.5 px-2 rounded-lg hover:bg-[#F4F7FC] text-left"
+                                >
+                                    <span>Solusi</span>
+                                    <svg
+                                        className={`w-4 h-4 text-slate-400 transition-transform ${mobileSection === 'solusi' ? 'rotate-180 text-[#0E3A8F]' : ''}`}
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        stroke="currentColor"
+                                        strokeWidth="2"
+                                    >
+                                        <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+                                    </svg>
+                                </button>
+                                {mobileSection === 'solusi' && (
+                                    <div className="mt-1 mb-2 space-y-1.5 rounded-xl bg-[#F8FAFC] border border-slate-100 p-3 text-xs font-medium text-slate-600">
+                                        <Link href="/solusi/hr-admin" onClick={() => setMobileOpen(false)} className="block py-1.5 hover:text-[#0E3A8F]">HR &amp; People Operations</Link>
+                                        <Link href="/solusi/finance-payroll" onClick={() => setMobileOpen(false)} className="block py-1.5 hover:text-[#0E3A8F]">Finance Portal &amp; Pajak</Link>
+                                        <Link href="/solusi/manager-operasional" onClick={() => setMobileOpen(false)} className="block py-1.5 hover:text-[#0E3A8F]">Manager &amp; Kepala Cabang</Link>
+                                        <Link href="/solusi/karyawan-ess" onClick={() => setMobileOpen(false)} className="block py-1.5 hover:text-[#0E3A8F]">Aplikasi Karyawan (ESS)</Link>
+                                        <Link href="/solusi" onClick={() => setMobileOpen(false)} className="block pt-2 mt-1 border-t border-slate-200 font-bold text-[#0E3A8F]">
+                                            Lihat Semua Solusi &rarr;
+                                        </Link>
+                                    </div>
+                                )}
+                            </div>
+
+                            <Link href="/harga" onClick={() => setMobileOpen(false)} className="flex items-center justify-between py-3 px-2 rounded-lg hover:bg-[#F4F7FC]">
+                                <span>Layanan &amp; Harga</span>
+                            </Link>
+                            <Link href="/artikel" onClick={() => setMobileOpen(false)} className="flex items-center justify-between py-3 px-2 rounded-lg hover:bg-[#F4F7FC]">
+                                <span>Artikel</span>
+                            </Link>
+                            <Link href="/#faq" onClick={() => setMobileOpen(false)} className="flex items-center justify-between py-3 px-2 rounded-lg hover:bg-[#F4F7FC]">
+                                <span>FAQ</span>
+                            </Link>
+                        </div>
+
+                        <div className="px-4 py-3.5 border-t border-slate-200 bg-[#F8FAFC] grid grid-cols-2 gap-2.5 shrink-0">
+                            {auth?.user ? (
+                                <Link
+                                    href={dashboardHref}
+                                    onClick={() => setMobileOpen(false)}
+                                    className="col-span-2 py-2.5 rounded-xl bg-[#0E3A8F] text-white text-center text-xs font-bold"
+                                >
+                                    Buka Dashboard &rarr;
+                                </Link>
+                            ) : (
+                                <>
+                                    <Link
+                                        href="/login"
+                                        onClick={() => setMobileOpen(false)}
+                                        className="py-2.5 rounded-xl border border-slate-300 bg-white text-[#0A1E46] text-center text-xs font-bold"
+                                    >
+                                        Masuk
+                                    </Link>
+                                    <Link
+                                        href="/register"
+                                        onClick={() => setMobileOpen(false)}
+                                        className="py-2.5 rounded-xl bg-[#0E3A8F] text-white text-center text-xs font-bold"
+                                    >
+                                        Coba 14 Hari &rarr;
+                                    </Link>
+                                </>
+                            )}
+                        </div>
                     </div>
                 )}
             </header>
@@ -446,6 +542,8 @@ export default function PublicLayout({ children }) {
                             <img
                                 src="/assets/logo/logo.png"
                                 alt="TepatHR.ID"
+                                loading="lazy"
+                                decoding="async"
                                 className="h-9 w-auto object-contain brightness-0 invert -ml-1"
                             />
                         </Link>

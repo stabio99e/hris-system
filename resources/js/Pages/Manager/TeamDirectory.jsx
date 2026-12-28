@@ -331,7 +331,7 @@ export default function TeamDirectory({
                                     <td className="px-4 py-3 whitespace-nowrap">
                                         <div className="flex items-center gap-2.5">
                                             {m.photo_url ? (
-                                                <img src={m.photo_url} alt={m.full_name} className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0" />
+                                                <img src={m.photo_url} alt={m.full_name} loading="lazy" decoding="async" className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0" />
                                             ) : (
                                                 <div className="w-8 h-8 rounded-full bg-slate-900 text-white text-[11px] font-semibold flex items-center justify-center shrink-0">
                                                     {initials(m.full_name)}

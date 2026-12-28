@@ -312,7 +312,7 @@ export default function Landing() {
 
             {/* 4. FAQ ACCORDION (CLEAN GAJI.ID STYLE) */}
             <section id="faq" className="py-16 sm:py-20 bg-white">
-                <div className="max-w-4xl mx-auto">
+                <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
                     <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0E3A8F] text-center mb-10">
                         Frequently Asked Questions
                     </h2>

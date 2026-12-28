@@ -145,6 +145,8 @@ export default function Login() {
                     <img
                         src="/assets/images/ilustrasi.jpg"
                         alt="Ilustrasi Platform HRIS & Payroll TepatHR.ID"
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-auto object-cover"
                     />
                 </div>

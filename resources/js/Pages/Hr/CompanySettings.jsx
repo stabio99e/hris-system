@@ -123,7 +123,15 @@ export default function CompanySettings({ company, branches = [], limits = {}, a
                             <strong className="text-slate-800">{company?.subscription_ends_at ? String(company.subscription_ends_at).slice(0, 10) : '-'}</strong>
                         </div>
                         <div className="text-[11px] text-emerald-700 mt-1">
-                            Estimasi perpanjangan: <strong>Rp {Number(nextRenewalAmount).toLocaleString('id-ID')}</strong>/bln ({activeEmployees} karyawan aktif{limits.max_employees ? ` / maks ${limits.max_employees}` : ''})
+                            {Number(nextRenewalAmount) > 0 ? (
+                                <>
+                                    Estimasi perpanjangan: <strong>Rp {Number(nextRenewalAmount).toLocaleString('id-ID')}</strong>/bln ({activeEmployees} karyawan aktif{limits.max_employees ? ` / maks ${limits.max_employees}` : ''})
+                                </>
+                            ) : (
+                                <>
+                                    <strong>{activeEmployees} karyawan aktif</strong>{limits.max_employees ? ` / maks ${limits.max_employees}` : ''} &bull; Hubungi Tim Sales untuk perpanjangan
+                                </>
+                            )}
                         </div>
                     </div>
                     {canRenew && (

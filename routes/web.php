@@ -47,6 +47,7 @@ if ($opsDomain !== '') {
             Route::post('/logs/clear', [PlatformOpsController::class, 'clearLaravelLog']);
             Route::put('/tenants/{id}/zone', [PlatformOpsController::class, 'pinTenantZone'])->whereNumber('id');
             Route::put('/tenants/{id}/plan', [PlatformOpsController::class, 'updateTenantPlan'])->whereNumber('id');
+            Route::post('/tenants/{id}/billing', [PlatformOpsController::class, 'updateTenantBilling'])->whereNumber('id');
             Route::get('/registration-orders', [RegistrationOrderController::class, 'index']);
             Route::post('/registration-orders/{order}/approve', [RegistrationOrderController::class, 'approve']);
             Route::post('/registration-orders/{order}/reject', [RegistrationOrderController::class, 'reject']);
@@ -335,6 +336,7 @@ if (! filter_var(env('OPS_SUBDOMAIN_ONLY', false), FILTER_VALIDATE_BOOLEAN)) {
             Route::post('/logs/clear', [PlatformOpsController::class, 'clearLaravelLog']);
             Route::put('/tenants/{id}/zone', [PlatformOpsController::class, 'pinTenantZone'])->whereNumber('id');
             Route::put('/tenants/{id}/plan', [PlatformOpsController::class, 'updateTenantPlan'])->whereNumber('id');
+            Route::post('/tenants/{id}/billing', [PlatformOpsController::class, 'updateTenantBilling'])->whereNumber('id');
 
             Route::post('/blog/articles', [BlogController::class, 'storeArticle']);
             Route::post('/blog/articles/{id}', [BlogController::class, 'updateArticle'])->whereNumber('id');
