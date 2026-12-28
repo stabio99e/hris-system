@@ -355,6 +355,30 @@ class AttendanceService
             ]);
         }
 
+        $branchInfo = $cfg['branch'];
+        $hasBranchCoords = $branchInfo && $branchInfo['latitude'] !== null && $branchInfo['longitude'] !== null;
+        if ($cfg['require_gps'] && $hasBranchCoords && $attendance->status !== 'wfh') {
+            if (! isset($data['lat'], $data['lng'])) {
+                throw ValidationException::withMessages([
+                    'location' => ['Lokasi GPS wajib diaktifkan untuk check-out di cabang ini.'],
+                ]);
+            }
+
+            $distance = $this->calculateDistanceMeters(
+                $branchInfo['latitude'],
+                $branchInfo['longitude'],
+                (float) $data['lat'],
+                (float) $data['lng']
+            );
+
+            $maxRadius = (int) ($branchInfo['radius_meters'] ?: $cfg['max_radius_meters']);
+            if ($distance > $maxRadius) {
+                throw ValidationException::withMessages([
+                    'location' => ["Anda berada {$distance}m dari titik cabang {$branchInfo['name']} (maksimal {$maxRadius}m)."],
+                ]);
+            }
+        }
+
         $clockOutAt = now();
         $workMinutes = (int) $attendance->clock_in_at->diffInMinutes($clockOutAt);
 

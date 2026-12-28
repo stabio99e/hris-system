@@ -30,9 +30,9 @@
         $ogImageAlt = 'TepatHR.ID - Software HRIS & Payroll Modern untuk Bisnis Indonesia';
         $ogType = 'website';
         $articleBlogPosting = null;
-        $seoTitle = 'TepatHR.ID — Aplikasi HRIS Terintegrasi untuk Absensi, Payroll & SDM';
-        $seoDesc = 'Platform HRIS & Payroll Service modern Indonesia: Modul Absensi (GPS Geofencing, kamera selfie, shift, cuti, KPI, training), Payroll Service (BPJS, PPh 21 TER PP 58/2023, ekspor CSV payroll), dan Aplikasi Karyawan Mandiri (ESS).';
-        $seoKeywords = 'software hris indonesia, aplikasi absensi gps selfie, payroll service indonesia, software payroll pph 21 ter, pp 58 2023, aplikasi karyawan ess, tepathr';
+        $seoTitle = 'TepatHR.ID — Aplikasi HRIS, Absensi & Payroll Indonesia';
+        $seoDesc = 'Platform HRIS & Payroll Service Indonesia: Absensi GPS & selfie, shift, cuti, KPI, rekrutmen, BPJS, PPh 21 TER PP 58/2023, 1721-A1, dan aplikasi karyawan ESS.';
+        $seoKeywords = 'tepathr, tepathr hris, software hris indonesia, aplikasi absensi gps selfie, payroll service indonesia, software payroll pph 21 ter, pp 58 2023, aplikasi karyawan ess';
         $breadcrumbItems = [
             ['@type' => 'ListItem', 'position' => 1, 'name' => 'Beranda', 'item' => $appUrl . '/'],
         ];
@@ -120,6 +120,7 @@
                     '@type' => 'Organization',
                     '@id' => $appUrl . '/#organization',
                     'name' => 'TepatHR.ID',
+                    'alternateName' => ['TepatHR', 'TepatHR HRIS', 'TepatHR Indonesia'],
                     'url' => $appUrl . '/',
                     'logo' => [
                         '@type' => 'ImageObject',
@@ -139,6 +140,7 @@
                     '@id' => $appUrl . '/#website',
                     'url' => $appUrl . '/',
                     'name' => 'TepatHR.ID',
+                    'alternateName' => ['TepatHR', 'TepatHR HRIS'],
                     'inLanguage' => 'id-ID',
                     'publisher' => ['@id' => $appUrl . '/#organization'],
                 ],
@@ -169,6 +171,7 @@
                     '@type' => 'SoftwareApplication',
                     '@id' => $appUrl . '/#software',
                     'name' => 'TepatHR.ID',
+                    'alternateName' => ['TepatHR', 'TepatHR HRIS'],
                     'applicationCategory' => 'BusinessApplication',
                     'applicationSubCategory' => 'HRIS & Payroll Software',
                     'operatingSystem' => 'Web, Android, iOS',
@@ -309,5 +312,20 @@
 </head>
 <body class="antialiased">
     @inertia
+    @if($isPublicSeoPage)
+        <noscript>
+            <main>
+                <h1>{{ $seoTitle }}</h1>
+                <p>{{ $seoDesc }}</p>
+                <nav>
+                    <a href="{{ $appUrl }}/produk">Produk &amp; Modul</a>
+                    <a href="{{ $appUrl }}/solusi">Solusi Bisnis</a>
+                    <a href="{{ $appUrl }}/harga">Layanan &amp; Harga</a>
+                    <a href="{{ $appUrl }}/artikel">Artikel HRIS &amp; Payroll</a>
+                    <a href="{{ $appUrl }}/konsultasi">Konsultasi</a>
+                </nav>
+            </main>
+        </noscript>
+    @endif
 </body>
 </html>

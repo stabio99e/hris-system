@@ -1,0 +1,17 @@
+# TepatHR.ID (TepatHR HRIS)
+
+> TepatHR.ID adalah platform HRIS (Human Resource Information System) dan Payroll Service terintegrasi berbasis cloud di Indonesia untuk mengelola administrasi SDM, absensi GPS & selfie, jadwal shift, cuti, KPI, rekrutmen portal karir, hingga penggajian otomatis sesuai regulasi ketenagakerjaan dan perpajakan Indonesia.
+
+## Layanan & Modul Utama
+- **Modul Absensi & Core HRIS**: Database karyawan terenkripsi AES-256, struktur organisasi & jabatan, absensi GPS Geofencing + kamera selfie anti-fake GPS, auto-generate jadwal shift multi-cabang, manajemen cuti & leave policy, klaim training, KPI & performa, pengajuan dokumen/surat, serta portal karir & ATS rekrutmen dengan subdomain khusus perusahaan.
+- **Payroll Service & Kepatuhan Pajak**: Perhitungan gaji otomatis, lembur (Kepmenaker 102/2004), THR/bonus, pesangon (PP 35/2021 & PPh 21 Final PP 68/2009), BPJS Kesehatan & Ketenagakerjaan (JHT, JKK, JKM, JP), PPh 21 TER (PP 58/2023) masa Jan-Nov, rekonsiliasi tahunan Pasal 17 (PMK 168/2023) masa Desember, Formulir 1721-A1, slip gaji PDF, serta ekspor CSV bulk transfer perbankan.
+- **Aplikasi Karyawan Mandiri (ESS)**: Aplikasi mobile Android & Web untuk check-in/check-out GPS & selfie, pengajuan cuti/izin, reimbursement, klaim hadir training, unduh slip gaji PDF, dan unduh bukti potong 1721-A1.
+
+## Halaman Penting
+- Beranda: https://tepathr.id/
+- Produk & Modul: https://tepathr.id/produk
+- Solusi Bisnis & Industri: https://tepathr.id/solusi
+- Layanan & Harga (Coba 14 Hari): https://tepathr.id/harga
+- Artikel & Panduan HRIS/Payroll: https://tepathr.id/artikel
+- Konsultasi Kebutuhan: https://tepathr.id/konsultasi
+- Pendaftaran Uji Coba 14 Hari: https://tepathr.id/register
