@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsurePlatformAdmin;
+use App\Models\Company;
 use App\Services\AnnouncementService;
 use App\Services\AuditLogService;
 use App\Services\BlogService;
@@ -378,6 +379,9 @@ class PlatformOpsController extends Controller
         $company = \App\Models\Company::withoutGlobalScopes()->findOrFail($companyId);
 
         $data = $request->validate([
+            'subscription_plan' => 'required|in:attendance,payroll,full_service',
+            'billing_mode' => 'required|in:flat,per_employee',
+            'billing_per_employee' => 'nullable|numeric|min:0|max:99999999',
             'billing_amount' => 'required|numeric|min:0|max:9999999999',
             'billing_cycle' => 'required|in:monthly,yearly',
             'subscription_status' => 'required|in:trial,active,past_due,suspended,cancelled',
@@ -387,7 +391,13 @@ class PlatformOpsController extends Controller
         ]);
 
         $settings = is_array($company->settings) ? $company->settings : [];
-        $settings['billing_amount'] = (float) $data['billing_amount'];
+        $settings['billing_mode'] = $data['billing_mode'];
+        $settings['billing_per_employee'] = $data['billing_mode'] === 'per_employee'
+            ? (float) ($data['billing_per_employee'] ?? 0)
+            : 0.0;
+        $settings['billing_amount'] = $data['billing_mode'] === 'flat'
+            ? (float) $data['billing_amount']
+            : 0.0;
         $settings['billing_cycle'] = $data['billing_cycle'];
         $settings['billing_notes'] = ! empty($data['billing_notes']) ? trim((string) $data['billing_notes']) : null;
 
@@ -403,6 +413,8 @@ class PlatformOpsController extends Controller
         }
 
         $company->update([
+            'subscription_plan' => $data['subscription_plan'],
+            'billing_type' => $data['billing_mode'],
             'subscription_status' => $data['subscription_status'],
             'subscription_starts_at' => $company->subscription_starts_at ?? now(),
             'subscription_ends_at' => $endsAt,
@@ -410,6 +422,9 @@ class PlatformOpsController extends Controller
         ]);
 
         $this->auditLogService->record('tenant.billing_updated', 'Company', $companyId, null, [
+            'subscription_plan' => $data['subscription_plan'],
+            'billing_mode' => $settings['billing_mode'],
+            'billing_per_employee' => $settings['billing_per_employee'],
             'billing_amount' => $settings['billing_amount'],
             'billing_cycle' => $settings['billing_cycle'],
             'subscription_status' => $data['subscription_status'],
@@ -418,6 +433,81 @@ class PlatformOpsController extends Controller
         ], $companyId);
 
         return back()->with('success', "Billing & masa aktif {$company->name} berhasil diperbarui.");
+    }
+
+    public function updateTenantCareerPortal(Request $request, int $companyId): RedirectResponse
+    {
+        $company = Company::withoutGlobalScopes()->findOrFail($companyId);
+
+        $data = $request->validate([
+            'career_suspended_by_ops' => 'required|boolean',
+            'career_enabled' => 'nullable|boolean',
+            'career_suspended_reason' => 'nullable|string|max:300',
+        ]);
+
+        $settings = is_array($company->settings) ? $company->settings : [];
+        $suspend = (bool) $data['career_suspended_by_ops'];
+
+        $settings['career_suspended_by_ops'] = $suspend;
+        if ($suspend) {
+            $settings['career_enabled'] = false;
+            $settings['career_suspended_reason'] = ! empty($data['career_suspended_reason'])
+                ? trim((string) $data['career_suspended_reason'])
+                : 'Ditangguhkan oleh operator platform karena pelanggaran kebijakan.';
+            $settings['career_suspended_at'] = now()->toIso8601String();
+        } else {
+            $settings['career_suspended_reason'] = null;
+            $settings['career_suspended_at'] = null;
+            $settings['career_enabled'] = array_key_exists('career_enabled', $data) && $data['career_enabled'] !== null
+                ? (bool) $data['career_enabled']
+                : true;
+        }
+
+        $company->update(['settings' => $settings]);
+
+        $this->auditLogService->record('tenant.career_portal_moderated', 'Company', $companyId, null, [
+            'career_suspended_by_ops' => $suspend,
+            'career_enabled' => $settings['career_enabled'],
+            'career_suspended_reason' => $settings['career_suspended_reason'],
+        ], $companyId);
+
+        $msg = $suspend
+            ? "Portal Karir {$company->name} telah di-suspend (HTTP 410 & noindex Google)."
+            : "Portal Karir {$company->name} berhasil dipulihkan.";
+
+        return back()->with('success', $msg);
+    }
+
+    public function toggleMaintenance(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'enabled' => 'required|boolean',
+            'message' => 'nullable|string|max:300',
+        ]);
+
+        $enable = (bool) $data['enabled'];
+        $msgText = ! empty($data['message']) ? trim((string) $data['message']) : null;
+
+        if ($enable) {
+            if ($msgText !== null) {
+                \Illuminate\Support\Facades\Cache::forever('platform:maintenance_message', $msgText);
+            } else {
+                \Illuminate\Support\Facades\Cache::forget('platform:maintenance_message');
+            }
+            \Illuminate\Support\Facades\Artisan::call('down');
+        } else {
+            \Illuminate\Support\Facades\Cache::forget('platform:maintenance_message');
+            \Illuminate\Support\Facades\Artisan::call('up');
+        }
+
+        $this->auditLogService->record('platform.maintenance_toggled', 'Platform', 0, null, [
+            'maintenance_mode' => $enable,
+            'message' => $msgText,
+        ]);
+
+        return back()->with('success', $enable
+            ? 'Mode Maintenance Frontend diaktifkan (php artisan down). API (api.tepathr.id) & Panel Ops (ops.tepathr.id) tetap online.'
+            : 'Mode Maintenance Frontend dinonaktifkan (php artisan up). Website & Portal kembali online.');
     }
 
     public function clearLaravelLog(): RedirectResponse

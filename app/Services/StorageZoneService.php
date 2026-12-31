@@ -838,6 +838,13 @@ class StorageZoneService
                     $daysRemaining = $dueRaw
                         ? (int) now()->startOfDay()->diffInDays(\Illuminate\Support\Carbon::parse($dueRaw)->startOfDay(), false)
                         : null;
+                    $activeEmpCount = (int) ($empCounts[$c->id] ?? 0);
+                    $billingMode = (string) ($cSettings['billing_mode'] ?? ($c->billing_type === 'per_employee' ? 'per_employee' : 'flat'));
+                    $billingPerEmployee = (float) ($cSettings['billing_per_employee'] ?? 0);
+                    $flatBillingAmount = (float) ($cSettings['billing_amount'] ?? 0);
+                    $effectiveBillingAmount = $billingMode === 'per_employee'
+                        ? ($billingPerEmployee * $activeEmpCount)
+                        : $flatBillingAmount;
 
                     return [
                         'id' => (int) $c->id,
@@ -853,11 +860,18 @@ class StorageZoneService
                         'trial_ends_at' => $c->trial_ends_at ?? null,
                         'effective_due_at' => $dueRaw ? substr((string) $dueRaw, 0, 10) : null,
                         'days_remaining' => $daysRemaining,
-                        'billing_amount' => (float) ($cSettings['billing_amount'] ?? 0),
+                        'billing_mode' => $billingMode,
+                        'billing_per_employee' => $billingPerEmployee,
+                        'billing_amount' => $effectiveBillingAmount,
+                        'flat_billing_amount' => $flatBillingAmount,
                         'billing_cycle' => (string) ($cSettings['billing_cycle'] ?? 'monthly'),
                         'billing_notes' => (string) ($cSettings['billing_notes'] ?? ''),
+                        'career_enabled' => array_key_exists('career_enabled', $cSettings) ? (bool) $cSettings['career_enabled'] : true,
+                        'career_suspended_by_ops' => ! empty($cSettings['career_suspended_by_ops']),
+                        'career_suspended_reason' => (string) ($cSettings['career_suspended_reason'] ?? ''),
+                        'career_suspended_at' => $cSettings['career_suspended_at'] ?? null,
                         'max_employees' => $c->max_employees ? (int) $c->max_employees : null,
-                        'employees_count' => (int) ($empCounts[$c->id] ?? 0),
+                        'employees_count' => $activeEmpCount,
                         'branches_count' => (int) ($branchCounts[$c->id] ?? 0),
                         'files_count' => (int) ($f->files_count ?? 0),
                         'storage_bytes' => $bytes,
@@ -915,6 +929,8 @@ class StorageZoneService
                 'free_formatted' => $this->formatBytes($localDisk['free_bytes']),
             ],
             'serverTelemetry' => $this->getServerTelemetry(),
+            'maintenanceMode' => app()->isDownForMaintenance(),
+            'maintenanceMessage' => (string) (\Illuminate\Support\Facades\Cache::get('platform:maintenance_message') ?? ''),
             'charts' => $this->getPlatformChartData(),
             'laravelLog' => $this->getLaravelLogTail(80),
             'zones' => $zones,

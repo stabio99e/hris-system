@@ -87,6 +87,7 @@ const PORTAL_MENUS = {
             items: [
                 { label: 'Hak Akses (RBAC)', href: '/portal/hr/roles', icon: 'shield', perm: 'hr.roles.manage' },
                 { label: 'Pengaturan Perusahaan', href: '/portal/hr/settings', icon: 'settings', perm: 'hr.settings.manage' },
+                { label: 'Billing & Tagihan', href: '/portal/hr/billing', icon: 'wallet', perm: 'hr.settings.manage' },
                 { label: 'Sampah (Trash)', href: '/portal/hr/trash', icon: 'trash', perm: 'hr.trash.manage' },
             ],
         },
@@ -116,6 +117,7 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
     const user = props.auth?.user;
     const accessiblePortals = props.auth?.accessible_portals || [];
     const currentPlan = props.auth?.plan || null;
+    const subscriptionExpired = !!props.subscriptionExpired;
     const planFeatures = currentPlan?.features || {};
     const hasFeature = (feature) => {
         if (!feature || !currentPlan) return true;
@@ -389,7 +391,22 @@ export default function PortalLayout({ portal = 'hr', title = 'Dashboard', subti
                     </div>
                 </header>
 
-                <main className="flex-1 p-6 overflow-y-auto">{children}</main>
+                <main className="flex-1 p-6 overflow-y-auto">
+                    {subscriptionExpired && (
+                        <div className="mb-5 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-800">
+                            <div>
+                                <strong>Masa aktif langganan berakhir.</strong> Akun karyawan dan menu lainnya dibekukan hingga tagihan diperpanjang.
+                            </div>
+                            <Link
+                                href="/portal/hr/billing"
+                                className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold"
+                            >
+                                Buka Billing &amp; Tagihan &rarr;
+                            </Link>
+                        </div>
+                    )}
+                    {children}
+                </main>
 
                 {/* Floating Portal Switcher Widget (Bottom Right) */}
                 {accessiblePortals.length > 1 && (

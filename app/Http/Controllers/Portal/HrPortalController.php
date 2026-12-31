@@ -482,6 +482,8 @@ class HrPortalController extends Controller
 
         return [
             'enabled' => $careerEnabled,
+            'ops_suspended' => ! empty($settings['career_suspended_by_ops']),
+            'ops_suspended_reason' => (string) ($settings['career_suspended_reason'] ?? ''),
             'slug' => $careerSlug,
             'slug_locked' => (bool) ($settings['career_slug_locked'] ?? false),
             'template' => in_array($template, ['classic', 'modern', 'minimal'], true) ? $template : 'classic',
@@ -650,7 +652,14 @@ class HrPortalController extends Controller
             'accent_color.regex' => 'Format warna aksen harus hex 6 digit (contoh: #10B981).',
         ]);
 
-        $settings['career_enabled'] = (bool) $data['enabled'];
+        $isOpsSuspended = ! empty($settings['career_suspended_by_ops']);
+        if ($isOpsSuspended && (bool) $data['enabled']) {
+            return back()->withErrors([
+                'enabled' => 'Portal karir perusahaan Anda sedang ditangguhkan oleh operator platform dan tidak dapat diaktifkan kembali. Hubungi tim support TepatHR.ID.',
+            ]);
+        }
+
+        $settings['career_enabled'] = $isOpsSuspended ? false : (bool) $data['enabled'];
         $settings['career_slug_locked'] = true;
         $settings['career_template'] = $data['template'] ?? ($settings['career_template'] ?? 'classic');
         $settings['career_primary_color'] = $data['primary_color'] ?? ($settings['career_primary_color'] ?? '#0E3A8F');
@@ -3275,7 +3284,11 @@ class HrPortalController extends Controller
         $activeEmployees = Employee::where('employment_status', '!=', 'resigned')->count();
         $billingType = $company->billing_type ?? 'per_employee';
         $companySettings = is_array($company->settings) ? $company->settings : [];
-        $negotiatedAmount = (float) ($companySettings['billing_amount'] ?? 0);
+        $billingMode = (string) ($companySettings['billing_mode'] ?? ($billingType === 'per_employee' ? 'per_employee' : 'flat'));
+        $perEmployeePrice = (float) ($companySettings['billing_per_employee'] ?? 0);
+        $negotiatedAmount = $billingMode === 'per_employee'
+            ? ($perEmployeePrice * $activeEmployees)
+            : (float) ($companySettings['billing_amount'] ?? 0);
         $nextRenewalAmount = $negotiatedAmount > 0
             ? $negotiatedAmount
             : $this->pricingService->calculateOrderAmount(
@@ -3292,6 +3305,46 @@ class HrPortalController extends Controller
             'nextRenewalAmount' => $nextRenewalAmount,
             'canRenew' => EnsurePlatformAdmin::allows($request->user()),
             'careerConfig' => $this->buildCareerConfig($company),
+        ]);
+    }
+
+    public function billing(Request $request): Response
+    {
+        $company = Company::findOrFail(app('currentCompanyId'));
+        $activeEmployees = Employee::where('employment_status', '!=', 'resigned')->count();
+        $billingType = $company->billing_type ?? 'per_employee';
+        $planName = $this->pricingService->normalizePlan($company->subscription_plan ?? 'full_service');
+        $settings = is_array($company->settings) ? $company->settings : [];
+
+        $startsAt = $company->subscription_starts_at;
+        $endsAt = $company->subscription_ends_at ?: $company->trial_ends_at;
+        $daysRemaining = $endsAt
+            ? (int) now()->startOfDay()->diffInDays($endsAt->copy()->startOfDay(), false)
+            : null;
+
+        $billingMode = (string) ($settings['billing_mode'] ?? ($billingType === 'per_employee' ? 'per_employee' : 'flat'));
+        $perEmployeePrice = (float) ($settings['billing_per_employee'] ?? 0);
+        $computedAmount = $billingMode === 'per_employee'
+            ? ($perEmployeePrice * $activeEmployees)
+            : (float) ($settings['billing_amount'] ?? 0);
+
+        return Inertia::render('Hr/Billing', [
+            'company' => $company,
+            'limits' => $this->pricingService->getLimits($planName, $billingType),
+            'activeEmployees' => $activeEmployees,
+            'canRenew' => EnsurePlatformAdmin::allows($request->user()),
+            'billing' => [
+                'plan_label' => $this->pricingService->planDisplayName($planName),
+                'billing_mode' => $billingMode,
+                'per_employee_price' => $perEmployeePrice,
+                'amount' => $computedAmount,
+                'billing_cycle' => (string) ($settings['billing_cycle'] ?? 'monthly'),
+                'billing_notes' => (string) ($settings['billing_notes'] ?? ''),
+                'starts_at' => $startsAt ? $startsAt->format('Y-m-d') : null,
+                'ends_at' => $endsAt ? $endsAt->format('Y-m-d') : null,
+                'days_remaining' => $daysRemaining,
+                'is_expired' => \App\Http\Middleware\EnsureActiveSubscription::isCompanyExpired($company),
+            ],
         ]);
     }
 

@@ -154,12 +154,57 @@ class WorkspaceService
         }
 
         return DB::transaction(function () use ($user, $currentCompany, $data) {
+            // Inherit billing format & rates from the current workspace, or fallback to the owner's earliest workspace if unconfigured
+            $billingSource = $currentCompany;
+            $sourceSettings = is_array($billingSource->settings) ? $billingSource->settings : [];
+            $hasBillingConfig = !empty($sourceSettings['billing_mode'])
+                || !empty($sourceSettings['billing_amount'])
+                || !empty($sourceSettings['billing_per_employee']);
+
+            if (!$hasBillingConfig) {
+                $primaryCompany = Company::query()
+                    ->whereHas('companyUsers', fn ($q) => $q->where('user_id', $user->id)->where('is_owner', true))
+                    ->orderBy('id')
+                    ->first();
+                if ($primaryCompany) {
+                    $billingSource = $primaryCompany;
+                    $sourceSettings = is_array($primaryCompany->settings) ? $primaryCompany->settings : [];
+                    $hasBillingConfig = !empty($sourceSettings['billing_mode'])
+                        || !empty($sourceSettings['billing_amount'])
+                        || !empty($sourceSettings['billing_per_employee']);
+                }
+            }
+
+            $billingCycle = $sourceSettings['billing_cycle'] ?? 'monthly';
+            $newSettings = [];
+            if ($hasBillingConfig || !empty($sourceSettings['billing_cycle']) || !empty($sourceSettings['billing_notes'])) {
+                $newSettings = array_filter([
+                    'billing_mode' => $sourceSettings['billing_mode'] ?? 'flat',
+                    'billing_per_employee' => (float) ($sourceSettings['billing_per_employee'] ?? 0),
+                    'billing_amount' => (float) ($sourceSettings['billing_amount'] ?? 0),
+                    'billing_cycle' => $billingCycle,
+                    'billing_notes' => $sourceSettings['billing_notes'] ?? null,
+                ], fn ($v) => $v !== null);
+            }
+
+            $isTrial = ($billingSource->subscription_status ?? 'active') === 'trial';
+            $startsAt = now();
+            $endsAt = $isTrial
+                ? ($billingSource->subscription_ends_at ?? $billingSource->trial_ends_at ?? now()->addDays(14))
+                : ($billingCycle === 'yearly' ? now()->addYear() : now()->addMonth());
+
             $company = Company::create([
                 'name' => $data['name'],
                 'slug' => Str::slug($data['name']) . '-' . Str::lower(Str::random(4)),
                 'industry' => $data['industry'] ?? null,
-                'subscription_plan' => $currentCompany->subscription_plan ?? 'business',
-                'subscription_status' => 'active',
+                'subscription_plan' => $billingSource->subscription_plan ?? $currentCompany->subscription_plan ?? 'business',
+                'billing_type' => $billingSource->billing_type ?? $currentCompany->billing_type ?? 'full_service',
+                'max_employees' => $billingSource->max_employees ?? $currentCompany->max_employees,
+                'subscription_status' => $isTrial ? 'trial' : 'active',
+                'subscription_starts_at' => $startsAt,
+                'subscription_ends_at' => $endsAt,
+                'trial_ends_at' => $isTrial ? $endsAt : null,
+                'settings' => $newSettings ?: null,
             ]);
 
             $branch = Branch::create([
