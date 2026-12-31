@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Mobile\PayrollController;
 use App\Http\Controllers\Api\Mobile\ProfileController;
 use App\Http\Controllers\Api\Mobile\ReimbursementController;
 use App\Http\Middleware\AuthenticateMobileToken;
+use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\ResolveWorkspaceContext;
 use Illuminate\Support\Facades\Route;
@@ -51,7 +52,7 @@ return function (bool $withRouteNames = false): void {
         Route::post('auth/switch-workspace', [AuthController::class, 'switchWorkspace']);
 
         // Workspace-scoped Routes (X-Company-ID & optional X-Branch-ID)
-        Route::middleware(ResolveWorkspaceContext::class)->group(function () {
+        Route::middleware([ResolveWorkspaceContext::class, EnsureActiveSubscription::class])->group(function () {
             // 2. Home Dashboard
             Route::get('dashboard', [DashboardController::class, 'index']);
 

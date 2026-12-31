@@ -129,6 +129,11 @@ class HandleInertiaRequests extends Middleware
             'auth' => $authContext,
             'workspaces' => $workspaces,
             'announcement' => fn () => app(\App\Services\AnnouncementService::class)->getActiveAnnouncement(),
+            'subscriptionExpired' => fn () => app()->bound('currentCompanyId')
+                ? \App\Http\Middleware\EnsureActiveSubscription::isCompanyExpired(
+                    Company::withoutGlobalScopes()->find((int) app('currentCompanyId'))
+                )
+                : false,
             'currentCompanyId' => fn () => app()->bound('currentCompanyId') ? app('currentCompanyId') : null,
             'currentBranchId' => fn () => app()->bound('currentBranchId') ? app('currentBranchId') : null,
             'flash' => [

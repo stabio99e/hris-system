@@ -9,6 +9,7 @@ use App\Http\Controllers\Portal\HrPortalController;
 use App\Http\Controllers\Portal\ManagerPortalController;
 use App\Http\Controllers\PlatformOpsController;
 use App\Http\Controllers\RegistrationOrderController;
+use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsurePortalRole;
@@ -48,6 +49,8 @@ if ($opsDomain !== '') {
             Route::put('/tenants/{id}/zone', [PlatformOpsController::class, 'pinTenantZone'])->whereNumber('id');
             Route::put('/tenants/{id}/plan', [PlatformOpsController::class, 'updateTenantPlan'])->whereNumber('id');
             Route::post('/tenants/{id}/billing', [PlatformOpsController::class, 'updateTenantBilling'])->whereNumber('id');
+            Route::post('/tenants/{id}/career-portal', [PlatformOpsController::class, 'updateTenantCareerPortal'])->whereNumber('id');
+            Route::post('/maintenance', [PlatformOpsController::class, 'toggleMaintenance']);
             Route::get('/registration-orders', [RegistrationOrderController::class, 'index']);
             Route::post('/registration-orders/{order}/approve', [RegistrationOrderController::class, 'approve']);
             Route::post('/registration-orders/{order}/reject', [RegistrationOrderController::class, 'reject']);
@@ -190,7 +193,8 @@ Route::get('/sitemap.xml', function () {
     foreach ($companies as $comp) {
         $cSettings = is_array($comp->settings) ? $comp->settings : [];
         $enabled = array_key_exists('career_enabled', $cSettings) ? (bool) $cSettings['career_enabled'] : true;
-        if (! $enabled) {
+        $suspendedByOps = ! empty($cSettings['career_suspended_by_ops']);
+        if (! $enabled || $suspendedByOps) {
             continue;
         }
         $careerBase = in_array($rootDomain, ['localhost', '127.0.0.1'], true)
@@ -337,6 +341,8 @@ if (! filter_var(env('OPS_SUBDOMAIN_ONLY', false), FILTER_VALIDATE_BOOLEAN)) {
             Route::put('/tenants/{id}/zone', [PlatformOpsController::class, 'pinTenantZone'])->whereNumber('id');
             Route::put('/tenants/{id}/plan', [PlatformOpsController::class, 'updateTenantPlan'])->whereNumber('id');
             Route::post('/tenants/{id}/billing', [PlatformOpsController::class, 'updateTenantBilling'])->whereNumber('id');
+            Route::post('/tenants/{id}/career-portal', [PlatformOpsController::class, 'updateTenantCareerPortal'])->whereNumber('id');
+            Route::post('/maintenance', [PlatformOpsController::class, 'toggleMaintenance']);
 
             Route::post('/blog/articles', [BlogController::class, 'storeArticle']);
             Route::post('/blog/articles/{id}', [BlogController::class, 'updateArticle'])->whereNumber('id');
@@ -367,7 +373,7 @@ Route::middleware([ForceNoIndexHeader::class, EnsurePlatformAdmin::class])->grou
     Route::post('/registration-orders/{order}/reject', [RegistrationOrderController::class, 'reject']);
 });
 
-Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, ForceNoIndexHeader::class])->group(function () {
+Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, EnsureActiveSubscription::class, ForceNoIndexHeader::class])->group(function () {
     // Shared Workspace & Branch Switcher (accessible by HR, Manager, and Finance portals)
     Route::post('switch-workspace', [HrPortalController::class, 'switchWorkspace']);
 
@@ -514,6 +520,7 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, For
         Route::post('company-users/{id}/toggle-status', [HrPortalController::class, 'toggleCompanyUserStatus'])->whereNumber('id');
         Route::post('company-users/{id}/role', [HrPortalController::class, 'changeCompanyUserRole'])->whereNumber('id');
         Route::get('settings', [HrPortalController::class, 'settings']);
+        Route::get('billing', [HrPortalController::class, 'billing']);
         Route::get('trash', [HrPortalController::class, 'trash']);
         Route::post('trash/{type}/{id}/restore', [HrPortalController::class, 'restoreTrash'])->whereNumber('id');
         Route::delete('trash/{type}/{id}/force', [HrPortalController::class, 'forceDeleteTrash'])->whereNumber('id');

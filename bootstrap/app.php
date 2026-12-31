@@ -45,6 +45,10 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->replace(
+            \Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance::class,
+            \App\Http\Middleware\PreventRequestsDuringMaintenance::class
+        );
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
         ]);
@@ -106,6 +110,13 @@ return Application::configure(basePath: dirname(__DIR__))
                 // Abaikan pesan generik bahasa Inggris bawaan Symfony untuk 404 route agar tetap Bahasa Indonesia
                 if (! str_starts_with($msg, 'The route ') && ! str_starts_with($msg, 'No query results for model')) {
                     $customMessage = $msg;
+                }
+            }
+
+            if ($status === 503 && $customMessage === null) {
+                $cachedMsg = \Illuminate\Support\Facades\Cache::get('platform:maintenance_message');
+                if (is_string($cachedMsg) && trim($cachedMsg) !== '') {
+                    $customMessage = trim($cachedMsg);
                 }
             }
 

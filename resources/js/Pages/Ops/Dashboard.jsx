@@ -70,6 +70,8 @@ export default function OpsDashboard({
     stats = {},
     localDisk = {},
     serverTelemetry = {},
+    maintenanceMode = false,
+    maintenanceMessage = '',
     charts = {},
     laravelLog = {},
     zones = [],
@@ -97,11 +99,40 @@ export default function OpsDashboard({
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [tenantSearch, setTenantSearch] = useState('');
     const [billingFilter, setBillingFilter] = useState('all');
+    const [maintenanceInput, setMaintenanceInput] = useState(maintenanceMessage || '');
     const [billingSearch, setBillingSearch] = useState('');
     const [editingBillingTenant, setEditingBillingTenant] = useState(null);
+    const [editingCareerTenant, setEditingCareerTenant] = useState(null);
     const [auditSearch, setAuditSearch] = useState('');
 
+    const careerModerationForm = useForm({
+        career_suspended_by_ops: false,
+        career_enabled: true,
+        career_suspended_reason: '',
+    });
+
+    const openCareerModal = (t) => {
+        setEditingCareerTenant(t);
+        careerModerationForm.setData({
+            career_suspended_by_ops: !!t.career_suspended_by_ops,
+            career_enabled: t.career_enabled !== false,
+            career_suspended_reason: t.career_suspended_reason || '',
+        });
+    };
+
+    const submitCareerModeration = (e) => {
+        e.preventDefault();
+        if (!editingCareerTenant) return;
+        careerModerationForm.post(`${opsBasePath}/tenants/${editingCareerTenant.id}/career-portal`, {
+            preserveScroll: true,
+            onSuccess: () => setEditingCareerTenant(null),
+        });
+    };
+
     const billingForm = useForm({
+        subscription_plan: 'full_service',
+        billing_mode: 'per_employee',
+        billing_per_employee: '0',
         billing_amount: '0',
         billing_cycle: 'monthly',
         subscription_status: 'active',
@@ -113,7 +144,10 @@ export default function OpsDashboard({
     const openBillingModal = (t) => {
         setEditingBillingTenant(t);
         billingForm.setData({
-            billing_amount: String(t.billing_amount || 0),
+            subscription_plan: t.subscription_plan || 'full_service',
+            billing_mode: t.billing_mode || 'per_employee',
+            billing_per_employee: String(t.billing_per_employee || 0),
+            billing_amount: String(t.flat_billing_amount ?? t.billing_amount ?? 0),
             billing_cycle: t.billing_cycle || 'monthly',
             subscription_status: t.subscription_status || 'active',
             subscription_ends_at: t.effective_due_at || '',
@@ -525,6 +559,27 @@ export default function OpsDashboard({
                     </div>
 
                     <div className="flex items-center gap-2.5 text-xs shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const nextState = !maintenanceMode;
+                                const msg = nextState
+                                    ? 'Aktifkan Mode Maintenance untuk Frontend Web? (API & Ops tetap online)'
+                                    : 'Nonaktifkan Mode Maintenance dan kembalikan Web Frontend ke Online?';
+                                if (window.confirm(msg)) {
+                                    router.post(`${opsBasePath}/maintenance`, { enabled: nextState }, { preserveScroll: true });
+                                }
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono text-[11px] font-semibold transition ${
+                                maintenanceMode
+                                    ? 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+                                    : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                            }`}
+                            title="Klik untuk mengaktifkan/menonaktifkan Maintenance Frontend (API & Ops tetap berjalan)"
+                        >
+                            <span className={`w-1.5 h-1.5 rounded-full ${maintenanceMode ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'}`} />
+                            {maintenanceMode ? 'Web: Maintenance' : 'Web: Online'}
+                        </button>
                         <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F7FC] border border-[#DCE5F5] text-slate-600 font-mono text-[11px]">
                             <span className={`w-1.5 h-1.5 rounded-full ${diskHigh ? 'bg-rose-500' : 'bg-emerald-500'}`} />
                             Disk {diskPercent}%
@@ -609,6 +664,49 @@ export default function OpsDashboard({
                                         className="px-3 py-1.5 rounded-lg border border-[#D4E0F2] bg-[#F4F7FC] hover:bg-[#E8EFFA] text-xs font-semibold text-[#0E3A8F] disabled:opacity-50 transition"
                                     >
                                         {refreshing ? 'Memuat...' : 'Refresh'}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Kontrol Maintenance Frontend (php artisan down / up) */}
+                            <div className={`rounded-xl border p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${maintenanceMode ? 'bg-rose-50/70 border-rose-200' : 'bg-white border-[#DCE5F5]'}`}>
+                                <div className="space-y-0.5">
+                                    <div className="flex items-center gap-2">
+                                        <span className={`w-2 h-2 rounded-full ${maintenanceMode ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'}`} />
+                                        <h3 className="text-xs font-bold text-[#0A1E46]">
+                                            Kontrol Maintenance Frontend ({maintenanceMode ? 'Sedang Maintenance / 503' : 'Online'})
+                                        </h3>
+                                    </div>
+                                    <p className="text-[11px] text-slate-500">
+                                        Mengaktifkan <code className="font-mono text-[#0E3A8F]">php artisan down</code> khusus untuk frontend web &amp; portal karir. API (<code className="font-mono">api.tepathr.id</code>) dan Panel Ops (<code className="font-mono">ops.tepathr.id</code>) tetap berjalan normal.
+                                    </p>
+                                </div>
+                                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                                    <input
+                                        type="text"
+                                        value={maintenanceInput}
+                                        onChange={(e) => setMaintenanceInput(e.target.value)}
+                                        placeholder="Pesan maintenance opsional..."
+                                        className="px-3 py-1.5 rounded-lg border border-[#D4E0F2] bg-white text-xs w-full sm:w-64 focus:outline-none focus:border-[#0E3A8F]"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const nextState = !maintenanceMode;
+                                            const msg = nextState
+                                                ? 'Aktifkan Mode Maintenance untuk Frontend Web? (API & Ops tetap online)'
+                                                : 'Nonaktifkan Mode Maintenance dan kembalikan Web Frontend ke Online?';
+                                            if (window.confirm(msg)) {
+                                                router.post(`${opsBasePath}/maintenance`, { enabled: nextState, message: maintenanceInput }, { preserveScroll: true });
+                                            }
+                                        }}
+                                        className={`px-4 py-1.5 rounded-lg text-xs font-bold text-white transition whitespace-nowrap ${
+                                            maintenanceMode
+                                                ? 'bg-emerald-600 hover:bg-emerald-700'
+                                                : 'bg-rose-600 hover:bg-rose-700'
+                                        }`}
+                                    >
+                                        {maintenanceMode ? 'Online-kan Web (artisan up)' : 'Aktifkan Maintenance (artisan down)'}
                                     </button>
                                 </div>
                             </div>
@@ -780,12 +878,13 @@ export default function OpsDashboard({
                                                 <th className="px-5 py-2.5">Cabang / Staf</th>
                                                 <th className="px-5 py-2.5">Storage</th>
                                                 <th className="px-5 py-2.5">Routing Zona</th>
+                                                <th className="px-5 py-2.5 text-right">Portal Karir</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-[#EEF3FA] text-xs">
                                             {filteredTenants.length === 0 ? (
                                                 <tr>
-                                                    <td colSpan={6} className="px-5 py-8 text-center text-slate-400">
+                                                    <td colSpan={7} className="px-5 py-8 text-center text-slate-400">
                                                         Tidak ada data perusahaan.
                                                     </td>
                                                 </tr>
@@ -830,6 +929,30 @@ export default function OpsDashboard({
                                                                     </option>
                                                                 ))}
                                                             </select>
+                                                        </td>
+                                                        <td className="px-5 py-3 text-right">
+                                                            <div className="inline-flex items-center gap-2">
+                                                                {t.career_suspended_by_ops ? (
+                                                                    <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">
+                                                                        Suspended
+                                                                    </span>
+                                                                ) : t.career_enabled === false ? (
+                                                                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">
+                                                                        Nonaktif HR
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                                                                        Aktif
+                                                                    </span>
+                                                                )}
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openCareerModal(t)}
+                                                                    className="px-2.5 py-1 rounded-lg border border-[#D4E0F2] bg-white hover:bg-[#F5F8FD] text-[#0A1E46] font-semibold text-[11px]"
+                                                                >
+                                                                    Atur
+                                                                </button>
+                                                            </div>
                                                         </td>
                                                     </tr>
                                                 ))
@@ -938,7 +1061,7 @@ export default function OpsDashboard({
                                                             <td className="px-4 py-3">
                                                                 <div className="font-bold text-[#0A1E46]">{t.name}</div>
                                                                 <div className="text-[11px] text-slate-500">
-                                                                    {t.subscription_plan} &bull; {t.employees_count} karyawan aktif
+                                                                    {t.subscription_plan === 'attendance' ? 'Absensi & HRIS' : t.subscription_plan === 'payroll' ? 'Payroll Service' : 'Full Service'} &bull; {t.employees_count} karyawan aktif
                                                                     {t.max_employees ? ` / maks ${t.max_employees}` : ''}
                                                                 </div>
                                                             </td>
@@ -965,6 +1088,11 @@ export default function OpsDashboard({
                                                                         ? `Rp ${Number(t.billing_amount).toLocaleString('id-ID')} / ${t.billing_cycle === 'yearly' ? 'thn' : 'bln'}`
                                                                         : 'Belum diset'}
                                                                 </div>
+                                                                {t.billing_mode === 'per_employee' && Number(t.billing_per_employee || 0) > 0 && (
+                                                                    <div className="text-[10px] text-[#0E3A8F] font-semibold">
+                                                                        {t.employees_count} &times; Rp {Number(t.billing_per_employee).toLocaleString('id-ID')}/org
+                                                                    </div>
+                                                                )}
                                                                 {t.billing_notes && (
                                                                     <div className="text-[11px] text-slate-500 truncate max-w-[200px]" title={t.billing_notes}>
                                                                         {t.billing_notes}
@@ -1641,17 +1769,58 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id`}
                         </div>
                         <form onSubmit={submitBilling} className="p-6 space-y-4 text-xs">
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                                <div>
-                                    <label className="block font-semibold text-slate-700 mb-1">Nominal Tagihan (Rp) *</label>
-                                    <input
-                                        type="number"
-                                        min="0"
-                                        required
-                                        value={billingForm.data.billing_amount}
-                                        onChange={(e) => billingForm.setData('billing_amount', e.target.value)}
-                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
-                                    />
+                                <div className="sm:col-span-2">
+                                    <label className="block font-semibold text-slate-700 mb-1">Paket Layanan / Modul</label>
+                                    <select
+                                        value={billingForm.data.subscription_plan}
+                                        onChange={(e) => billingForm.setData('subscription_plan', e.target.value)}
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white"
+                                    >
+                                        <option value="full_service">Full Service (Absensi &amp; HRIS + Payroll)</option>
+                                        <option value="attendance">Per Modul: Absensi &amp; HRIS</option>
+                                        <option value="payroll">Per Modul: Payroll Service</option>
+                                    </select>
                                 </div>
+
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">Skema Harga</label>
+                                    <select
+                                        value={billingForm.data.billing_mode}
+                                        onChange={(e) => billingForm.setData('billing_mode', e.target.value)}
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white"
+                                    >
+                                        <option value="per_employee">Per Karyawan Aktif</option>
+                                        <option value="flat">Flat / Tetap per Periode</option>
+                                    </select>
+                                </div>
+
+                                {billingForm.data.billing_mode === 'per_employee' ? (
+                                    <div>
+                                        <label className="block font-semibold text-slate-700 mb-1">Harga per Karyawan (Rp) *</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            required
+                                            value={billingForm.data.billing_per_employee}
+                                            onChange={(e) => billingForm.setData('billing_per_employee', e.target.value)}
+                                            placeholder="1000"
+                                            className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
+                                        />
+                                    </div>
+                                ) : (
+                                    <div>
+                                        <label className="block font-semibold text-slate-700 mb-1">Nominal Tagihan Flat (Rp) *</label>
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            required
+                                            value={billingForm.data.billing_amount}
+                                            onChange={(e) => billingForm.setData('billing_amount', e.target.value)}
+                                            className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
+                                        />
+                                    </div>
+                                )}
+
                                 <div>
                                     <label className="block font-semibold text-slate-700 mb-1">Siklus Tagihan</label>
                                     <select
@@ -1677,7 +1846,7 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id`}
                                         <option value="cancelled">Cancelled</option>
                                     </select>
                                 </div>
-                                <div>
+                                <div className="sm:col-span-2">
                                     <label className="block font-semibold text-slate-700 mb-1">Tanggal Jatuh Tempo</label>
                                     <input
                                         type="date"
@@ -1687,6 +1856,17 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id`}
                                     />
                                 </div>
                             </div>
+
+                            {billingForm.data.billing_mode === 'per_employee' && (
+                                <div className="p-3 rounded-xl bg-[#EEF3FC] border border-[#DCE5F5] text-xs text-[#0A1E46] flex items-center justify-between">
+                                    <span>
+                                        Kalkulasi Otomatis ({editingBillingTenant.employees_count || 0} karyawan aktif &times; Rp {Number(billingForm.data.billing_per_employee || 0).toLocaleString('id-ID')}):
+                                    </span>
+                                    <strong className="font-mono text-sm text-[#0E3A8F]">
+                                        Rp {(Number(editingBillingTenant.employees_count || 0) * Number(billingForm.data.billing_per_employee || 0)).toLocaleString('id-ID')}
+                                    </strong>
+                                </div>
+                            )}
 
                             <div>
                                 <label className="block font-semibold text-slate-700 mb-1">Perpanjang Otomatis (Opsional)</label>
@@ -1724,6 +1904,108 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id`}
                                     className="px-5 py-2 bg-[#0E3A8F] hover:bg-[#0A2D73] text-white rounded-xl font-bold"
                                 >
                                     {billingForm.processing ? 'Menyimpan...' : 'Simpan Billing'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL: MODERASI PORTAL KARIR TENANT */}
+            {editingCareerTenant && (
+                <div onClick={() => setEditingCareerTenant(null)} className="fixed inset-0 z-50 bg-[#0A1E46]/45 flex items-center justify-center p-4">
+                    <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-[#DCE5F5] shadow-2xl max-w-md w-full">
+                        <div className="px-6 py-4 border-b border-[#E8EFFA] flex items-center justify-between">
+                            <div>
+                                <h3 className="text-sm font-bold text-[#0A1E46]">
+                                    Portal Karir — {editingCareerTenant.name}
+                                </h3>
+                                <p className="text-[11px] text-slate-500 font-mono">
+                                    {editingCareerTenant.slug ? `${editingCareerTenant.slug}.tepathr.id` : '-'}
+                                </p>
+                            </div>
+                            <button type="button" onClick={() => setEditingCareerTenant(null)} className="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+                        </div>
+                        <form onSubmit={submitCareerModeration} className="p-6 space-y-4 text-xs">
+                            <div className="space-y-2">
+                                <label className="block font-semibold text-slate-700">Status Portal Karir</label>
+                                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+                                    <input
+                                        type="radio"
+                                        name="career_moderation"
+                                        checked={!careerModerationForm.data.career_suspended_by_ops && !!careerModerationForm.data.career_enabled}
+                                        onChange={() => {
+                                            careerModerationForm.setData('career_suspended_by_ops', false);
+                                            careerModerationForm.setData('career_enabled', true);
+                                        }}
+                                        className="mt-0.5 accent-[#0E3A8F]"
+                                    />
+                                    <div>
+                                        <div className="font-bold text-slate-800">Aktif &amp; Terindex Google</div>
+                                        <div className="text-[11px] text-slate-500">Portal dapat diakses publik dan masuk ke sitemap.xml.</div>
+                                    </div>
+                                </label>
+
+                                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50">
+                                    <input
+                                        type="radio"
+                                        name="career_moderation"
+                                        checked={!careerModerationForm.data.career_suspended_by_ops && !careerModerationForm.data.career_enabled}
+                                        onChange={() => {
+                                            careerModerationForm.setData('career_suspended_by_ops', false);
+                                            careerModerationForm.setData('career_enabled', false);
+                                        }}
+                                        className="mt-0.5 accent-[#0E3A8F]"
+                                    />
+                                    <div>
+                                        <div className="font-bold text-slate-800">Nonaktifkan Sementara</div>
+                                        <div className="text-[11px] text-slate-500">Portal ditutup (HR masih bisa mengaktifkan lagi).</div>
+                                    </div>
+                                </label>
+
+                                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-rose-200 bg-rose-50/50 cursor-pointer hover:bg-rose-50">
+                                    <input
+                                        type="radio"
+                                        name="career_moderation"
+                                        checked={!!careerModerationForm.data.career_suspended_by_ops}
+                                        onChange={() => {
+                                            careerModerationForm.setData('career_suspended_by_ops', true);
+                                            careerModerationForm.setData('career_enabled', false);
+                                        }}
+                                        className="mt-0.5 accent-rose-600"
+                                    />
+                                    <div>
+                                        <div className="font-bold text-rose-700">Suspend (Blokir &amp; Hapus dari Index Google)</div>
+                                        <div className="text-[11px] text-rose-600">
+                                            Mengembalikan HTTP 410 + header <code className="font-mono">X-Robots-Tag: noindex, nofollow</code>, menghapus dari sitemap, dan mengunci agar HR tidak bisa mengaktifkan kembali.
+                                        </div>
+                                    </div>
+                                </label>
+                            </div>
+
+                            {careerModerationForm.data.career_suspended_by_ops && (
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">Alasan Suspend</label>
+                                    <textarea
+                                        rows={2}
+                                        value={careerModerationForm.data.career_suspended_reason}
+                                        onChange={(e) => careerModerationForm.setData('career_suspended_reason', e.target.value)}
+                                        placeholder="Misal: Terindikasi lowongan penipuan / spam / penyalahgunaan portal karir."
+                                        className="w-full border border-rose-300 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-rose-500"
+                                    />
+                                </div>
+                            )}
+
+                            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                                <button type="button" onClick={() => setEditingCareerTenant(null)} className="px-4 py-2 border border-slate-300 rounded-xl font-semibold">
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={careerModerationForm.processing}
+                                    className={`px-5 py-2 text-white rounded-xl font-bold ${careerModerationForm.data.career_suspended_by_ops ? 'bg-rose-600 hover:bg-rose-700' : 'bg-[#0E3A8F] hover:bg-[#0A2D73]'}`}
+                                >
+                                    {careerModerationForm.processing ? 'Menyimpan...' : 'Simpan Status Portal'}
                                 </button>
                             </div>
                         </form>

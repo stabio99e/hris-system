@@ -646,6 +646,15 @@ class CareerPortalController extends Controller
         }
 
         $settings = is_array($company->settings) ? $company->settings : [];
+        if (! empty($settings['career_suspended_by_ops'])) {
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(
+                response('Portal karir perusahaan ini sedang ditangguhkan oleh operator platform.', 410, [
+                    'X-Robots-Tag' => 'noindex, nofollow, noarchive',
+                    'Cache-Control' => 'no-store, no-cache, must-revalidate',
+                ])
+            );
+        }
+
         if (array_key_exists('career_enabled', $settings) && ! $settings['career_enabled']) {
             return null;
         }
