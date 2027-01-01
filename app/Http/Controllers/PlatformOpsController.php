@@ -125,6 +125,8 @@ class PlatformOpsController extends Controller
             'stats' => $data['stats'],
             'localDisk' => $data['localDisk'],
             'serverTelemetry' => $data['serverTelemetry'],
+            'maintenanceMode' => (bool) ($data['maintenanceMode'] ?? false),
+            'maintenanceMessage' => (string) ($data['maintenanceMessage'] ?? ''),
             'charts' => $data['charts'],
             'laravelLog' => $data['laravelLog'],
             'zones' => $data['zones'],
