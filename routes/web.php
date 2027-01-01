@@ -179,6 +179,8 @@ Route::get('/sitemap.xml', function () {
         ['loc' => "{$baseUrl}/solusi", 'priority' => '0.9'],
         ['loc' => "{$baseUrl}/harga", 'priority' => '0.9'],
         ['loc' => "{$baseUrl}/konsultasi", 'priority' => '0.8'],
+        ['loc' => "{$baseUrl}/login", 'priority' => '0.7'],
+        ['loc' => "{$baseUrl}/register", 'priority' => '0.8'],
     ];
 
     foreach (PublicFeatureCatalog::slugs() as $slug) {

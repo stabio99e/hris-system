@@ -7,8 +7,6 @@ Disallow: /onboarding/
 Disallow: /karir/*/onboarding/
 Disallow: /media/private
 Disallow: /api/
-Disallow: /login
-Disallow: /register
 Disallow: /css
 Disallow: /js
 Disallow: /fonts
