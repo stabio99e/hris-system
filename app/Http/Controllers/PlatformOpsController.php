@@ -661,6 +661,56 @@ class PlatformOpsController extends Controller
         return back()->with('success', "Akses operator untuk {$target->name} telah dicabut.");
     }
 
+    public function storeTenantEmployeeAccount(Request $request, int $companyId): RedirectResponse
+    {
+        $company = Company::withoutGlobalScopes()->findOrFail($companyId);
+
+        $data = $request->validate([
+            'full_name' => 'required|string|max:160',
+            'employee_code' => 'nullable|string|max:40',
+            'email' => 'required|email|max:180',
+            'password' => 'required|string|min:8|max:100',
+            'phone' => 'nullable|string|max:30',
+            'role' => 'required|in:employee,hr_admin,manager,finance',
+        ]);
+
+        $branchId = \App\Models\Branch::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->orderByDesc('is_headquarters')
+            ->orderBy('id')
+            ->value('id');
+
+        $code = trim((string) ($data['employee_code'] ?? ''));
+        if ($code === '') {
+            $code = 'EMP-' . strtoupper(Str::random(5));
+        }
+
+        $employee = \App\Models\Employee::withoutGlobalScopes()->create([
+            'company_id' => $company->id,
+            'branch_id' => $branchId,
+            'employee_code' => $code,
+            'full_name' => trim($data['full_name']),
+            'email' => strtolower(trim($data['email'])),
+            'phone' => ! empty($data['phone']) ? trim((string) $data['phone']) : null,
+            'employment_status' => 'permanent',
+            'join_date' => now()->toDateString(),
+        ]);
+
+        app(\App\Services\EmployeeService::class)->provisionAccount($employee, [
+            'email' => strtolower(trim($data['email'])),
+            'password' => $data['password'],
+            'role' => $data['role'],
+        ]);
+
+        $this->auditLogService->record('tenant.employee_account_created', 'Employee', (int) $employee->id, null, [
+            'company_id' => $company->id,
+            'email' => $employee->email,
+            'role' => $data['role'],
+        ], (int) $company->id, $branchId ? (int) $branchId : null);
+
+        return back()->with('success', "Akun karyawan {$employee->full_name} ({$data['role']}) berhasil ditambahkan ke {$company->name}.");
+    }
+
     public function streamPrivateMedia(Request $request, string $uuid): StreamedResponse
     {
         if (! $request->hasValidRelativeSignature() && ! $request->hasValidSignature()) {

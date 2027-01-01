@@ -51,6 +51,7 @@ if ($opsDomain !== '') {
             Route::put('/tenants/{id}/plan', [PlatformOpsController::class, 'updateTenantPlan'])->whereNumber('id');
             Route::post('/tenants/{id}/billing', [PlatformOpsController::class, 'updateTenantBilling'])->whereNumber('id');
             Route::post('/tenants/{id}/career-portal', [PlatformOpsController::class, 'updateTenantCareerPortal'])->whereNumber('id');
+            Route::post('/tenants/{id}/employees', [PlatformOpsController::class, 'storeTenantEmployeeAccount'])->whereNumber('id');
             Route::post('/maintenance', [PlatformOpsController::class, 'toggleMaintenance']);
             Route::post('/tripay/config', [PlatformOpsController::class, 'saveTripayConfig']);
             Route::post('/tripay/sync-channels', [PlatformOpsController::class, 'syncTripayChannels']);
@@ -349,6 +350,7 @@ if (! filter_var(env('OPS_SUBDOMAIN_ONLY', false), FILTER_VALIDATE_BOOLEAN)) {
             Route::put('/tenants/{id}/plan', [PlatformOpsController::class, 'updateTenantPlan'])->whereNumber('id');
             Route::post('/tenants/{id}/billing', [PlatformOpsController::class, 'updateTenantBilling'])->whereNumber('id');
             Route::post('/tenants/{id}/career-portal', [PlatformOpsController::class, 'updateTenantCareerPortal'])->whereNumber('id');
+            Route::post('/tenants/{id}/employees', [PlatformOpsController::class, 'storeTenantEmployeeAccount'])->whereNumber('id');
             Route::post('/maintenance', [PlatformOpsController::class, 'toggleMaintenance']);
             Route::post('/tripay/config', [PlatformOpsController::class, 'saveTripayConfig']);
             Route::post('/tripay/sync-channels', [PlatformOpsController::class, 'syncTripayChannels']);
