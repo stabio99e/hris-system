@@ -9,6 +9,7 @@ use App\Http\Controllers\Portal\HrPortalController;
 use App\Http\Controllers\Portal\ManagerPortalController;
 use App\Http\Controllers\PlatformOpsController;
 use App\Http\Controllers\RegistrationOrderController;
+use App\Http\Controllers\SeoTopicController;
 use App\Http\Controllers\TripayCallbackController;
 use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsurePlanFeature;
@@ -166,6 +167,9 @@ Route::get('/fitur/{slug}', function (string $slug) {
     ]);
 });
 
+Route::get('/solusi-hris', [SeoTopicController::class, 'hub']);
+Route::get('/solusi-hris/{slug}', [SeoTopicController::class, 'show'])->where('slug', '[a-z0-9-]+');
+
 Route::get('/sitemap.xml', function () {
     $baseUrl = rtrim((string) config('app.url', url('/')), '/');
     $lastmod = now()->toAtomString();
@@ -183,6 +187,11 @@ Route::get('/sitemap.xml', function () {
 
     foreach (PublicSolutionCatalog::slugs() as $slug) {
         $urls[] = ['loc' => "{$baseUrl}/solusi/{$slug}", 'priority' => '0.8'];
+    }
+
+    $urls[] = ['loc' => "{$baseUrl}/solusi-hris", 'priority' => '0.9'];
+    foreach (app(\App\Services\SeoLandingCatalog::class)->all() as $topic) {
+        $urls[] = ['loc' => "{$baseUrl}/solusi-hris/{$topic['slug']}", 'priority' => '0.9'];
     }
 
     $urls[] = ['loc' => "{$baseUrl}/artikel", 'priority' => '0.9'];

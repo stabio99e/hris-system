@@ -11,8 +11,9 @@
     @php
         $inertiaComponent = $page['component'] ?? '';
         $isCareerSeoPage = in_array($inertiaComponent, ['Public/CareerPortal', 'Public/CareerJobDetail'], true);
+        $isSeoPropPage = $isCareerSeoPage || in_array($inertiaComponent, ['Public/SeoTopicHub', 'Public/SeoTopicPage'], true);
         $isLanding = request()->is('/') && ! $isCareerSeoPage;
-        $isPublicSeoPage = $isCareerSeoPage || request()->is('/', 'produk', 'solusi', 'solusi/*', 'harga', 'konsultasi', 'fitur/*', 'artikel', 'artikel/*');
+        $isPublicSeoPage = $isSeoPropPage || request()->is('/', 'produk', 'solusi', 'solusi/*', 'solusi-hris', 'solusi-hris/*', 'harga', 'konsultasi', 'fitur/*', 'artikel', 'artikel/*');
         $ogSiteName = 'TepatHR.ID';
         $careerJsonLd = null;
         $configuredUrl = rtrim((string) config('app.url', ''), '/');
@@ -130,6 +131,13 @@
                         'caption' => 'Logo TepatHR.ID - Smart HR Solution for Your Business',
                     ],
                     'description' => $seoDesc,
+                    'email' => 'andretriramadana@tepathr.id',
+                    'contactPoint' => [
+                        '@type' => 'ContactPoint',
+                        'contactType' => 'sales',
+                        'email' => 'andretriramadana@tepathr.id',
+                        'availableLanguage' => ['Indonesian', 'English'],
+                    ],
                     'areaServed' => [
                         '@type' => 'Country',
                         'name' => 'Indonesia',
@@ -241,7 +249,7 @@
             ];
         }
 
-        if ($isCareerSeoPage && ! empty($page['props']['seo']) && is_array($page['props']['seo'])) {
+        if ($isSeoPropPage && ! empty($page['props']['seo']) && is_array($page['props']['seo'])) {
             $cSeo = $page['props']['seo'];
             $seoTitle = $cSeo['title'] ?? $seoTitle;
             $seoDesc = $cSeo['description'] ?? $seoDesc;

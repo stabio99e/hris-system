@@ -82,7 +82,7 @@ export default function Consultation({ selectedPlan = 'full_service' }) {
                             ))}
                         </div>
 
-                        <div className="pt-1">
+                        <div className="pt-1 flex flex-wrap items-center gap-4">
                             <Link
                                 href="/register"
                                 className="inline-flex items-center gap-2 text-xs font-bold text-[#0E3A8F] hover:underline"
@@ -90,6 +90,12 @@ export default function Consultation({ selectedPlan = 'full_service' }) {
                                 <span>Daftar Coba Langsung 14 Hari</span>
                                 <span>&rarr;</span>
                             </Link>
+                            <a
+                                href="mailto:andretriramadana@tepathr.id"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#0E3A8F] hover:underline"
+                            >
+                                <span>Email: andretriramadana@tepathr.id</span>
+                            </a>
                         </div>
                     </div>
 
