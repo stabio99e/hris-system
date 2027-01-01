@@ -114,6 +114,8 @@ class PlatformOpsController extends Controller
     public function dashboard(Request $request): Response
     {
         $data = $this->storageZoneService->getOpsDashboardData();
+        $role = EnsurePlatformAdmin::role($request->user());
+        $isSuperAdmin = $role === 'super_admin';
 
         return Inertia::render('Ops/Dashboard', [
             'opsBasePath' => EnsurePlatformAdmin::opsBasePath($request),
@@ -121,13 +123,17 @@ class PlatformOpsController extends Controller
                 'name' => $request->user()->name,
                 'email' => $request->user()->email,
                 'uuid' => $request->user()->uuid ?? null,
+                'role' => $role,
+                'is_super_admin' => $isSuperAdmin,
             ],
             'stats' => $data['stats'],
             'localDisk' => $data['localDisk'],
             'serverTelemetry' => $data['serverTelemetry'],
             'maintenanceMode' => (bool) ($data['maintenanceMode'] ?? false),
             'maintenanceMessage' => (string) ($data['maintenanceMessage'] ?? ''),
-            'tripay' => $data['tripay'] ?? [],
+            'tripay' => $isSuperAdmin ? ($data['tripay'] ?? []) : [],
+            'transactions' => $data['transactions'] ?? [],
+            'opsUsers' => $isSuperAdmin ? ($data['opsUsers'] ?? []) : [],
             'charts' => $data['charts'],
             'laravelLog' => $data['laravelLog'],
             'zones' => $data['zones'],
@@ -483,6 +489,7 @@ class PlatformOpsController extends Controller
 
     public function toggleMaintenance(Request $request): RedirectResponse
     {
+        abort_unless(EnsurePlatformAdmin::isSuperAdmin($request->user()), 403, 'Akses khusus Super Admin Ops.');
         $data = $request->validate([
             'enabled' => 'required|boolean',
             'message' => 'nullable|string|max:300',
@@ -515,6 +522,7 @@ class PlatformOpsController extends Controller
 
     public function saveTripayConfig(Request $request): RedirectResponse
     {
+        abort_unless(EnsurePlatformAdmin::isSuperAdmin($request->user()), 403, 'Akses khusus Super Admin Ops.');
         $data = $request->validate([
             'enabled' => 'required|boolean',
             'mode' => 'required|in:sandbox,production',
@@ -534,8 +542,9 @@ class PlatformOpsController extends Controller
         return back()->with('success', 'Konfigurasi Payment Gateway TriPay berhasil disimpan.');
     }
 
-    public function syncTripayChannels(): RedirectResponse
+    public function syncTripayChannels(Request $request): RedirectResponse
     {
+        abort_unless(EnsurePlatformAdmin::isSuperAdmin($request->user()), 403, 'Akses khusus Super Admin Ops.');
         try {
             $result = app(\App\Services\TripayService::class)->syncPaymentChannels();
             $count = count($result['channels'] ?? []);
@@ -546,11 +555,110 @@ class PlatformOpsController extends Controller
         }
     }
 
-    public function clearLaravelLog(): RedirectResponse
+    public function clearLaravelLog(Request $request): RedirectResponse
     {
+        abort_unless(EnsurePlatformAdmin::isSuperAdmin($request->user()), 403, 'Akses khusus Super Admin Ops.');
         $this->storageZoneService->clearLaravelLog();
 
         return back()->with('success', 'File storage/logs/laravel.log berhasil dikosongkan.');
+    }
+
+    public function checkInvoiceStatus(int $id): RedirectResponse
+    {
+        $invoice = \App\Models\SubscriptionInvoice::findOrFail($id);
+
+        try {
+            $updated = app(\App\Services\TripayService::class)->checkTransactionStatus($invoice);
+            if ($updated->status === 'PAID') {
+                return back()->with('success', "Transaksi {$updated->merchant_ref} terkonfirmasi LUNAS dan langganan workspace telah diperpanjang.");
+            }
+
+            return back()->with('success', "Status transaksi {$updated->merchant_ref}: {$updated->status}.");
+        } catch (\Throwable $e) {
+            return back()->withErrors(['transactions' => $e->getMessage()]);
+        }
+    }
+
+    public function storeOpsUser(Request $request): RedirectResponse
+    {
+        abort_unless(EnsurePlatformAdmin::isSuperAdmin($request->user()), 403, 'Akses khusus Super Admin Ops.');
+
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'email' => 'required|email|max:180',
+            'password' => 'nullable|string|min:8|max:100',
+            'platform_role' => 'required|in:super_admin,staff',
+        ]);
+
+        $email = strtolower(trim($data['email']));
+        $user = \App\Models\User::where('email', $email)->first();
+
+        if (! $user) {
+            if (empty($data['password'])) {
+                return back()->withErrors(['ops_users' => 'Password wajib diisi untuk akun operator baru.']);
+            }
+            $user = new \App\Models\User();
+            $user->email = $email;
+            $user->password = $data['password'];
+        } elseif (! empty($data['password'])) {
+            $user->password = $data['password'];
+        }
+
+        $user->name = trim($data['name']);
+        $user->is_platform_admin = true;
+        $user->platform_role = $data['platform_role'];
+        $user->save();
+
+        $this->auditLogService->record('ops_user.saved', 'User', (int) $user->id, null, [
+            'email' => $user->email,
+            'platform_role' => $user->platform_role,
+        ]);
+
+        return back()->with('success', "Akun operator {$user->name} ({$user->platform_role}) berhasil disimpan.");
+    }
+
+    public function updateOpsUserRole(Request $request, int $id): RedirectResponse
+    {
+        abort_unless(EnsurePlatformAdmin::isSuperAdmin($request->user()), 403, 'Akses khusus Super Admin Ops.');
+
+        $data = $request->validate([
+            'platform_role' => 'required|in:super_admin,staff',
+        ]);
+
+        $target = \App\Models\User::findOrFail($id);
+        if ((int) $target->id === (int) $request->user()->id && $data['platform_role'] !== 'super_admin') {
+            return back()->withErrors(['ops_users' => 'Anda tidak dapat menurunkan role akun Anda sendiri.']);
+        }
+
+        $target->platform_role = $data['platform_role'];
+        $target->is_platform_admin = true;
+        $target->save();
+
+        $this->auditLogService->record('ops_user.role_updated', 'User', (int) $target->id, null, [
+            'platform_role' => $target->platform_role,
+        ]);
+
+        return back()->with('success', "Role {$target->name} diubah menjadi {$target->platform_role}.");
+    }
+
+    public function removeOpsUser(Request $request, int $id): RedirectResponse
+    {
+        abort_unless(EnsurePlatformAdmin::isSuperAdmin($request->user()), 403, 'Akses khusus Super Admin Ops.');
+
+        $target = \App\Models\User::findOrFail($id);
+        if ((int) $target->id === (int) $request->user()->id) {
+            return back()->withErrors(['ops_users' => 'Anda tidak dapat menghapus akses operator akun Anda sendiri.']);
+        }
+
+        $target->is_platform_admin = false;
+        $target->platform_role = null;
+        $target->save();
+
+        $this->auditLogService->record('ops_user.removed', 'User', (int) $target->id, null, [
+            'email' => $target->email,
+        ]);
+
+        return back()->with('success', "Akses operator untuk {$target->name} telah dicabut.");
     }
 
     public function streamPrivateMedia(Request $request, string $uuid): StreamedResponse

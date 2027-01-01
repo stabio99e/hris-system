@@ -910,6 +910,56 @@ class StorageZoneService
 
         $activePrimary = $this->resolveTargetZone(null);
 
+        $transactions = Schema::hasTable('subscription_invoices')
+            ? DB::table('subscription_invoices as si')
+                ->leftJoin('companies as c', 'c.id', '=', 'si.company_id')
+                ->leftJoin('users as u', 'u.id', '=', 'si.user_id')
+                ->orderByDesc('si.id')
+                ->limit(200)
+                ->get([
+                    'si.id',
+                    'si.company_id',
+                    'c.name as company_name',
+                    'c.slug as company_slug',
+                    'u.name as user_name',
+                    'u.email as user_email',
+                    'si.merchant_ref',
+                    'si.tripay_reference',
+                    'si.payment_method',
+                    'si.payment_name',
+                    'si.amount',
+                    'si.total_fee',
+                    'si.amount_received',
+                    'si.billing_cycle',
+                    'si.months',
+                    'si.status',
+                    'si.pay_code',
+                    'si.checkout_url',
+                    'si.expired_at',
+                    'si.paid_at',
+                    'si.created_at',
+                ])
+                ->map(fn ($r) => (array) $r)
+                ->values()
+                ->all()
+            : [];
+
+        $opsUsers = Schema::hasTable('users')
+            ? DB::table('users')
+                ->where('is_platform_admin', true)
+                ->orderBy('id')
+                ->get(['id', 'name', 'email', 'is_platform_admin', 'platform_role', 'created_at'])
+                ->map(fn ($u) => [
+                    'id' => (int) $u->id,
+                    'name' => $u->name,
+                    'email' => $u->email,
+                    'platform_role' => ($u->platform_role ?? 'super_admin') === 'staff' ? 'staff' : 'super_admin',
+                    'created_at' => $u->created_at,
+                ])
+                ->values()
+                ->all()
+            : [];
+
         return [
             'stats' => [
                 'companies_count' => Schema::hasTable('companies') ? (int) DB::table('companies')->count() : 0,
@@ -932,6 +982,8 @@ class StorageZoneService
             'maintenanceMode' => app()->isDownForMaintenance(),
             'maintenanceMessage' => (string) (\Illuminate\Support\Facades\Cache::get('platform:maintenance_message') ?? ''),
             'tripay' => app(TripayService::class)->getOpsViewConfig(),
+            'transactions' => $transactions,
+            'opsUsers' => $opsUsers,
             'charts' => $this->getPlatformChartData(),
             'laravelLog' => $this->getLaravelLogTail(80),
             'zones' => $zones,
