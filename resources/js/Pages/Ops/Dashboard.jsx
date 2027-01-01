@@ -168,7 +168,34 @@ export default function OpsDashboard({
     const [billingSearch, setBillingSearch] = useState('');
     const [editingBillingTenant, setEditingBillingTenant] = useState(null);
     const [editingCareerTenant, setEditingCareerTenant] = useState(null);
+    const [addingEmployeeTenant, setAddingEmployeeTenant] = useState(null);
     const [auditSearch, setAuditSearch] = useState('');
+
+    const tenantEmployeeForm = useForm({
+        full_name: '',
+        employee_code: '',
+        email: '',
+        password: '',
+        phone: '',
+        role: 'employee',
+    });
+
+    const openAddEmployeeModal = (t) => {
+        setAddingEmployeeTenant(t);
+        tenantEmployeeForm.reset();
+    };
+
+    const submitTenantEmployee = (e) => {
+        e.preventDefault();
+        if (!addingEmployeeTenant) return;
+        tenantEmployeeForm.post(`${opsBasePath}/tenants/${addingEmployeeTenant.id}/employees`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setAddingEmployeeTenant(null);
+                tenantEmployeeForm.reset();
+            },
+        });
+    };
 
     const careerModerationForm = useForm({
         career_suspended_by_ops: false,
@@ -1020,6 +1047,14 @@ export default function OpsDashboard({
                                                                     className="px-2.5 py-1 rounded-lg border border-[#D4E0F2] bg-white hover:bg-[#F5F8FD] text-[#0A1E46] font-semibold text-[11px]"
                                                                 >
                                                                     Atur
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openAddEmployeeModal(t)}
+                                                                    className="px-2.5 py-1 rounded-lg bg-[#EEF3FC] hover:bg-[#DCE5F5] text-[#0E3A8F] font-bold text-[11px]"
+                                                                    title="Tambah akun karyawan / admin untuk tenant ini"
+                                                                >
+                                                                    + Akun
                                                                 </button>
                                                             </div>
                                                         </td>
@@ -2451,6 +2486,108 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id`}
                                     className="px-5 py-2 bg-[#0E3A8F] hover:bg-[#0A2D73] text-white rounded-xl font-bold"
                                 >
                                     {billingForm.processing ? 'Menyimpan...' : 'Simpan Billing'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL: TAMBAH AKUN KARYAWAN TENANT */}
+            {addingEmployeeTenant && (
+                <div onClick={() => setAddingEmployeeTenant(null)} className="fixed inset-0 z-50 bg-[#0A1E46]/45 flex items-center justify-center p-4">
+                    <div onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl border border-[#DCE5F5] shadow-2xl max-w-md w-full">
+                        <div className="px-6 py-4 border-b border-[#E8EFFA] flex items-center justify-between">
+                            <div>
+                                <h3 className="text-sm font-bold text-[#0A1E46]">
+                                    Tambah Akun Karyawan — {addingEmployeeTenant.name}
+                                </h3>
+                                <p className="text-[11px] text-slate-500">
+                                    Akun otomatis terhubung ke cabang pusat (HQ) perusahaan ini.
+                                </p>
+                            </div>
+                            <button type="button" onClick={() => setAddingEmployeeTenant(null)} className="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+                        </div>
+                        <form onSubmit={submitTenantEmployee} className="p-6 space-y-3.5 text-xs">
+                            <div>
+                                <label className="block font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={tenantEmployeeForm.data.full_name}
+                                    onChange={(e) => tenantEmployeeForm.setData('full_name', e.target.value)}
+                                    placeholder="Contoh: Budi Santoso"
+                                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">NIK / Kode (Opsional)</label>
+                                    <input
+                                        type="text"
+                                        value={tenantEmployeeForm.data.employee_code}
+                                        onChange={(e) => tenantEmployeeForm.setData('employee_code', e.target.value)}
+                                        placeholder="Auto jika kosong"
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">No. HP (Opsional)</label>
+                                    <input
+                                        type="text"
+                                        value={tenantEmployeeForm.data.phone}
+                                        onChange={(e) => tenantEmployeeForm.setData('phone', e.target.value)}
+                                        placeholder="08123456789"
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                                    />
+                                </div>
+                            </div>
+                            <div>
+                                <label className="block font-semibold text-slate-700 mb-1">Email Login *</label>
+                                <input
+                                    type="email"
+                                    required
+                                    value={tenantEmployeeForm.data.email}
+                                    onChange={(e) => tenantEmployeeForm.setData('email', e.target.value)}
+                                    placeholder="budi@perusahaan.com"
+                                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                                />
+                            </div>
+                            <div>
+                                <label className="block font-semibold text-slate-700 mb-1">Password Login *</label>
+                                <input
+                                    type="password"
+                                    required
+                                    minLength={8}
+                                    value={tenantEmployeeForm.data.password}
+                                    onChange={(e) => tenantEmployeeForm.setData('password', e.target.value)}
+                                    placeholder="Minimal 8 karakter"
+                                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                                />
+                            </div>
+                            <div>
+                                <label className="block font-semibold text-slate-700 mb-1">Role Akses *</label>
+                                <select
+                                    value={tenantEmployeeForm.data.role}
+                                    onChange={(e) => tenantEmployeeForm.setData('role', e.target.value)}
+                                    className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white"
+                                >
+                                    <option value="employee">Karyawan (Aplikasi Mobile ESS)</option>
+                                    <option value="hr_admin">HR Admin (Portal HR)</option>
+                                    <option value="manager">Manager (Portal Manager)</option>
+                                    <option value="finance">Finance (Portal Finance)</option>
+                                </select>
+                            </div>
+                            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                                <button type="button" onClick={() => setAddingEmployeeTenant(null)} className="px-4 py-2 border border-slate-300 rounded-xl font-semibold">
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={tenantEmployeeForm.processing}
+                                    className="px-5 py-2 bg-[#0E3A8F] hover:bg-[#0A2D73] text-white rounded-xl font-bold"
+                                >
+                                    {tenantEmployeeForm.processing ? 'Menyimpan...' : 'Buat Akun Karyawan'}
                                 </button>
                             </div>
                         </form>
