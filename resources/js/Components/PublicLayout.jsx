@@ -550,6 +550,15 @@ export default function PublicLayout({ children }) {
                         <p className="text-slate-300/90 max-w-sm leading-relaxed">
                             Platform HRIS &amp; Payroll Service terintegrasi untuk perusahaan Indonesia. Kelola absensi GPS &amp; selfie, shift, cuti, hingga penggajian PPh 21 TER dalam satu sistem aman.
                         </p>
+                        <div className="text-xs text-slate-300">
+                            Email:{' '}
+                            <a
+                                href="mailto:andretriramadana@tepathr.id"
+                                className="font-semibold text-white hover:underline"
+                            >
+                                andretriramadana@tepathr.id
+                            </a>
+                        </div>
                         <div className="flex flex-wrap gap-2 pt-1">
                             <span className="px-2.5 py-1 rounded bg-white/10 border border-white/10 text-[10px] font-semibold text-white">
                                 PPh 21 TER PP 58/2023
@@ -619,6 +628,7 @@ export default function PublicLayout({ children }) {
                             </a>
                         </div>
                         <div className="pt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
+                            <Link href="/solusi-hris" className="hover:text-white">Panduan HRIS</Link>
                             <Link href="/artikel" className="hover:text-white">Artikel</Link>
                             <Link href="/solusi" className="hover:text-white">Solusi Industri</Link>
                             <Link href="/konsultasi" className="hover:text-white">Konsultasi</Link>
