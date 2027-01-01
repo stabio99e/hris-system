@@ -16,28 +16,38 @@ const NAV_ITEMS = [
         icon: 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z',
     },
     {
+        id: 'transactions',
+        label: 'Transaksi',
+        icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z',
+    },
+    {
         id: 'zones',
         label: 'Storage Zones',
+        superAdminOnly: true,
         icon: 'M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125',
     },
     {
         id: 'backups',
         label: 'Backup & Log',
+        superAdminOnly: true,
         icon: 'M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99',
     },
     {
         id: 'logs',
         label: 'Log Laravel',
+        superAdminOnly: true,
         icon: 'M6.75 7.5l3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0021 18V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v12a2.25 2.25 0 002.25 2.25z',
     },
     {
         id: 'audit',
         label: 'Audit Logs',
+        superAdminOnly: true,
         icon: 'M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z',
     },
     {
         id: 'security',
         label: 'Keamanan & CDN',
+        superAdminOnly: true,
         icon: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z',
     },
     {
@@ -53,7 +63,14 @@ const NAV_ITEMS = [
     {
         id: 'tripay',
         label: 'Payment Gateway (TriPay)',
+        superAdminOnly: true,
         icon: 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z',
+    },
+    {
+        id: 'ops-users',
+        label: 'Admin & Staf Ops',
+        superAdminOnly: true,
+        icon: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z',
     },
 ];
 
@@ -78,6 +95,8 @@ export default function OpsDashboard({
     maintenanceMode = false,
     maintenanceMessage = '',
     tripay = {},
+    transactions = [],
+    opsUsers = [],
     charts = {},
     laravelLog = {},
     zones = [],
@@ -93,10 +112,14 @@ export default function OpsDashboard({
     const flashSuccess = props?.flash?.success;
     const pageErrors = props?.errors || {};
 
+    const isSuperAdmin = operator?.is_super_admin !== false;
+    const visibleNavItems = NAV_ITEMS.filter((item) => !item.superAdminOnly || isSuperAdmin);
+
     const [activeTab, setActiveTab] = useState(() => {
         if (typeof window !== 'undefined') {
             const tabParam = new URLSearchParams(window.location.search).get('tab');
-            if (['overview', 'billing', 'zones', 'backups', 'logs', 'audit', 'security', 'blog', 'announcements', 'tripay'].includes(tabParam)) {
+            const allowed = visibleNavItems.map((i) => i.id);
+            if (allowed.includes(tabParam)) {
                 return tabParam;
             }
         }
@@ -106,6 +129,15 @@ export default function OpsDashboard({
     const [tenantSearch, setTenantSearch] = useState('');
     const [billingFilter, setBillingFilter] = useState('all');
     const [maintenanceInput, setMaintenanceInput] = useState(maintenanceMessage || '');
+    const [txStatusFilter, setTxStatusFilter] = useState('ALL');
+    const [txSearch, setTxSearch] = useState('');
+    const [checkingTxId, setCheckingTxId] = useState(null);
+    const opsUserForm = useForm({
+        name: '',
+        email: '',
+        password: '',
+        platform_role: 'staff',
+    });
     const [syncingTripay, setSyncingTripay] = useState(false);
     const tripayForm = useForm({
         enabled: !!tripay.enabled,
@@ -486,8 +518,8 @@ export default function OpsDashboard({
                             alt="TepatHR.ID"
                             className="h-8 w-auto object-contain"
                         />
-                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-[#0A1E46] text-white">
-                            OPS
+                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${isSuperAdmin ? 'bg-[#0A1E46] text-white' : 'bg-sky-100 text-sky-800'}`}>
+                            {isSuperAdmin ? 'SUPER ADMIN' : 'STAF OPS'}
                         </span>
                     </div>
 
@@ -495,7 +527,7 @@ export default function OpsDashboard({
                         <div className="px-2.5 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                             Platform Control
                         </div>
-                        {NAV_ITEMS.map((item) => {
+                        {visibleNavItems.map((item) => {
                             const active = activeTab === item.id;
                             return (
                                 <button
@@ -592,6 +624,7 @@ export default function OpsDashboard({
                     </div>
 
                     <div className="flex items-center gap-2.5 text-xs shrink-0">
+                        {isSuperAdmin && (
                         <button
                             type="button"
                             onClick={() => {
@@ -613,6 +646,7 @@ export default function OpsDashboard({
                             <span className={`w-1.5 h-1.5 rounded-full ${maintenanceMode ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'}`} />
                             {maintenanceMode ? 'Web: Maintenance' : 'Web: Online'}
                         </button>
+                        )}
                         <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F4F7FC] border border-[#DCE5F5] text-slate-600 font-mono text-[11px]">
                             <span className={`w-1.5 h-1.5 rounded-full ${diskHigh ? 'bg-rose-500' : 'bg-emerald-500'}`} />
                             Disk {diskPercent}%
@@ -701,7 +735,8 @@ export default function OpsDashboard({
                                 </div>
                             </div>
 
-                            {/* Kontrol Maintenance Frontend (php artisan down / up) */}
+                            {/* Kontrol Maintenance Frontend (php artisan down / up) — Super Admin only */}
+                            {isSuperAdmin && (
                             <div className={`rounded-xl border p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${maintenanceMode ? 'bg-rose-50/70 border-rose-200' : 'bg-white border-[#DCE5F5]'}`}>
                                 <div className="space-y-0.5">
                                     <div className="flex items-center gap-2">
@@ -743,6 +778,7 @@ export default function OpsDashboard({
                                     </button>
                                 </div>
                             </div>
+                            )}
 
                             {/* 7-Day Activity Chart + VPS Resource Telemetry */}
                             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -1953,6 +1989,310 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id`}
                                         ))}
                                     </div>
                                 )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ============================================================ */}
+                    {/* TAB: TRANSAKSI PEMBAYARAN (SUPER ADMIN & STAF) */}
+                    {/* ============================================================ */}
+                    {activeTab === 'transactions' && (() => {
+                        const paidList = transactions.filter((t) => t.status === 'PAID');
+                        const unpaidList = transactions.filter((t) => t.status === 'UNPAID');
+                        const expiredList = transactions.filter((t) => !['PAID', 'UNPAID'].includes(t.status));
+                        const totalPaid = paidList.reduce((acc, t) => acc + Number(t.amount || 0), 0);
+
+                        const filteredTx = transactions.filter((t) => {
+                            if (txStatusFilter !== 'ALL') {
+                                if (txStatusFilter === 'OTHER' && ['PAID', 'UNPAID'].includes(t.status)) return false;
+                                if (txStatusFilter !== 'OTHER' && t.status !== txStatusFilter) return false;
+                            }
+                            const q = txSearch.trim().toLowerCase();
+                            if (!q) return true;
+                            return (
+                                (t.merchant_ref || '').toLowerCase().includes(q) ||
+                                (t.tripay_reference || '').toLowerCase().includes(q) ||
+                                (t.company_name || '').toLowerCase().includes(q) ||
+                                (t.payment_name || t.payment_method || '').toLowerCase().includes(q)
+                            );
+                        });
+
+                        return (
+                            <div className="space-y-5">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                    <div className="bg-white rounded-xl border border-emerald-200 p-4">
+                                        <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Total Pemasukan Lunas</div>
+                                        <div className="text-2xl font-extrabold font-mono text-[#0A1E46] mt-1">
+                                            Rp {totalPaid.toLocaleString('id-ID')}
+                                        </div>
+                                        <div className="text-[11px] text-slate-500 mt-0.5">{paidList.length} transaksi PAID</div>
+                                    </div>
+                                    <div className="bg-white rounded-xl border border-amber-200 p-4">
+                                        <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700">Menunggu Pembayaran</div>
+                                        <div className="text-2xl font-extrabold font-mono text-amber-800 mt-1">{unpaidList.length}</div>
+                                        <div className="text-[11px] text-slate-500 mt-0.5">Invoice UNPAID aktif</div>
+                                    </div>
+                                    <div className="bg-white rounded-xl border border-[#DCE5F5] p-4">
+                                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Kedaluwarsa / Gagal</div>
+                                        <div className="text-2xl font-extrabold font-mono text-slate-700 mt-1">{expiredList.length}</div>
+                                        <div className="text-[11px] text-slate-500 mt-0.5">EXPIRED / FAILED / REFUND</div>
+                                    </div>
+                                    <div className="bg-white rounded-xl border border-[#DCE5F5] p-4">
+                                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Transaksi</div>
+                                        <div className="text-2xl font-extrabold font-mono text-[#0A1E46] mt-1">{transactions.length}</div>
+                                        <div className="text-[11px] text-slate-500 mt-0.5">Riwayat invoice TriPay</div>
+                                    </div>
+                                </div>
+
+                                <div className="bg-white rounded-2xl border border-[#DCE5F5] overflow-hidden">
+                                    <div className="px-5 py-4 border-b border-[#E8EFFA] flex flex-col md:flex-row md:items-center justify-between gap-3">
+                                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                                            {[
+                                                { id: 'ALL', label: `Semua (${transactions.length})` },
+                                                { id: 'PAID', label: `Lunas (${paidList.length})` },
+                                                { id: 'UNPAID', label: `Unpaid (${unpaidList.length})` },
+                                                { id: 'OTHER', label: `Expired/Lainnya (${expiredList.length})` },
+                                            ].map((f) => (
+                                                <button
+                                                    key={f.id}
+                                                    type="button"
+                                                    onClick={() => setTxStatusFilter(f.id)}
+                                                    className={`px-3 py-1.5 rounded-lg font-semibold transition ${
+                                                        txStatusFilter === f.id
+                                                            ? 'bg-[#0A1E46] text-white'
+                                                            : 'bg-[#F4F7FC] text-slate-600 hover:bg-[#E8EFFA]'
+                                                    }`}
+                                                >
+                                                    {f.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        <input
+                                            type="text"
+                                            value={txSearch}
+                                            onChange={(e) => setTxSearch(e.target.value)}
+                                            placeholder="Cari invoice, referensi TriPay, perusahaan..."
+                                            className="w-full md:w-72 px-3 py-1.5 rounded-lg border border-[#D4E0F2] text-xs focus:outline-none focus:border-[#0E3A8F]"
+                                        />
+                                    </div>
+
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-left border-collapse text-xs">
+                                            <thead>
+                                                <tr className="bg-[#F8FAFD] border-b border-[#E8EFFA] text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                                    <th className="px-4 py-3">Referensi</th>
+                                                    <th className="px-4 py-3">Perusahaan</th>
+                                                    <th className="px-4 py-3">Metode</th>
+                                                    <th className="px-4 py-3">Durasi</th>
+                                                    <th className="px-4 py-3">Nominal</th>
+                                                    <th className="px-4 py-3">Status</th>
+                                                    <th className="px-4 py-3">Waktu</th>
+                                                    <th className="px-4 py-3 text-right">Aksi</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-[#EEF3FA]">
+                                                {filteredTx.length === 0 ? (
+                                                    <tr>
+                                                        <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                                                            Belum ada transaksi pembayaran.
+                                                        </td>
+                                                    </tr>
+                                                ) : (
+                                                    filteredTx.map((tx) => (
+                                                        <tr key={tx.id} className="hover:bg-[#F8FAFD]">
+                                                            <td className="px-4 py-3">
+                                                                <div className="font-mono font-bold text-[#0A1E46]">{tx.merchant_ref}</div>
+                                                                <div className="text-[11px] font-mono text-slate-400">{tx.tripay_reference || '-'}</div>
+                                                            </td>
+                                                            <td className="px-4 py-3">
+                                                                <div className="font-semibold text-slate-800">{tx.company_name || `#${tx.company_id}`}</div>
+                                                                <div className="text-[11px] text-slate-400">{tx.user_email || '-'}</div>
+                                                            </td>
+                                                            <td className="px-4 py-3">
+                                                                <div className="font-semibold text-slate-700">{tx.payment_name || tx.payment_method}</div>
+                                                                {tx.pay_code && (
+                                                                    <div className="text-[11px] font-mono text-slate-400">VA: {tx.pay_code}</div>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-4 py-3 tabular-nums text-slate-700">{tx.months} bulan</td>
+                                                            <td className="px-4 py-3 font-mono font-bold text-[#0A1E46]">
+                                                                Rp {Number(tx.amount || 0).toLocaleString('id-ID')}
+                                                            </td>
+                                                            <td className="px-4 py-3">
+                                                                <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                                                    tx.status === 'PAID'
+                                                                        ? 'bg-emerald-100 text-emerald-700'
+                                                                        : tx.status === 'UNPAID'
+                                                                        ? 'bg-amber-100 text-amber-800'
+                                                                        : 'bg-slate-100 text-slate-600'
+                                                                }`}>
+                                                                    {tx.status}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-4 py-3 text-[11px] font-mono text-slate-500">
+                                                                {tx.paid_at
+                                                                    ? `Lunas: ${String(tx.paid_at).slice(0, 16)}`
+                                                                    : tx.created_at
+                                                                    ? String(tx.created_at).slice(0, 16)
+                                                                    : '-'}
+                                                            </td>
+                                                            <td className="px-4 py-3 text-right">
+                                                                {tx.status === 'UNPAID' ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={checkingTxId === tx.id}
+                                                                        onClick={() => {
+                                                                            setCheckingTxId(tx.id);
+                                                                            router.post(`${opsBasePath}/transactions/${tx.id}/check`, {}, {
+                                                                                preserveScroll: true,
+                                                                                onFinish: () => setCheckingTxId(null),
+                                                                            });
+                                                                        }}
+                                                                        className="px-2.5 py-1 rounded-lg bg-[#0E3A8F] hover:bg-[#0A2D73] text-white font-bold text-[11px] disabled:opacity-50"
+                                                                    >
+                                                                        {checkingTxId === tx.id ? 'Mengecek...' : 'Cek Status'}
+                                                                    </button>
+                                                                ) : (
+                                                                    <span className="text-[11px] text-slate-400">-</span>
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    ))
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })()}
+
+                    {/* ============================================================ */}
+                    {/* TAB: ADMIN & STAF OPS (SUPER ADMIN ONLY) */}
+                    {/* ============================================================ */}
+                    {activeTab === 'ops-users' && isSuperAdmin && (
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    opsUserForm.post(`${opsBasePath}/ops-users`, {
+                                        preserveScroll: true,
+                                        onSuccess: () => opsUserForm.reset(),
+                                    });
+                                }}
+                                className="lg:col-span-4 bg-white rounded-2xl border border-[#DCE5F5] p-6 space-y-4 text-xs h-fit"
+                            >
+                                <div className="border-b border-[#E8EFFA] pb-3">
+                                    <h3 className="text-sm font-bold text-[#0A1E46]">Tambah / Atur Operator Ops</h3>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                        <strong>Super Admin</strong> memiliki akses penuh infrastruktur &amp; TriPay. <strong>Staf Ops</strong> mengelola billing, transaksi, order, blog &amp; pengumuman.
+                                    </p>
+                                </div>
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">Nama Lengkap *</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={opsUserForm.data.name}
+                                        onChange={(e) => opsUserForm.setData('name', e.target.value)}
+                                        placeholder="Nama Staf / Admin"
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">Email *</label>
+                                    <input
+                                        type="email"
+                                        required
+                                        value={opsUserForm.data.email}
+                                        onChange={(e) => opsUserForm.setData('email', e.target.value)}
+                                        placeholder="staf@tepathr.id"
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">Password (wajib untuk akun baru)</label>
+                                    <input
+                                        type="password"
+                                        value={opsUserForm.data.password}
+                                        onChange={(e) => opsUserForm.setData('password', e.target.value)}
+                                        placeholder="Minimal 8 karakter"
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-semibold text-slate-700 mb-1">Role Ops</label>
+                                    <select
+                                        value={opsUserForm.data.platform_role}
+                                        onChange={(e) => opsUserForm.setData('platform_role', e.target.value)}
+                                        className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white"
+                                    >
+                                        <option value="staff">Staf Ops (Billing, Transaksi, Konten)</option>
+                                        <option value="super_admin">Super Admin (Akses Penuh)</option>
+                                    </select>
+                                </div>
+                                <button
+                                    type="submit"
+                                    disabled={opsUserForm.processing}
+                                    className="w-full py-2.5 rounded-xl bg-[#0E3A8F] hover:bg-[#0A2D73] text-white font-bold"
+                                >
+                                    {opsUserForm.processing ? 'Menyimpan...' : 'Simpan Akun Operator'}
+                                </button>
+                            </form>
+
+                            <div className="lg:col-span-8 bg-white rounded-2xl border border-[#DCE5F5] overflow-hidden">
+                                <div className="px-5 py-3.5 border-b border-[#E8EFFA]">
+                                    <h3 className="text-sm font-bold text-[#0A1E46]">Daftar Operator Panel Ops ({opsUsers.length})</h3>
+                                </div>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left border-collapse text-xs">
+                                        <thead>
+                                            <tr className="bg-[#F8FAFD] border-b border-[#E8EFFA] text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                                <th className="px-4 py-3">Nama &amp; Email</th>
+                                                <th className="px-4 py-3">Role</th>
+                                                <th className="px-4 py-3 text-right">Aksi</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[#EEF3FA]">
+                                            {opsUsers.map((u) => (
+                                                <tr key={u.id} className="hover:bg-[#F8FAFD]">
+                                                    <td className="px-4 py-3">
+                                                        <div className="font-bold text-[#0A1E46]">{u.name}</div>
+                                                        <div className="text-[11px] font-mono text-slate-500">{u.email}</div>
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                        <select
+                                                            value={u.platform_role}
+                                                            disabled={u.email === operator?.email}
+                                                            onChange={(e) => router.put(`${opsBasePath}/ops-users/${u.id}/role`, { platform_role: e.target.value }, { preserveScroll: true })}
+                                                            className="px-2.5 py-1 rounded-lg border border-[#D4E0F2] bg-white text-xs font-semibold text-[#0E3A8F] disabled:opacity-60"
+                                                        >
+                                                            <option value="staff">Staf Ops</option>
+                                                            <option value="super_admin">Super Admin</option>
+                                                        </select>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right">
+                                                        {u.email !== operator?.email ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    if (window.confirm(`Cabut akses operator untuk ${u.name}?`)) {
+                                                                        router.delete(`${opsBasePath}/ops-users/${u.id}`, { preserveScroll: true });
+                                                                    }
+                                                                }}
+                                                                className="text-rose-600 hover:underline font-semibold"
+                                                            >
+                                                                Cabut Akses
+                                                            </button>
+                                                        ) : (
+                                                            <span className="text-[11px] text-slate-400">Akun Aktif</span>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         </div>
                     )}

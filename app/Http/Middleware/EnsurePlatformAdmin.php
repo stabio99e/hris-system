@@ -38,6 +38,29 @@ class EnsurePlatformAdmin
         return app()->environment('local');
     }
 
+    public static function role(?object $user): string
+    {
+        if (! $user) {
+            return 'staff';
+        }
+
+        $admins = config('platform.admin_emails', []);
+        if (! empty($admins) && in_array(strtolower((string) ($user->email ?? '')), $admins, true)) {
+            return 'super_admin';
+        }
+
+        if (! empty($user->is_platform_admin)) {
+            return ($user->platform_role ?? 'super_admin') === 'staff' ? 'staff' : 'super_admin';
+        }
+
+        return app()->environment('local') ? 'super_admin' : 'staff';
+    }
+
+    public static function isSuperAdmin(?object $user): bool
+    {
+        return self::allows($user) && self::role($user) === 'super_admin';
+    }
+
     public static function passesCloudflareZeroTrust(Request $request): bool
     {
         if (! config('platform.ops_require_cf_access', false)) {
