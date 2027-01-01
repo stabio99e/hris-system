@@ -59,9 +59,10 @@ class EnsureActiveSubscription
             ], 403);
         }
 
-        // Web Portal: allow only HR Billing page and platform admin renew
+        // Web Portal: allow only HR Billing page, TriPay self-checkout/check, and platform admin renew
         if (
             $request->is('portal/hr/billing') ||
+            $request->is('portal/hr/billing/*') ||
             $request->is('portal/hr/subscription/renew')
         ) {
             return $next($request);

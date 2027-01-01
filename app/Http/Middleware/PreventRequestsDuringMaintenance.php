@@ -38,6 +38,7 @@ class PreventRequestsDuringMaintenance extends BasePreventRequestsDuringMaintena
         if (
             $request->is('api/*') ||
             $request->is('v1/*') ||
+            $request->is('callbacks/tripay') ||
             $request->is('platform-ops') ||
             $request->is('platform-ops/*') ||
             $request->is('up')

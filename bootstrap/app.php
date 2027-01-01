@@ -45,6 +45,10 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->validateCsrfTokens(except: [
+            'callbacks/tripay',
+            'api/callbacks/tripay',
+        ]);
         $middleware->replace(
             \Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance::class,
             \App\Http\Middleware\PreventRequestsDuringMaintenance::class

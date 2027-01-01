@@ -50,6 +50,11 @@ const NAV_ITEMS = [
         label: 'Pengumuman',
         icon: 'M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 110-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 01-1.44-4.282m3.102.069a18.03 18.03 0 01-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 018.835 2.535M10.34 6.66a23.847 23.847 0 008.835-2.535m0 0A23.74 23.74 0 0018.795 3m.38 1.125a23.91 23.91 0 011.014 5.395m-1.014 8.855c-.118.38-.245.754-.38 1.125m.38-1.125a23.91 23.91 0 001.014-5.395m0-3.46c.495.413.811 1.035.811 1.73 0 .695-.316 1.317-.811 1.73m0-3.46a24.347 24.347 0 010 3.46',
     },
+    {
+        id: 'tripay',
+        label: 'Payment Gateway (TriPay)',
+        icon: 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z',
+    },
 ];
 
 const ROLE_LABELS = {
@@ -72,6 +77,7 @@ export default function OpsDashboard({
     serverTelemetry = {},
     maintenanceMode = false,
     maintenanceMessage = '',
+    tripay = {},
     charts = {},
     laravelLog = {},
     zones = [],
@@ -90,7 +96,7 @@ export default function OpsDashboard({
     const [activeTab, setActiveTab] = useState(() => {
         if (typeof window !== 'undefined') {
             const tabParam = new URLSearchParams(window.location.search).get('tab');
-            if (['overview', 'billing', 'zones', 'backups', 'logs', 'audit', 'security', 'blog', 'announcements'].includes(tabParam)) {
+            if (['overview', 'billing', 'zones', 'backups', 'logs', 'audit', 'security', 'blog', 'announcements', 'tripay'].includes(tabParam)) {
                 return tabParam;
             }
         }
@@ -100,6 +106,33 @@ export default function OpsDashboard({
     const [tenantSearch, setTenantSearch] = useState('');
     const [billingFilter, setBillingFilter] = useState('all');
     const [maintenanceInput, setMaintenanceInput] = useState(maintenanceMessage || '');
+    const [syncingTripay, setSyncingTripay] = useState(false);
+    const tripayForm = useForm({
+        enabled: !!tripay.enabled,
+        mode: tripay.mode || 'sandbox',
+        merchant_code: tripay.merchant_code || '',
+        api_key: '',
+        private_key: '',
+    });
+
+    const submitTripayConfig = (e) => {
+        e.preventDefault();
+        tripayForm.post(`${opsBasePath}/tripay/config`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                tripayForm.setData('api_key', '');
+                tripayForm.setData('private_key', '');
+            },
+        });
+    };
+
+    const handleSyncTripayChannels = () => {
+        setSyncingTripay(true);
+        router.post(`${opsBasePath}/tripay/sync-channels`, {}, {
+            preserveScroll: true,
+            onFinish: () => setSyncingTripay(false),
+        });
+    };
     const [billingSearch, setBillingSearch] = useState('');
     const [editingBillingTenant, setEditingBillingTenant] = useState(null);
     const [editingCareerTenant, setEditingCareerTenant] = useState(null);
@@ -1746,6 +1779,180 @@ PLATFORM_ADMIN_EMAILS=admin@tepathr.id`}
                                         </tbody>
                                     </table>
                                 </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* ============================================================ */}
+                    {/* TAB: PAYMENT GATEWAY (TRIPAY) */}
+                    {/* ============================================================ */}
+                    {activeTab === 'tripay' && (
+                        <div className="space-y-5">
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                                {/* Config Form */}
+                                <form onSubmit={submitTripayConfig} className="lg:col-span-7 bg-white rounded-2xl border border-[#DCE5F5] p-6 space-y-4 text-xs">
+                                    <div className="flex items-center justify-between border-b border-[#E8EFFA] pb-3">
+                                        <div>
+                                            <h3 className="text-sm font-bold text-[#0A1E46]">Konfigurasi Merchant TriPay</h3>
+                                            <p className="text-[11px] text-slate-500">Atur environment Sandbox/Production dan kredensial API TriPay.</p>
+                                        </div>
+                                        <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={!!tripayForm.data.enabled}
+                                                onChange={(e) => tripayForm.setData('enabled', e.target.checked)}
+                                                className="h-4 w-4 accent-[#0E3A8F]"
+                                            />
+                                            Aktifkan TriPay
+                                        </label>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div>
+                                            <label className="block font-semibold text-slate-700 mb-1">Environment</label>
+                                            <select
+                                                value={tripayForm.data.mode}
+                                                onChange={(e) => tripayForm.setData('mode', e.target.value)}
+                                                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white"
+                                            >
+                                                <option value="sandbox">Sandbox (api-sandbox)</option>
+                                                <option value="production">Production (api)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block font-semibold text-slate-700 mb-1">Kode Merchant *</label>
+                                            <input
+                                                type="text"
+                                                required
+                                                value={tripayForm.data.merchant_code}
+                                                onChange={(e) => tripayForm.setData('merchant_code', e.target.value)}
+                                                placeholder="T0001"
+                                                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
+                                            />
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <label className="block font-semibold text-slate-700 mb-1">
+                                                API Key {tripay.has_api_key ? <span className="text-emerald-600 font-mono">({tripay.api_key_masked})</span> : '*'}
+                                            </label>
+                                            <input
+                                                type="password"
+                                                required={!tripay.has_api_key}
+                                                value={tripayForm.data.api_key}
+                                                onChange={(e) => tripayForm.setData('api_key', e.target.value)}
+                                                placeholder={tripay.has_api_key ? 'Kosongkan jika tidak ingin mengubah API Key' : 'Masukkan API Key TriPay'}
+                                                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
+                                            />
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <label className="block font-semibold text-slate-700 mb-1">
+                                                Private Key {tripay.has_private_key ? <span className="text-emerald-600 font-mono">({tripay.private_key_masked})</span> : '*'}
+                                            </label>
+                                            <input
+                                                type="password"
+                                                required={!tripay.has_private_key}
+                                                value={tripayForm.data.private_key}
+                                                onChange={(e) => tripayForm.setData('private_key', e.target.value)}
+                                                placeholder={tripay.has_private_key ? 'Kosongkan jika tidak ingin mengubah Private Key' : 'Masukkan Private Key TriPay'}
+                                                className="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs font-mono"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                                        <button
+                                            type="submit"
+                                            disabled={tripayForm.processing}
+                                            className="px-5 py-2 rounded-xl bg-[#0E3A8F] hover:bg-[#0A2D73] text-white font-bold"
+                                        >
+                                            {tripayForm.processing ? 'Menyimpan...' : 'Simpan Konfigurasi TriPay'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={handleSyncTripayChannels}
+                                            disabled={syncingTripay}
+                                            className="px-4 py-2 rounded-xl border border-[#D4E0F2] bg-[#EEF3FC] hover:bg-[#DCE5F5] text-[#0E3A8F] font-bold"
+                                        >
+                                            {syncingTripay ? 'Menarik Channel...' : 'Tarik Channel Pembayaran TriPay'}
+                                        </button>
+                                    </div>
+                                </form>
+
+                                {/* Callback & Whitelist Info */}
+                                <div className="lg:col-span-5 bg-white rounded-2xl border border-[#DCE5F5] p-6 space-y-4 text-xs">
+                                    <h3 className="text-sm font-bold text-[#0A1E46] border-b border-[#E8EFFA] pb-3">
+                                        Callback &amp; Keamanan TriPay
+                                    </h3>
+                                    <div>
+                                        <label className="block font-semibold text-slate-700 mb-1">URL Callback Merchant</label>
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="text"
+                                                readOnly
+                                                value={tripay.callback_url || 'https://tepathr.id/callbacks/tripay'}
+                                                className="w-full border border-slate-200 bg-slate-50 rounded-xl px-3 py-2 text-xs font-mono text-slate-700"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => navigator.clipboard?.writeText(tripay.callback_url || 'https://tepathr.id/callbacks/tripay')}
+                                                className="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 font-semibold shrink-0"
+                                            >
+                                                Salin
+                                            </button>
+                                        </div>
+                                        <p className="text-[11px] text-slate-500 mt-1.5">
+                                            Tempel URL ini di dashboard Merchant TriPay &rarr; Pengaturan Callback. Signature <code className="font-mono">X-Callback-Signature</code> divalidasi otomatis dengan HMAC-SHA256.
+                                        </p>
+                                    </div>
+                                    <div className="p-3.5 rounded-xl bg-[#F4F7FC] border border-[#DCE5F5] space-y-1">
+                                        <div className="font-bold text-[#0A1E46]">IP Whitelist TriPay (Cloudflare / Firewall)</div>
+                                        <div className="font-mono text-[11px] text-slate-700">IPv4: 95.111.200.230</div>
+                                        <div className="font-mono text-[11px] text-slate-700 break-all">IPv6: 2a04:3543:1000:2310:ac92:4cff:fe87:63f9</div>
+                                    </div>
+                                    <div className="text-[11px] text-slate-500">
+                                        Sinkronisasi terakhir: <strong className="text-slate-700 font-mono">{tripay.channels_synced_at || 'Belum pernah'}</strong>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Synced Payment Channels */}
+                            <div className="bg-white rounded-2xl border border-[#DCE5F5] overflow-hidden">
+                                <div className="px-5 py-3.5 border-b border-[#E8EFFA] flex items-center justify-between">
+                                    <h3 className="text-sm font-bold text-[#0A1E46]">
+                                        Channel Pembayaran Tersinkron ({(tripay.channels || []).length})
+                                    </h3>
+                                    <span className="text-[11px] text-slate-500">
+                                        Channel aktif otomatis muncul di halaman Billing &amp; Tagihan HR
+                                    </span>
+                                </div>
+                                {(tripay.channels || []).length === 0 ? (
+                                    <div className="p-8 text-center text-xs text-slate-400">
+                                        Belum ada channel pembayaran. Simpan API Key lalu klik <strong>Tarik Channel Pembayaran TriPay</strong>.
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-5">
+                                        {(tripay.channels || []).map((ch) => (
+                                            <div key={ch.code} className="p-3.5 rounded-xl border border-slate-200 flex items-start gap-3 bg-[#FAFCFF]">
+                                                {ch.icon_url && (
+                                                    <img src={ch.icon_url} alt={ch.name} className="w-10 h-6 object-contain shrink-0 mt-0.5" loading="lazy" />
+                                                )}
+                                                <div className="min-w-0 flex-1 text-xs">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <span className="font-bold text-[#0A1E46] truncate">{ch.name}</span>
+                                                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${ch.active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                                                            {ch.active ? 'Aktif' : 'Nonaktif'}
+                                                        </span>
+                                                    </div>
+                                                    <div className="text-[11px] text-slate-500 font-mono mt-0.5">{ch.code} &bull; {ch.group}</div>
+                                                    <div className="text-[11px] text-slate-500 mt-1">
+                                                        Fee: Rp {Number(ch.total_fee?.flat || 0).toLocaleString('id-ID')}
+                                                        {Number(ch.total_fee?.percent || 0) > 0 ? ` + ${ch.total_fee.percent}%` : ''}
+                                                        {' '}&bull; Min Rp {Number(ch.minimum_amount || 0).toLocaleString('id-ID')}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}

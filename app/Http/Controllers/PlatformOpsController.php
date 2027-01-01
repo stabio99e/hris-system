@@ -127,6 +127,7 @@ class PlatformOpsController extends Controller
             'serverTelemetry' => $data['serverTelemetry'],
             'maintenanceMode' => (bool) ($data['maintenanceMode'] ?? false),
             'maintenanceMessage' => (string) ($data['maintenanceMessage'] ?? ''),
+            'tripay' => $data['tripay'] ?? [],
             'charts' => $data['charts'],
             'laravelLog' => $data['laravelLog'],
             'zones' => $data['zones'],
@@ -510,6 +511,39 @@ class PlatformOpsController extends Controller
         return back()->with('success', $enable
             ? 'Mode Maintenance Frontend diaktifkan (php artisan down). API (api.tepathr.id) & Panel Ops (ops.tepathr.id) tetap online.'
             : 'Mode Maintenance Frontend dinonaktifkan (php artisan up). Website & Portal kembali online.');
+    }
+
+    public function saveTripayConfig(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'enabled' => 'required|boolean',
+            'mode' => 'required|in:sandbox,production',
+            'merchant_code' => 'required|string|max:80',
+            'api_key' => 'nullable|string|max:255',
+            'private_key' => 'nullable|string|max:255',
+        ]);
+
+        app(\App\Services\TripayService::class)->saveConfig($data);
+
+        $this->auditLogService->record('platform.tripay_config_updated', 'Platform', 0, null, [
+            'enabled' => (bool) $data['enabled'],
+            'mode' => $data['mode'],
+            'merchant_code' => $data['merchant_code'],
+        ]);
+
+        return back()->with('success', 'Konfigurasi Payment Gateway TriPay berhasil disimpan.');
+    }
+
+    public function syncTripayChannels(): RedirectResponse
+    {
+        try {
+            $result = app(\App\Services\TripayService::class)->syncPaymentChannels();
+            $count = count($result['channels'] ?? []);
+
+            return back()->with('success', "Berhasil menarik {$count} channel pembayaran dari TriPay ({$result['mode']}).");
+        } catch (\Throwable $e) {
+            return back()->withErrors(['tripay' => $e->getMessage()]);
+        }
     }
 
     public function clearLaravelLog(): RedirectResponse
