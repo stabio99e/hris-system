@@ -13,7 +13,7 @@
         $isCareerSeoPage = in_array($inertiaComponent, ['Public/CareerPortal', 'Public/CareerJobDetail'], true);
         $isSeoPropPage = $isCareerSeoPage || in_array($inertiaComponent, ['Public/SeoTopicHub', 'Public/SeoTopicPage'], true);
         $isLanding = request()->is('/') && ! $isCareerSeoPage;
-        $isPublicSeoPage = $isSeoPropPage || request()->is('/', 'produk', 'solusi', 'solusi/*', 'solusi-hris', 'solusi-hris/*', 'harga', 'konsultasi', 'fitur/*', 'artikel', 'artikel/*');
+        $isPublicSeoPage = $isSeoPropPage || request()->is('/', 'produk', 'solusi', 'solusi/*', 'solusi-hris', 'solusi-hris/*', 'harga', 'konsultasi', 'fitur/*', 'artikel', 'artikel/*', 'login', 'register');
         $ogSiteName = 'TepatHR.ID';
         $careerJsonLd = null;
         $configuredUrl = rtrim((string) config('app.url', ''), '/');
@@ -72,6 +72,12 @@
                 $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 2, 'name' => 'Solusi', 'item' => $appUrl . '/solusi'];
                 $breadcrumbItems[] = ['@type' => 'ListItem', 'position' => 3, 'name' => $sol['title'], 'item' => $canonicalUrl];
             }
+        } elseif (request()->is('login')) {
+            $seoTitle = 'Masuk ke Portal TepatHR.ID — HRIS, Absensi & Payroll';
+            $seoDesc = 'Masuk ke akun TepatHR.ID Anda untuk mengakses Portal HR, Portal Manager, Portal Finance, atau workspace perusahaan Anda.';
+        } elseif (request()->is('register')) {
+            $seoTitle = 'Daftar & Coba Gratis 14 Hari — TepatHR.ID';
+            $seoDesc = 'Daftarkan perusahaan Anda di TepatHR.ID dan coba langsung seluruh fitur absensi GPS, HRIS, dan payroll service selama 14 hari.';
         } elseif (request()->is('artikel')) {
             $seoTitle = 'Artikel & Panduan HRIS, Payroll & Pajak — TepatHR.ID';
             $seoDesc = 'Kumpulan artikel dan panduan HRIS, absensi GPS, perhitungan payroll, PPh 21 TER PP 58/2023, Formulir 1721-A1, dan regulasi ketenagakerjaan Indonesia.';
