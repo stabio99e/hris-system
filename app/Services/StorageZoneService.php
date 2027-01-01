@@ -931,6 +931,7 @@ class StorageZoneService
             'serverTelemetry' => $this->getServerTelemetry(),
             'maintenanceMode' => app()->isDownForMaintenance(),
             'maintenanceMessage' => (string) (\Illuminate\Support\Facades\Cache::get('platform:maintenance_message') ?? ''),
+            'tripay' => app(TripayService::class)->getOpsViewConfig(),
             'charts' => $this->getPlatformChartData(),
             'laravelLog' => $this->getLaravelLogTail(80),
             'zones' => $zones,

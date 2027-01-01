@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\Mobile\MobilePortalController;
 use App\Http\Controllers\Api\Mobile\PayrollController;
 use App\Http\Controllers\Api\Mobile\ProfileController;
 use App\Http\Controllers\Api\Mobile\ReimbursementController;
+use App\Http\Controllers\TripayCallbackController;
 use App\Http\Middleware\AuthenticateMobileToken;
 use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsurePlanFeature;
@@ -24,6 +25,7 @@ return function (bool $withRouteNames = false): void {
 
     // 1. Authentication (Public, Rate-limited against brute-force)
     Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('callbacks/tripay', [TripayCallbackController::class, 'handle']);
 
     // CORS-safe Media Proxies (supports Flutter Web CanvasKit + Mobile)
     Route::get('media/employees/{id}/photo', [ProfileController::class, 'photo'])->whereNumber('id');

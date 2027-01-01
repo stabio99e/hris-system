@@ -9,6 +9,7 @@ use App\Http\Controllers\Portal\HrPortalController;
 use App\Http\Controllers\Portal\ManagerPortalController;
 use App\Http\Controllers\PlatformOpsController;
 use App\Http\Controllers\RegistrationOrderController;
+use App\Http\Controllers\TripayCallbackController;
 use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsurePlanFeature;
 use App\Http\Middleware\EnsurePlatformAdmin;
@@ -51,6 +52,8 @@ if ($opsDomain !== '') {
             Route::post('/tenants/{id}/billing', [PlatformOpsController::class, 'updateTenantBilling'])->whereNumber('id');
             Route::post('/tenants/{id}/career-portal', [PlatformOpsController::class, 'updateTenantCareerPortal'])->whereNumber('id');
             Route::post('/maintenance', [PlatformOpsController::class, 'toggleMaintenance']);
+            Route::post('/tripay/config', [PlatformOpsController::class, 'saveTripayConfig']);
+            Route::post('/tripay/sync-channels', [PlatformOpsController::class, 'syncTripayChannels']);
             Route::get('/registration-orders', [RegistrationOrderController::class, 'index']);
             Route::post('/registration-orders/{order}/approve', [RegistrationOrderController::class, 'approve']);
             Route::post('/registration-orders/{order}/reject', [RegistrationOrderController::class, 'reject']);
@@ -343,6 +346,8 @@ if (! filter_var(env('OPS_SUBDOMAIN_ONLY', false), FILTER_VALIDATE_BOOLEAN)) {
             Route::post('/tenants/{id}/billing', [PlatformOpsController::class, 'updateTenantBilling'])->whereNumber('id');
             Route::post('/tenants/{id}/career-portal', [PlatformOpsController::class, 'updateTenantCareerPortal'])->whereNumber('id');
             Route::post('/maintenance', [PlatformOpsController::class, 'toggleMaintenance']);
+            Route::post('/tripay/config', [PlatformOpsController::class, 'saveTripayConfig']);
+            Route::post('/tripay/sync-channels', [PlatformOpsController::class, 'syncTripayChannels']);
 
             Route::post('/blog/articles', [BlogController::class, 'storeArticle']);
             Route::post('/blog/articles/{id}', [BlogController::class, 'updateArticle'])->whereNumber('id');
@@ -372,6 +377,8 @@ Route::middleware([ForceNoIndexHeader::class, EnsurePlatformAdmin::class])->grou
     Route::post('/registration-orders/{order}/approve', [RegistrationOrderController::class, 'approve']);
     Route::post('/registration-orders/{order}/reject', [RegistrationOrderController::class, 'reject']);
 });
+
+Route::post('/callbacks/tripay', [TripayCallbackController::class, 'handle']);
 
 Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, EnsureActiveSubscription::class, ForceNoIndexHeader::class])->group(function () {
     // Shared Workspace & Branch Switcher (accessible by HR, Manager, and Finance portals)
@@ -521,6 +528,8 @@ Route::prefix('portal')->middleware(['auth', ResolveWorkspaceContext::class, Ens
         Route::post('company-users/{id}/role', [HrPortalController::class, 'changeCompanyUserRole'])->whereNumber('id');
         Route::get('settings', [HrPortalController::class, 'settings']);
         Route::get('billing', [HrPortalController::class, 'billing']);
+        Route::post('billing/checkout', [HrPortalController::class, 'checkoutTripay']);
+        Route::post('billing/invoices/{id}/check', [HrPortalController::class, 'checkTripayInvoice'])->whereNumber('id');
         Route::get('trash', [HrPortalController::class, 'trash']);
         Route::post('trash/{type}/{id}/restore', [HrPortalController::class, 'restoreTrash'])->whereNumber('id');
         Route::delete('trash/{type}/{id}/force', [HrPortalController::class, 'forceDeleteTrash'])->whereNumber('id');

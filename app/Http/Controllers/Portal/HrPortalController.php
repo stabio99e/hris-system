@@ -3327,6 +3327,15 @@ class HrPortalController extends Controller
         $computedAmount = $billingMode === 'per_employee'
             ? ($perEmployeePrice * $activeEmployees)
             : (float) ($settings['billing_amount'] ?? 0);
+        $isExpired = \App\Http\Middleware\EnsureActiveSubscription::isCompanyExpired($company);
+        $tripayService = app(\App\Services\TripayService::class);
+        $tripayCfg = $tripayService->getConfig();
+        $invoices = \Illuminate\Support\Facades\Schema::hasTable('subscription_invoices')
+            ? \App\Models\SubscriptionInvoice::where('company_id', $company->id)
+                ->latest()
+                ->limit(15)
+                ->get()
+            : collect();
 
         return Inertia::render('Hr/Billing', [
             'company' => $company,
@@ -3343,9 +3352,76 @@ class HrPortalController extends Controller
                 'starts_at' => $startsAt ? $startsAt->format('Y-m-d') : null,
                 'ends_at' => $endsAt ? $endsAt->format('Y-m-d') : null,
                 'days_remaining' => $daysRemaining,
-                'is_expired' => \App\Http\Middleware\EnsureActiveSubscription::isCompanyExpired($company),
+                'is_expired' => $isExpired,
+                'raw_status' => strtolower((string) ($company->subscription_status ?? 'trial')),
             ],
+            'tripay' => [
+                'enabled' => (bool) $tripayCfg['enabled'],
+                'channels' => $tripayService->getActiveChannels(),
+            ],
+            'invoices' => $invoices,
         ]);
+    }
+
+    public function checkoutTripay(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'payment_method' => 'required|string|max:40',
+            'months' => 'required|integer|in:1,3,6,12',
+        ]);
+
+        $company = Company::findOrFail(app('currentCompanyId'));
+        $activeEmployees = Employee::where('employment_status', '!=', 'resigned')->count();
+        $settings = is_array($company->settings) ? $company->settings : [];
+        $billingType = $company->billing_type ?? 'per_employee';
+        $billingMode = (string) ($settings['billing_mode'] ?? ($billingType === 'per_employee' ? 'per_employee' : 'flat'));
+        $billingCycle = (string) ($settings['billing_cycle'] ?? 'monthly');
+        $perEmployeePrice = (float) ($settings['billing_per_employee'] ?? 0);
+        $baseAmount = $billingMode === 'per_employee'
+            ? ($perEmployeePrice * $activeEmployees)
+            : (float) ($settings['billing_amount'] ?? 0);
+
+        $months = (int) $data['months'];
+        $multiplier = $billingCycle === 'yearly' ? max(1, (int) ceil($months / 12)) : $months;
+        $totalAmount = (int) round($baseAmount * $multiplier);
+
+        if ($totalAmount < 1000) {
+            return back()->withErrors([
+                'billing' => 'Nominal tagihan perusahaan belum diset oleh tim Sales/Ops (minimal Rp 1.000). Silakan hubungi Sales terlebih dahulu.',
+            ]);
+        }
+
+        try {
+            $invoice = app(\App\Services\TripayService::class)->createTransaction(
+                $company,
+                $request->user(),
+                $data['payment_method'],
+                $billingCycle === 'yearly' ? ($multiplier * 12) : $months,
+                $totalAmount,
+                $billingCycle
+            );
+
+            return back()->with('success', "Invoice {$invoice->merchant_ref} berhasil dibuat. Silakan selesaikan pembayaran sesuai instruksi.");
+        } catch (\Throwable $e) {
+            return back()->withErrors(['billing' => $e->getMessage()]);
+        }
+    }
+
+    public function checkTripayInvoice(Request $request, int $id): RedirectResponse
+    {
+        $companyId = (int) app('currentCompanyId');
+        $invoice = \App\Models\SubscriptionInvoice::where('company_id', $companyId)->findOrFail($id);
+
+        try {
+            $updated = app(\App\Services\TripayService::class)->checkTransactionStatus($invoice);
+            if ($updated->status === 'PAID') {
+                return back()->with('success', "Pembayaran {$updated->merchant_ref} terkonfirmasi LUNAS. Masa aktif langganan telah diperpanjang otomatis.");
+            }
+
+            return back()->with('success', "Status invoice {$updated->merchant_ref} saat ini: {$updated->status}.");
+        } catch (\Throwable $e) {
+            return back()->withErrors(['billing' => $e->getMessage()]);
+        }
     }
 
     public function renewSubscription(Request $request): RedirectResponse
